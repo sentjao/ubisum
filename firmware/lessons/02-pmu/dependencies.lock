@@ -1,0 +1,19 @@
+dependencies:
+  XPowersLib:
+    component_hash: 6592e3c8a972f5b42c879a3315d5c77831d739be14af190c1375e7b693ba5305
+    dependencies: []
+    source:
+      git: https://github.com/lewisxhe/XPowersLib.git
+      path: .
+      type: git
+    version: d6997586e68f65afd51baa775903df930db39821
+  idf:
+    source:
+      type: idf
+    version: 6.1.0
+direct_dependencies:
+- XPowersLib
+- idf
+manifest_hash: 10d9fd1e51cfd4a921e9f26bda7af4972078878c3bcc59445605fbd9b031efae
+target: esp32s3
+version: 3.0.0
