@@ -76,7 +76,9 @@ void pmu_power_up_unused(void)
     s_pmu.enableCPUSLDO();
     s_pmu.enableDLDO1();
     s_pmu.enableDLDO2();
-    s_pmu.disableBLDO1();
+    s_pmu.enableBLDO1();
+    s_pmu.enableDC3();
+    s_pmu.enableTSPinMeasure();
 
     s_pmu.enableVbusVoltageMeasure();
     s_pmu.enableBattVoltageMeasure();
@@ -95,10 +97,13 @@ void pmu_power_down_unused(void)
     s_pmu.disableALDO4();
     s_pmu.disableBLDO1();
     s_pmu.disableBLDO2();
-    //s_pmu.disableCPUSLDO();
+    s_pmu.disableCPUSLDO();
     s_pmu.disableDLDO1();
     s_pmu.disableDLDO2();
     s_pmu.enableBLDO1();
+    s_pmu.disableDC3();
+    s_pmu.disableTSPinMeasure();
+    s_pmu.clearIrqStatus();
 
     s_pmu.disableVbusVoltageMeasure();
     s_pmu.disableBattVoltageMeasure();

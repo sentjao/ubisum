@@ -21,6 +21,15 @@ void app_main(void)
     uint8_t id = 0;
     if (pmu_init() && pmu_read_reg(0x03, &id)) {
         printf("PMU id = 0x%02X\n", id);
+
+        printf("build: lesson2-uncomment_cpusldo\n");
+
+        uint8_t reg80 = 0;
+        if (pmu_read_reg(0x80, &reg80)) {
+            printf("reg 0x80 = 0x%02X\n", reg80);
+} else {
+    printf("reg 0x80 read failed\n");
+}
     } else {
         printf("PMU not responding\n");
     }
