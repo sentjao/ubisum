@@ -14,6 +14,6 @@ dependencies:
 direct_dependencies:
 - XPowersLib
 - idf
-manifest_hash: 10d9fd1e51cfd4a921e9f26bda7af4972078878c3bcc59445605fbd9b031efae
+manifest_hash: 4b85dc3fbdcff81931e1ae363b7fdaede624ff2e52a42b9c9b8cd71a6346dd68
 target: esp32s3
 version: 3.0.0

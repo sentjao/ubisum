@@ -110,3 +110,13 @@ void pmu_power_down_unused(void)
     s_pmu.disableSystemVoltageMeasure();
     s_pmu.disableTemperatureMeasure();
 }
+
+void pmu_modem_power(bool on)
+{
+    if (on) {
+        s_pmu.setDC3Voltage(3000);   // 3.0 В, рабочее для SIM7080G
+        s_pmu.enableDC3();
+    } else {
+        s_pmu.disableDC3();
+    }
+}

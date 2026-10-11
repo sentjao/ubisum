@@ -1,6 +1,3 @@
 dependencies:
   idf:
     version: ">=5.0"
-  XPowersLib:
-    git: https://github.com/lewisxhe/XPowersLib.git
-    version: master
