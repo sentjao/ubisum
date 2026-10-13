@@ -20,9 +20,9 @@ const Rule kRules[] = {
 
     { State::Guard, EventType::MotionStarted,    TimerId::None,      State::Check    },
 
-    { State::Check, EventType::AuthAllowed,      TimerId::None,      State::Trip     },
-    { State::Check, EventType::AuthDenied,       TimerId::None,      State::Incident },
-    { State::Check, EventType::AuthUnverifiable, TimerId::None,      State::Incident },
+    { State::Check, EventType::MovementAllowed,      TimerId::None,      State::Trip     },
+    { State::Check, EventType::MovementDenied,       TimerId::None,      State::Incident },
+    { State::Check, EventType::MovementUnverifiable, TimerId::None,      State::Incident },
 
     { State::Trip,  EventType::Timer,            TimerId::Autosleep, State::Guard    },
     { State::Trip,  EventType::PresenceLost,     TimerId::None,      State::Incident },
