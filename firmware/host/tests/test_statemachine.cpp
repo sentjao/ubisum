@@ -34,19 +34,19 @@ TEST(StateMachine, MotionInGuardGoesToCheck) {
     EXPECT_EQ(f.sm.state(), State::Check);
 }
 
-TEST(StateMachine, AuthAllowedGoesToTrip) {
+TEST(StateMachine, MovementAllowedGoesToTrip) {
     Fixture f;
     f.sm.handle(Event{EventType::BindingComplete});
     f.sm.handle(Event{EventType::MotionStarted});
-    f.sm.handle(Event{EventType::AuthAllowed});
+    f.sm.handle(Event{EventType::MovementAllowed});
     EXPECT_EQ(f.sm.state(), State::Trip);
 }
 
-TEST(StateMachine, AuthDeniedGoesToIncident) {
+TEST(StateMachine, MovementDeniedGoesToIncident) {
     Fixture f;
     f.sm.handle(Event{EventType::BindingComplete});
     f.sm.handle(Event{EventType::MotionStarted});
-    f.sm.handle(Event{EventType::AuthDenied});
+    f.sm.handle(Event{EventType::MovementDenied});
     EXPECT_EQ(f.sm.state(), State::Incident);
 }
 
@@ -54,7 +54,7 @@ TEST(StateMachine, UnverifiableIsTreatedAsDenied) {
     Fixture f;
     f.sm.handle(Event{EventType::BindingComplete});
     f.sm.handle(Event{EventType::MotionStarted});
-    f.sm.handle(Event{EventType::AuthUnverifiable});
+    f.sm.handle(Event{EventType::MovementUnverifiable});
     EXPECT_EQ(f.sm.state(), State::Incident);
 }
 
@@ -83,7 +83,7 @@ TEST(Scenario, OwnerWalksUpWithTokenAndRidesAway) {
     f.sm.handle(Event{EventType::MotionStarted});             // ОХРАНА -> ПРОВЕРКА
     EXPECT_EQ(f.sm.state(), State::Check);
 
-    f.sm.handle(Event{EventType::AuthAllowed});               // ПРОВЕРКА -> ПОЕЗДКА
+    f.sm.handle(Event{EventType::MovementAllowed});               // ПРОВЕРКА -> ПОЕЗДКА
     EXPECT_EQ(f.sm.state(), State::Trip);
 
     // Байк постоял дольше autoSleepDelay -> обратно в ОХРАНУ. Без тревоги и связи.
@@ -97,7 +97,7 @@ TEST(Scenario, ThiefRidesAwayWithoutToken) {
     Fixture f;
     f.sm.handle(Event{EventType::BindingComplete});
     f.sm.handle(Event{EventType::MotionStarted});
-    f.sm.handle(Event{EventType::AuthAllowed});               // жетон владельца ещё рядом
+    f.sm.handle(Event{EventType::MovementAllowed});               // жетон владельца ещё рядом
     EXPECT_EQ(f.sm.state(), State::Trip);
 
     f.sm.handle(Event{EventType::PresenceLost});              // жетон пропал, байк едет
