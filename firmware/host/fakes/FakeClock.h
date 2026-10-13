@@ -4,7 +4,7 @@
 
 namespace ubisum {
 
-// Управляемые часы для тестов: время не идёт само, его двигают вручную.
+// Test clock: time does not move by itself; tests advance it explicitly.
 class FakeClock : public IClock {
 public:
     uint64_t nowMonotonicUs() const override { return now_; }

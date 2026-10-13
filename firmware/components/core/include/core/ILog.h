@@ -2,6 +2,7 @@
 
 namespace ubisum {
 
+// Bench log. In the field nobody reads it; diagnostics there are counters.
 class ILog {
 public:
     virtual ~ILog() = default;

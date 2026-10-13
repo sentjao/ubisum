@@ -3,8 +3,8 @@
 
 namespace ubisum {
 
-// Монотонное время (HLD §4.1): идёт и в глубоком сне, 64 бита.
-// Интерфейс — чтобы бизнес-логика не знала про esp_timer_get_time().
+// Monotonic time (HLD section 4.1): keeps running in deep sleep, 64 bits.
+// An interface, so that business logic never calls esp_timer_get_time() directly.
 class IClock {
 public:
     virtual ~IClock() = default;

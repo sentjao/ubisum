@@ -7,15 +7,15 @@
 
 namespace ubisum {
 
-// Автомат состояний трекера (HLD §5).
-// Зависит ТОЛЬКО от интерфейсов (IClock, ILog) — ни одного заголовка ESP-IDF.
-// Поэтому компилируется и под ESP32, и нативно на ПК для тестов.
+// Tracker state machine (HLD section 5).
+// Depends only on interfaces (IClock, ILog) and includes no ESP-IDF headers,
+// so it builds both for the ESP32 and natively on a PC for tests.
 class StateMachine {
 public:
     StateMachine(IClock& clock, ILog& log);
 
-    // Обработать одно событие. Возвращает состояние после обработки.
-    // Run-to-completion: один вызов полностью доводит переход до конца.
+    // Handles one event and returns the state after handling it.
+    // Run-to-completion: one call fully finishes the transition.
     State handle(const Event& e);
 
     State state() const { return state_; }

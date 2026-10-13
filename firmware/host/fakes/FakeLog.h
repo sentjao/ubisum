@@ -5,7 +5,8 @@
 
 namespace ubisum {
 
-// Лог, который копит строки в памяти — тест может их проверить.
+// Log that keeps lines in memory so a test can inspect them.
+// Heap containers are fine here: fakes exist only in host tests.
 class FakeLog : public ILog {
 public:
     void info(const char* msg) override { lines.emplace_back(msg); }

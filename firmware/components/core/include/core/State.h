@@ -2,15 +2,15 @@
 
 namespace ubisum {
 
-// Состояния автомата (HLD §5.1). Отдельного «охрана снята» нет.
+// Tracker states (HLD section 5.1). There is no separate "disarmed" state.
 enum class State {
-    Setup,     // НАСТРОЙКА — не привязано, ждёт привязки
-    Guard,     // ОХРАНА — на охране, глубокий сон
-    Check,     // ПРОВЕРКА — обнаружено движение, проверяем разрешение
-    Trip,      // ПОЕЗДКА — движение разрешено
-    Incident,  // ИНЦИДЕНТ — предполагаемая кража
-    Service,   // ОБСЛУЖИВАНИЕ — OTA
-    Sleep,     // СПЯЧКА — заряда нет даже на передачу
+    Setup,            // Not bound to an owner yet; waiting for binding.
+    Guard,            // Parked and guarded; deep sleep. The main mode.
+    Check,            // Movement detected; checking whether it is allowed.
+    Trip,             // Movement is allowed.
+    Incident,         // Suspected theft.
+    Service,          // Firmware update in progress.
+    BatteryDepleted,  // Not enough charge even to transmit; waiting for a charger.
 };
 
 const char* stateName(State s);

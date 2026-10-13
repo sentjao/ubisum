@@ -4,17 +4,17 @@ project(ubisum_host CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# GoogleTest тянется автоматически при конфигурации (нужен интернет один раз).
+# GoogleTest is fetched at configure time (needs internet once).
 include(FetchContent)
 FetchContent_Declare(
     googletest
     URL https://github.com/google/googletest/archive/refs/tags/v1.15.2.zip
 )
-# Чтобы под MSVC GoogleTest не навязывал свой вариант рантайма:
+# Keep GoogleTest on the same C runtime as our code under MSVC.
 set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
-# Те же исходники core, что идут в прошивку, но собираются нативным MSVC.
+# The same core sources that go into the firmware, built by the host compiler.
 set(CORE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../components/core)
 add_library(core
     ${CORE_DIR}/src/StateMachine.cpp
