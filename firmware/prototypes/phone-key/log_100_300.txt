@@ -1,0 +1,716 @@
+key> loop 100 300
+loop: 100 checks, every 300 s
+check #1: advertising, uptime 3922909 ms
+key> connected t=1176 ms; our 67:00:7e:90:24:fa (type 1); peer 62:05:97:e3:19:8c (type 1)
+encrypted t=1325 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #1: KEY OK t=1627 ms (connect 1175, encrypt 1325, nonce 1386)
+RESULT,1,1,1175,1325,1386,1627
+loop: 1 / 100 done
+disconnected t=1837 ms, reason=0x216
+check #2: advertising, uptime 4224538 ms
+connected t=209 ms; our 7a:ff:29:a2:3f:4d (type 1); peer 65:bb:a5:be:e6:29 (type 1)
+encrypted t=358 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #2: KEY OK t=660 ms (connect 209, encrypt 358, nonce 419)
+RESULT,2,1,209,358,419,660
+loop: 2 / 100 done
+disconnected t=868 ms, reason=0x216
+check #3: advertising, uptime 4525198 ms
+connected t=211 ms; our 67:cf:6b:1e:dc:d5 (type 1); peer 60:18:99:37:0d:e3 (type 1)
+encrypted t=391 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #3: KEY OK t=763 ms (connect 211, encrypt 391, nonce 511)
+RESULT,3,1,211,391,511,763
+loop: 3 / 100 done
+disconnected t=972 ms, reason=0x216
+check #4: advertising, uptime 4825958 ms
+connected t=353 ms; our 7b:3e:5e:7b:fa:d0 (type 1); peer 60:18:99:37:0d:e3 (type 1)
+encrypted t=503 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #4: KEY OK t=805 ms (connect 353, encrypt 503, nonce 564)
+RESULT,4,1,353,503,564,805
+loop: 4 / 100 done
+disconnected t=1021 ms, reason=0x216
+check #5: advertising, uptime 5126758 ms
+connected t=426 ms; our 78:be:9d:6d:47:a9 (type 1); peer 50:4b:75:1f:7f:44 (type 1)
+encrypted t=575 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #5: KEY OK t=877 ms (connect 426, encrypt 575, nonce 636)
+RESULT,5,1,426,575,636,877
+loop: 5 / 100 done
+disconnected t=1092 ms, reason=0x216
+check #6: advertising, uptime 5427638 ms
+connected t=88 ms; our 5c:22:18:dd:dc:62 (type 1); peer 61:88:e1:7e:c5:95 (type 1)
+encrypted t=268 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #6: KEY OK t=569 ms (connect 88, encrypt 268, nonce 329)
+RESULT,6,1,88,268,329,569
+loop: 6 / 100 done
+disconnected t=782 ms, reason=0x216
+check #7: advertising, uptime 5728208 ms
+connected t=270 ms; our 6a:80:09:68:b2:42 (type 1); peer 61:88:e1:7e:c5:95 (type 1)
+encrypted t=420 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #7: KEY OK t=721 ms (connect 270, encrypt 420, nonce 481)
+RESULT,7,1,270,420,481,721
+loop: 7 / 100 done
+disconnected t=932 ms, reason=0x216
+check #8: advertising, uptime 6028928 ms
+connected t=333 ms; our 72:f0:79:ae:fa:16 (type 1); peer 53:eb:04:3d:1d:95 (type 1)
+encrypted t=482 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #8: KEY OK t=784 ms (connect 332, encrypt 482, nonce 543)
+RESULT,8,1,332,482,543,784
+loop: 8 / 100 done
+disconnected t=993 ms, reason=0x216
+check #9: advertising, uptime 6329708 ms
+connected t=275 ms; our 4d:7d:e2:a1:5c:fd (type 1); peer 65:d8:8c:b1:c5:24 (type 1)
+encrypted t=424 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #9: KEY OK t=726 ms (connect 275, encrypt 424, nonce 485)
+RESULT,9,1,275,424,485,726
+loop: 9 / 100 done
+disconnected t=931 ms, reason=0x216
+check #10: advertising, uptime 6630428 ms
+connected t=217 ms; our 5d:b9:6f:a6:0a:5a (type 1); peer 58:24:39:74:7f:ed (type 1)
+encrypted t=367 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #10: KEY OK t=668 ms (connect 217, encrypt 367, nonce 428)
+RESULT,10,1,217,367,428,668
+loop: 10 / 100 done
+disconnected t=888 ms, reason=0x216
+check #11: advertising, uptime 6931098 ms
+connected t=389 ms; our 7f:45:b6:e1:a1:9a (type 1); peer 58:24:39:74:7f:ed (type 1)
+encrypted t=569 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #11: KEY OK t=938 ms (connect 389, encrypt 569, nonce 689)
+RESULT,11,1,389,569,689,938
+loop: 11 / 100 done
+disconnected t=1147 ms, reason=0x216
+check #12: advertising, uptime 7232038 ms
+connected t=232 ms; our 5b:03:1e:45:c4:15 (type 1); peer 59:97:28:63:6e:7a (type 1)
+encrypted t=381 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #12: KEY OK t=683 ms (connect 232, encrypt 381, nonce 442)
+RESULT,12,1,232,381,442,683
+loop: 12 / 100 done
+disconnected t=897 ms, reason=0x216
+check #13: advertising, uptime 7532718 ms
+connected t=94 ms; our 6d:2c:a2:0c:50:8b (type 1); peer 40:56:f9:8d:df:f0 (type 1)
+encrypted t=273 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #13: KEY OK t=639 ms (connect 94, encrypt 273, nonce 393)
+RESULT,13,1,94,273,393,639
+loop: 13 / 100 done
+disconnected t=848 ms, reason=0x216
+check #14: advertising, uptime 7833358 ms
+connected t=116 ms; our 76:bd:91:97:c3:15 (type 1); peer 40:56:f9:8d:df:f0 (type 1)
+encrypted t=266 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #14: KEY OK t=567 ms (connect 116, encrypt 266, nonce 327)
+RESULT,14,1,116,266,327,567
+loop: 14 / 100 done
+disconnected t=777 ms, reason=0x216
+check #15: advertising, uptime 8133928 ms
+connected t=268 ms; our 63:e3:03:10:97:4c (type 1); peer 57:66:4d:4a:95:e7 (type 1)
+encrypted t=418 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #15: KEY OK t=720 ms (connect 268, encrypt 418, nonce 479)
+RESULT,15,1,268,418,479,720
+loop: 15 / 100 done
+disconnected t=928 ms, reason=0x216
+check #16: advertising, uptime 8434648 ms
+connected t=121 ms; our 72:0a:d4:50:df:09 (type 1); peer 7c:0d:e1:a3:f6:8f (type 1)
+encrypted t=300 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #16: KEY OK t=673 ms (connect 120, encrypt 300, nonce 420)
+RESULT,16,1,120,300,420,673
+loop: 16 / 100 done
+disconnected t=882 ms, reason=0x216
+check #17: advertising, uptime 8735318 ms
+connected t=263 ms; our 65:38:f2:cd:72:ea (type 1); peer 4c:89:39:94:57:dd (type 1)
+encrypted t=443 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #17: KEY OK t=813 ms (connect 263, encrypt 443, nonce 562)
+RESULT,17,1,263,443,562,813
+loop: 17 / 100 done
+disconnected t=1022 ms, reason=0x216
+--- To exit from IDF monitor please use "Ctrl+]". Alternatively, you can use Ctrl+T Ctrl+X to exit.
+check #18: advertising, uptime 9036128 ms
+connected t=325 ms; our 79:a5:c7:58:a1:99 (type 1); peer 4c:89:39:94:57:dd (type 1)
+encrypted t=505 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #18: KEY OK t=874 ms (connect 325, encrypt 505, nonce 625)
+RESULT,18,1,325,505,625,874
+loop: 18 / 100 done
+disconnected t=1083 ms, reason=0x216
+
+--- Logging is disabled and file log.phone-key.20261015155838.txt has been closed
+
+--- Logging is enabled into file log.phone-key.20261015183153.txt
+check #19: advertising, uptime 9336998 ms
+connected t=117 ms; our 74:ab:a5:da:a4:a1 (type 1); peer 67:2a:a9:c9:b9:14 (type 1)
+encrypted t=297 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #19: KEY OK t=664 ms (connect 117, encrypt 297, nonce 417)
+RESULT,19,1,117,297,417,664
+loop: 19 / 100 done
+disconnected t=873 ms, reason=0x216
+check #20: advertising, uptime 9637658 ms
+connected t=390 ms; our 57:4c:26:46:cd:3e (type 1); peer 64:ce:e6:76:96:44 (type 1)
+encrypted t=539 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #20: KEY OK t=841 ms (connect 390, encrypt 539, nonce 600)
+RESULT,20,1,390,539,600,841
+loop: 20 / 100 done
+disconnected t=1051 ms, reason=0x216
+check #21: advertising, uptime 9938498 ms
+connected t=242 ms; our 6a:e1:89:6a:42:6c (type 1); peer 64:ce:e6:76:96:44 (type 1)
+encrypted t=392 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #21: KEY OK t=693 ms (connect 242, encrypt 392, nonce 453)
+RESULT,21,1,242,392,453,693
+loop: 21 / 100 done
+disconnected t=902 ms, reason=0x216
+check #22: advertising, uptime 10239188 ms
+connected t=94 ms; our 42:3f:b4:08:d9:53 (type 1); peer 5f:18:fb:04:3b:23 (type 1)
+encrypted t=244 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #22: KEY OK t=545 ms (connect 94, encrypt 244, nonce 305)
+RESULT,22,1,94,244,305,545
+loop: 22 / 100 done
+disconnected t=752 ms, reason=0x216
+check #23: advertising, uptime 10539728 ms
+connected t=276 ms; our 60:b4:6d:1e:90:d6 (type 1); peer 68:81:f9:f0:19:eb (type 1)
+encrypted t=426 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #23: KEY OK t=728 ms (connect 276, encrypt 426, nonce 487)
+RESULT,23,1,276,426,487,728
+loop: 23 / 100 done
+disconnected t=947 ms, reason=0x216
+check #24: advertising, uptime 10840458 ms
+connected t=89 ms; our 78:88:9d:1e:8f:6b (type 1); peer 68:81:f9:f0:19:eb (type 1)
+encrypted t=238 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #24: KEY OK t=540 ms (connect 89, encrypt 238, nonce 299)
+RESULT,24,1,89,238,299,540
+loop: 24 / 100 done
+disconnected t=758 ms, reason=0x216
+check #25: advertising, uptime 11140998 ms
+connected t=211 ms; our 55:ec:3f:af:82:a6 (type 1); peer 4b:e3:76:5d:98:af (type 1)
+encrypted t=361 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #25: KEY OK t=662 ms (connect 211, encrypt 361, nonce 422)
+RESULT,25,1,211,361,422,662
+loop: 25 / 100 done
+disconnected t=876 ms, reason=0x216
+check #26: advertising, uptime 11441658 ms
+connected t=153 ms; our 69:5a:ca:c2:72:20 (type 1); peer 45:92:0e:dc:2b:7e (type 1)
+encrypted t=303 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #26: KEY OK t=605 ms (connect 153, encrypt 303, nonce 364)
+RESULT,26,1,153,303,364,605
+loop: 26 / 100 done
+disconnected t=817 ms, reason=0x216
+check #27: advertising, uptime 11742258 ms
+connected t=186 ms; our 63:0f:2e:48:f3:2e (type 1); peer 51:96:f6:1a:91:cf (type 1)
+encrypted t=365 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #27: KEY OK t=758 ms (connect 185, encrypt 365, nonce 515)
+RESULT,27,1,185,365,515,758
+loop: 27 / 100 done
+disconnected t=967 ms, reason=0x216
+check #28: advertising, uptime 12043018 ms
+connected t=268 ms; our 48:e7:fd:e0:44:e1 (type 1); peer 51:96:f6:1a:91:cf (type 1)
+encrypted t=447 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #28: KEY OK t=823 ms (connect 268, encrypt 447, nonce 567)
+RESULT,28,1,268,447,567,823
+loop: 28 / 100 done
+disconnected t=1032 ms, reason=0x216
+check #29: advertising, uptime 12343838 ms
+connected t=320 ms; our 6d:60:22:61:6a:32 (type 1); peer 43:09:fd:e2:a9:32 (type 1)
+encrypted t=470 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #29: KEY OK t=771 ms (connect 320, encrypt 470, nonce 531)
+RESULT,29,1,320,470,531,771
+loop: 29 / 100 done
+disconnected t=978 ms, reason=0x216
+check #30: advertising, uptime 12644608 ms
+connected t=92 ms; our 62:82:d9:53:6f:cf (type 1); peer 61:9f:14:ac:af:25 (type 1)
+encrypted t=242 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #30: KEY OK t=544 ms (connect 92, encrypt 242, nonce 303)
+RESULT,30,1,92,242,303,544
+loop: 30 / 100 done
+disconnected t=762 ms, reason=0x216
+check #31: advertising, uptime 12945148 ms
+connected t=125 ms; our 4b:06:be:4e:05:01 (type 1); peer 61:9f:14:ac:af:25 (type 1)
+encrypted t=274 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #31: KEY OK t=576 ms (connect 124, encrypt 274, nonce 335)
+RESULT,31,1,124,274,335,576
+loop: 31 / 100 done
+disconnected t=791 ms, reason=0x216
+check #32: advertising, uptime 13245718 ms
+connected t=247 ms; our 47:e4:ab:4a:30:1b (type 1); peer 63:25:8c:11:51:c1 (type 1)
+encrypted t=427 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #32: KEY OK t=793 ms (connect 247, encrypt 427, nonce 546)
+RESULT,32,1,247,427,546,793
+loop: 32 / 100 done
+disconnected t=1002 ms, reason=0x216
+check #33: advertising, uptime 13546508 ms
+connected t=269 ms; our 69:a0:67:79:c7:09 (type 1); peer 74:7c:9d:cc:ce:62 (type 1)
+encrypted t=449 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #33: KEY OK t=813 ms (connect 269, encrypt 449, nonce 569)
+RESULT,33,1,269,449,569,813
+loop: 33 / 100 done
+disconnected t=1022 ms, reason=0x216
+check #34: advertising, uptime 13847318 ms
+connected t=481 ms; our 77:e7:cb:d8:74:dc (type 1); peer 74:7c:9d:cc:ce:62 (type 1)
+encrypted t=631 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #34: KEY OK t=933 ms (connect 481, encrypt 631, nonce 692)
+RESULT,34,1,481,631,692,933
+loop: 34 / 100 done
+disconnected t=1143 ms, reason=0x216
+check #35: advertising, uptime 14148248 ms
+connected t=124 ms; our 55:fa:bf:1b:0b:d5 (type 1); peer 6e:c6:8a:ff:e7:52 (type 1)
+encrypted t=273 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #35: KEY OK t=575 ms (connect 123, encrypt 273, nonce 334)
+RESULT,35,1,123,273,334,575
+loop: 35 / 100 done
+disconnected t=782 ms, reason=0x216
+check #36: advertising, uptime 14448818 ms
+connected t=336 ms; our 61:a2:b7:e0:7b:ac (type 1); peer 75:bf:2e:9c:c2:75 (type 1)
+encrypted t=486 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #36: KEY OK t=787 ms (connect 336, encrypt 486, nonce 547)
+RESULT,36,1,336,486,547,787
+loop: 36 / 100 done
+disconnected t=1006 ms, reason=0x216
+check #37: advertising, uptime 14749608 ms
+connected t=148 ms; our 6e:56:cc:38:c0:84 (type 1); peer 5c:2f:62:53:59:1b (type 1)
+encrypted t=298 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #37: KEY OK t=599 ms (connect 148, encrypt 298, nonce 359)
+RESULT,37,1,148,298,359,599
+loop: 37 / 100 done
+disconnected t=817 ms, reason=0x216
+check #38: advertising, uptime 15050208 ms
+connected t=240 ms; our 7c:89:f5:47:66:0c (type 1); peer 5c:2f:62:53:59:1b (type 1)
+encrypted t=390 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #38: KEY OK t=691 ms (connect 240, encrypt 390, nonce 451)
+RESULT,38,1,240,390,451,691
+loop: 38 / 100 done
+disconnected t=908 ms, reason=0x216
+check #39: advertising, uptime 15350898 ms
+connected t=122 ms; our 7a:05:84:b3:e3:ca (type 1); peer 47:f1:50:c8:4f:54 (type 1)
+encrypted t=332 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #39: KEY OK t=634 ms (connect 122, encrypt 332, nonce 393)
+RESULT,39,1,122,332,393,634
+loop: 39 / 100 done
+disconnected t=848 ms, reason=0x216
+check #40: advertising, uptime 15651528 ms
+connected t=305 ms; our 7b:e4:73:2a:77:17 (type 1); peer 67:06:0a:eb:2b:65 (type 1)
+encrypted t=454 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #40: KEY OK t=756 ms (connect 305, encrypt 454, nonce 515)
+RESULT,40,1,305,454,515,756
+loop: 40 / 100 done
+disconnected t=966 ms, reason=0x216
+check #41: advertising, uptime 15952278 ms
+connected t=187 ms; our 64:d4:85:58:70:6b (type 1); peer 67:06:0a:eb:2b:65 (type 1)
+encrypted t=337 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #41: KEY OK t=638 ms (connect 187, encrypt 337, nonce 398)
+RESULT,41,1,187,337,398,638
+loop: 41 / 100 done
+disconnected t=847 ms, reason=0x216
+check #42: advertising, uptime 16252918 ms
+connected t=89 ms; our 61:c3:37:59:2d:64 (type 1); peer 49:ef:82:90:3d:67 (type 1)
+encrypted t=239 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #42: KEY OK t=540 ms (connect 89, encrypt 239, nonce 300)
+RESULT,42,1,89,239,300,540
+loop: 42 / 100 done
+disconnected t=747 ms, reason=0x216
+check #43: advertising, uptime 16553458 ms
+connected t=211 ms; our 6a:b6:09:95:11:a2 (type 1); peer 66:eb:6b:66:04:be (type 1)
+encrypted t=361 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #43: KEY OK t=663 ms (connect 211, encrypt 361, nonce 422)
+RESULT,43,1,211,361,422,663
+loop: 43 / 100 done
+disconnected t=868 ms, reason=0x216
+check #44: advertising, uptime 16854118 ms
+connected t=424 ms; our 73:8a:a3:8c:16:5d (type 1); peer 66:eb:6b:66:04:be (type 1)
+encrypted t=573 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #44: KEY OK t=875 ms (connect 424, encrypt 573, nonce 634)
+RESULT,44,1,424,573,634,875
+loop: 44 / 100 done
+disconnected t=1093 ms, reason=0x216
+check #45: advertising, uptime 17154988 ms
+connected t=1326 ms; our 7f:5e:b6:2f:29:5d (type 1); peer 6f:8b:d6:c2:23:78 (type 1)
+encrypted t=1476 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #45: KEY OK t=1777 ms (connect 1326, encrypt 1476, nonce 1537)
+RESULT,45,1,1326,1476,1537,1777
+loop: 45 / 100 done
+disconnected t=1991 ms, reason=0x216
+check #46: advertising, uptime 17456768 ms
+connected t=238 ms; our 59:4f:2a:39:3e:8b (type 1); peer 4f:8e:de:06:a7:5c (type 1)
+encrypted t=388 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #46: KEY OK t=689 ms (connect 238, encrypt 388, nonce 449)
+RESULT,46,1,238,388,449,689
+loop: 46 / 100 done
+disconnected t=902 ms, reason=0x216
+check #47: advertising, uptime 17757458 ms
+connected t=270 ms; our 75:71:d2:59:8f:c0 (type 1); peer 61:68:00:46:56:63 (type 1)
+encrypted t=420 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #47: KEY OK t=722 ms (connect 270, encrypt 420, nonce 481)
+RESULT,47,1,270,420,481,722
+loop: 47 / 100 done
+disconnected t=932 ms, reason=0x216
+check #48: advertising, uptime 18058178 ms
+connected t=123 ms; our 45:a5:1f:2f:be:f6 (type 1); peer 61:68:00:46:56:63 (type 1)
+encrypted t=272 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #48: KEY OK t=574 ms (connect 123, encrypt 272, nonce 333)
+RESULT,48,1,123,272,333,574
+loop: 48 / 100 done
+disconnected t=783 ms, reason=0x216
+check #49: advertising, uptime 18358748 ms
+connected t=335 ms; our 55:57:92:ae:5b:d0 (type 1); peer 61:c2:b1:38:a1:c7 (type 1)
+encrypted t=515 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #49: KEY OK t=889 ms (connect 335, encrypt 515, nonce 635)
+RESULT,49,1,335,515,635,889
+loop: 49 / 100 done
+disconnected t=1098 ms, reason=0x216
+check #50: advertising, uptime 18659638 ms
+connected t=347 ms; our 5c:2f:98:cd:82:53 (type 1); peer 66:61:66:fb:f6:3a (type 1)
+encrypted t=527 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #50: KEY OK t=897 ms (connect 347, encrypt 527, nonce 647)
+RESULT,50,1,347,527,647,897
+loop: 50 / 100 done
+disconnected t=1106 ms, reason=0x216
+check #51: advertising, uptime 18960538 ms
+connected t=199 ms; our 5b:c2:33:c2:9b:1f (type 1); peer 66:61:66:fb:f6:3a (type 1)
+encrypted t=349 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #51: KEY OK t=651 ms (connect 199, encrypt 349, nonce 410)
+RESULT,51,1,199,349,410,651
+loop: 51 / 100 done
+disconnected t=867 ms, reason=0x216
+check #52: advertising, uptime 19261188 ms
+connected t=332 ms; our 4e:1c:8c:b4:6d:17 (type 1); peer 46:52:1f:03:9a:c4 (type 1)
+encrypted t=511 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #52: KEY OK t=878 ms (connect 332, encrypt 511, nonce 631)
+RESULT,52,1,332,511,631,878
+loop: 52 / 100 done
+disconnected t=1087 ms, reason=0x216
+check #53: advertising, uptime 19562068 ms
+connected t=444 ms; our 5b:ae:33:91:dc:fa (type 1); peer 5e:3d:a6:ba:3f:d5 (type 1)
+encrypted t=594 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #53: KEY OK t=895 ms (connect 444, encrypt 594, nonce 655)
+RESULT,53,1,444,594,655,895
+loop: 53 / 100 done
+disconnected t=1107 ms, reason=0x216
+check #54: advertising, uptime 19862958 ms
+connected t=366 ms; our 79:e4:c7:3c:d2:19 (type 1); peer 5e:3d:a6:ba:3f:d5 (type 1)
+encrypted t=516 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #54: KEY OK t=817 ms (connect 366, encrypt 516, nonce 577)
+RESULT,54,1,366,516,577,817
+loop: 54 / 100 done
+disconnected t=1042 ms, reason=0x216
+check #55: advertising, uptime 20163778 ms
+connected t=118 ms; our 77:1d:66:a4:a9:80 (type 1); peer 6c:74:73:f6:b6:42 (type 1)
+encrypted t=268 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #55: KEY OK t=570 ms (connect 118, encrypt 268, nonce 329)
+RESULT,55,1,118,268,329,570
+loop: 55 / 100 done
+disconnected t=776 ms, reason=0x216
+check #56: advertising, uptime 20464348 ms
+connected t=391 ms; our 5e:c3:01:c2:b7:68 (type 1); peer 4e:ec:f4:1b:d6:22 (type 1)
+encrypted t=540 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #56: KEY OK t=842 ms (connect 391, encrypt 540, nonce 601)
+RESULT,56,1,391,540,601,842
+loop: 56 / 100 done
+disconnected t=1047 ms, reason=0x216
+check #57: advertising, uptime 20765188 ms
+connected t=213 ms; our 4c:9c:15:8c:ad:9b (type 1); peer 46:88:90:4f:70:d6 (type 1)
+encrypted t=363 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #57: KEY OK t=664 ms (connect 213, encrypt 363, nonce 424)
+RESULT,57,1,213,363,424,664
+loop: 57 / 100 done
+disconnected t=882 ms, reason=0x216
+check #58: advertising, uptime 21065848 ms
+connected t=155 ms; our 43:48:ee:c3:24:d8 (type 1); peer 46:88:90:4f:70:d6 (type 1)
+encrypted t=305 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #58: KEY OK t=606 ms (connect 155, encrypt 305, nonce 366)
+RESULT,58,1,155,305,366,606
+loop: 58 / 100 done
+disconnected t=822 ms, reason=0x216
+check #59: advertising, uptime 21366448 ms
+connected t=337 ms; our 67:03:c6:b0:bc:d3 (type 1); peer 4a:7f:8d:55:55:98 (type 1)
+encrypted t=487 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #59: KEY OK t=789 ms (connect 337, encrypt 487, nonce 548)
+RESULT,59,1,337,487,548,789
+loop: 59 / 100 done
+disconnected t=1003 ms, reason=0x216
+check #60: advertising, uptime 21667238 ms
+connected t=90 ms; our 4a:b0:c9:10:2f:15 (type 1); peer 75:40:c7:1f:10:0f (type 1)
+encrypted t=239 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #60: KEY OK t=541 ms (connect 90, encrypt 239, nonce 300)
+RESULT,60,1,90,239,300,541
+loop: 60 / 100 done
+disconnected t=751 ms, reason=0x216
+check #61: advertising, uptime 21967778 ms
+connected t=162 ms; our 48:4a:d0:66:5d:c4 (type 1); peer 75:40:c7:1f:10:0f (type 1)
+encrypted t=312 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #61: KEY OK t=613 ms (connect 162, encrypt 312, nonce 373)
+RESULT,61,1,162,312,373,613
+loop: 61 / 100 done
+disconnected t=827 ms, reason=0x216
+check #62: advertising, uptime 22268388 ms
+connected t=334 ms; our 47:9e:2b:23:77:13 (type 1); peer 6c:5c:ae:fc:60:37 (type 1)
+encrypted t=484 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #62: KEY OK t=786 ms (connect 334, encrypt 484, nonce 545)
+RESULT,62,1,334,484,545,786
+loop: 62 / 100 done
+disconnected t=997 ms, reason=0x216
+check #63: advertising, uptime 22569168 ms
+connected t=157 ms; our 49:ea:27:7c:8b:3a (type 1); peer 63:98:54:46:da:d5 (type 1)
+encrypted t=306 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #63: KEY OK t=608 ms (connect 156, encrypt 306, nonce 367)
+RESULT,63,1,156,306,367,608
+loop: 63 / 100 done
+disconnected t=817 ms, reason=0x216
+check #64: advertising, uptime 22869778 ms
+connected t=269 ms; our 7b:44:de:4d:29:0d (type 1); peer 63:98:54:46:da:d5 (type 1)
+encrypted t=419 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #64: KEY OK t=720 ms (connect 269, encrypt 419, nonce 480)
+RESULT,64,1,269,419,480,720
+loop: 64 / 100 done
+disconnected t=928 ms, reason=0x216
+check #65: advertising, uptime 23170498 ms
+connected t=121 ms; our 63:63:2e:dc:f9:fe (type 1); peer 50:2e:53:92:4c:10 (type 1)
+encrypted t=301 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #65: KEY OK t=602 ms (connect 121, encrypt 301, nonce 362)
+RESULT,65,1,121,301,362,602
+loop: 65 / 100 done
+disconnected t=822 ms, reason=0x216
+check #66: advertising, uptime 23471098 ms
+connected t=303 ms; our 7b:a5:73:3f:8b:ea (type 1); peer 43:98:86:f3:88:1b (type 1)
+encrypted t=483 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #66: KEY OK t=852 ms (connect 303, encrypt 483, nonce 603)
+RESULT,66,1,303,483,603,852
+loop: 66 / 100 done
+disconnected t=1061 ms, reason=0x216
+check #67: advertising, uptime 23771948 ms
+connected t=476 ms; our 58:e2:5d:bb:a9:5f (type 1); peer 45:47:4b:2c:97:01 (type 1)
+encrypted t=625 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #67: KEY OK t=927 ms (connect 476, encrypt 625, nonce 686)
+RESULT,67,1,476,625,686,927
+loop: 67 / 100 done
+disconnected t=1142 ms, reason=0x216
+check #68: advertising, uptime 24072878 ms
+connected t=358 ms; our 4f:5d:d6:69:61:ea (type 1); peer 45:47:4b:2c:97:01 (type 1)
+encrypted t=538 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #68: KEY OK t=903 ms (connect 358, encrypt 538, nonce 657)
+RESULT,68,1,358,538,657,903
+loop: 68 / 100 done
+disconnected t=1112 ms, reason=0x216
+check #69: advertising, uptime 24373778 ms
+connected t=210 ms; our 78:e9:1d:d3:80:d3 (type 1); peer 7c:1c:87:87:2e:6c (type 1)
+encrypted t=390 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #69: KEY OK t=754 ms (connect 210, encrypt 390, nonce 510)
+RESULT,69,1,210,390,510,754
+loop: 69 / 100 done
+disconnected t=963 ms, reason=0x216
+check #70: advertising, uptime 24674528 ms
+connected t=152 ms; our 79:1e:6a:7c:72:07 (type 1); peer 50:28:5c:62:90:70 (type 1)
+encrypted t=332 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #70: KEY OK t=707 ms (connect 152, encrypt 332, nonce 452)
+RESULT,70,1,152,332,452,707
+loop: 70 / 100 done
+disconnected t=916 ms, reason=0x216
+check #71: advertising, uptime 24975238 ms
+connected t=134 ms; our 5c:82:b5:9c:4a:21 (type 1); peer 50:28:5c:62:90:70 (type 1)
+encrypted t=284 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #71: KEY OK t=586 ms (connect 134, encrypt 284, nonce 345)
+RESULT,71,1,134,284,345,586
+loop: 71 / 100 done
+disconnected t=792 ms, reason=0x216
+check #72: advertising, uptime 25275818 ms
+connected t=607 ms; our 69:e1:67:33:14:74 (type 1); peer 43:bf:0d:c0:af:a0 (type 1)
+encrypted t=756 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #72: KEY OK t=1058 ms (connect 607, encrypt 756, nonce 817)
+RESULT,72,1,607,756,817,1058
+loop: 72 / 100 done
+disconnected t=1277 ms, reason=0x216
+check #73: advertising, uptime 25576878 ms
+connected t=269 ms; our 57:36:a6:df:6c:9f (type 1); peer 5e:57:4a:01:77:39 (type 1)
+encrypted t=419 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #73: KEY OK t=720 ms (connect 269, encrypt 419, nonce 480)
+RESULT,73,1,269,419,480,720
+loop: 73 / 100 done
+disconnected t=937 ms, reason=0x216
+check #74: advertising, uptime 25877598 ms
+connected t=121 ms; our 7d:bf:af:cf:99:f1 (type 1); peer 5e:57:4a:01:77:39 (type 1)
+encrypted t=271 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #74: KEY OK t=573 ms (connect 121, encrypt 271, nonce 332)
+RESULT,74,1,121,271,332,573
+loop: 74 / 100 done
+disconnected t=788 ms, reason=0x216
+check #75: advertising, uptime 26178168 ms
+connected t=274 ms; our 73:aa:23:6d:4a:59 (type 1); peer 52:70:54:5a:bc:55 (type 1)
+encrypted t=423 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #75: KEY OK t=725 ms (connect 273, encrypt 423, nonce 484)
+RESULT,75,1,273,423,484,725
+loop: 75 / 100 done
+disconnected t=937 ms, reason=0x216
+check #76: advertising, uptime 26478888 ms
+connected t=96 ms; our 54:7a:c8:b4:b4:60 (type 1); peer 63:88:0a:53:64:c1 (type 1)
+encrypted t=245 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #76: KEY OK t=547 ms (connect 96, encrypt 245, nonce 306)
+RESULT,76,1,96,245,306,547
+loop: 76 / 100 done
+disconnected t=757 ms, reason=0x216
+check #77: advertising, uptime 26779438 ms
+connected t=268 ms; our 7b:ff:73:6f:70:b5 (type 1); peer 68:21:c4:8f:e9:45 (type 1)
+encrypted t=448 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #77: KEY OK t=749 ms (connect 268, encrypt 448, nonce 509)
+RESULT,77,1,268,448,509,749
+loop: 77 / 100 done
+disconnected t=957 ms, reason=0x216
+check #78: advertising, uptime 27080188 ms
+connected t=270 ms; our 4c:07:38:b3:3e:e5 (type 1); peer 68:21:c4:8f:e9:45 (type 1)
+encrypted t=420 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #78: KEY OK t=722 ms (connect 270, encrypt 420, nonce 481)
+RESULT,78,1,270,420,481,722
+loop: 78 / 100 done
+disconnected t=927 ms, reason=0x216
+check #79: advertising, uptime 27380908 ms
+connected t=333 ms; our 50:ed:0d:5d:22:1c (type 1); peer 48:0e:60:a1:44:3c (type 1)
+encrypted t=482 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #79: KEY OK t=784 ms (connect 333, encrypt 482, nonce 543)
+RESULT,79,1,333,482,543,784
+loop: 79 / 100 done
+disconnected t=1003 ms, reason=0x216
+check #80: advertising, uptime 27681688 ms
+connected t=425 ms; our 78:85:1d:8a:d0:bb (type 1); peer 52:89:2e:50:3f:c9 (type 1)
+encrypted t=575 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #80: KEY OK t=876 ms (connect 425, encrypt 575, nonce 636)
+RESULT,80,1,425,575,636,876
+loop: 80 / 100 done
+disconnected t=1092 ms, reason=0x216
+check #81: advertising, uptime 27982558 ms
+connected t=307 ms; our 62:94:59:e1:a2:e4 (type 1); peer 52:89:2e:50:3f:c9 (type 1)
+encrypted t=487 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #81: KEY OK t=852 ms (connect 307, encrypt 487, nonce 607)
+RESULT,81,1,307,487,607,852
+loop: 81 / 100 done
+disconnected t=1061 ms, reason=0x216
+check #82: advertising, uptime 28283408 ms
+connected t=89 ms; our 61:f5:37:2e:20:03 (type 1); peer 64:1a:07:8a:da:d9 (type 1)
+encrypted t=239 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #82: KEY OK t=541 ms (connect 89, encrypt 239, nonce 300)
+RESULT,82,1,89,239,300,541
+loop: 82 / 100 done
+disconnected t=752 ms, reason=0x216
+check #83: advertising, uptime 28583948 ms
+connected t=122 ms; our 64:8e:85:b7:c4:52 (type 1); peer 46:cc:ae:b9:5a:ad (type 1)
+encrypted t=301 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #83: KEY OK t=663 ms (connect 122, encrypt 301, nonce 421)
+RESULT,83,1,122,301,421,663
+loop: 83 / 100 done
+disconnected t=872 ms, reason=0x216
+check #84: advertising, uptime 28884608 ms
+connected t=154 ms; our 44:e9:c5:46:6f:62 (type 1); peer 46:cc:ae:b9:5a:ad (type 1)
+encrypted t=304 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #84: KEY OK t=605 ms (connect 154, encrypt 304, nonce 365)
+RESULT,84,1,154,304,365,605
+loop: 84 / 100 done
+disconnected t=812 ms, reason=0x216
+check #85: advertising, uptime 29185208 ms
+connected t=96 ms; our 5f:34:76:af:a8:0f (type 1); peer 51:e9:02:59:d5:4e (type 1)
+encrypted t=246 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #85: KEY OK t=548 ms (connect 96, encrypt 246, nonce 307)
+RESULT,85,1,96,246,307,548
+loop: 85 / 100 done
+disconnected t=753 ms, reason=0x216
+check #86: advertising, uptime 29485758 ms
+connected t=239 ms; our 72:bc:f9:c5:2d:bc (type 1); peer 76:15:4f:2c:a5:c8 (type 1)
+encrypted t=418 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #86: KEY OK t=789 ms (connect 239, encrypt 418, nonce 538)
+RESULT,86,1,239,418,538,789
+loop: 86 / 100 done
+disconnected t=998 ms, reason=0x216
+check #87: advertising, uptime 29786548 ms
+connected t=231 ms; our 76:3d:bc:d8:66:cb (type 1); peer 43:0f:6e:46:74:28 (type 1)
+encrypted t=381 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #87: KEY OK t=682 ms (connect 231, encrypt 381, nonce 442)
+RESULT,87,1,231,381,442,682
+loop: 87 / 100 done
+disconnected t=896 ms, reason=0x216
+check #88: advertising, uptime 30087228 ms
+connected t=393 ms; our 43:a9:43:57:f8:65 (type 1); peer 43:0f:6e:46:74:28 (type 1)
+encrypted t=543 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #88: KEY OK t=845 ms (connect 393, encrypt 543, nonce 604)
+RESULT,88,1,393,543,604,845
+loop: 88 / 100 done
+disconnected t=1056 ms, reason=0x216
+check #89: advertising, uptime 30388068 ms
+connected t=426 ms; our 5e:ce:81:e6:0f:f9 (type 1); peer 68:14:60:94:eb:0d (type 1)
+encrypted t=575 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #89: KEY OK t=877 ms (connect 426, encrypt 575, nonce 636)
+RESULT,89,1,426,575,636,877
+loop: 89 / 100 done
+disconnected t=1087 ms, reason=0x216
+check #90: advertising, uptime 30688948 ms
+connected t=118 ms; our 41:04:da:67:28:93 (type 1); peer 45:dc:bc:c2:b5:49 (type 1)
+encrypted t=268 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #90: KEY OK t=569 ms (connect 118, encrypt 268, nonce 329)
+RESULT,90,1,118,268,329,569
+loop: 90 / 100 done
+disconnected t=777 ms, reason=0x216
+check #91: advertising, uptime 30989518 ms
+connected t=330 ms; our 58:42:f0:db:1f:d4 (type 1); peer 45:dc:bc:c2:b5:49 (type 1)
+encrypted t=510 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #91: KEY OK t=883 ms (connect 330, encrypt 510, nonce 630)
+RESULT,91,1,330,510,630,883
+loop: 91 / 100 done
+disconnected t=1092 ms, reason=0x216
+check #92: advertising, uptime 31290398 ms
+connected t=233 ms; our 4d:5d:62:d5:9a:e5 (type 1); peer 45:9e:8d:f2:21:2a (type 1)
+encrypted t=412 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #92: KEY OK t=784 ms (connect 232, encrypt 412, nonce 532)
+RESULT,92,1,232,412,532,784
+loop: 92 / 100 done
+disconnected t=993 ms, reason=0x216
+check #93: advertising, uptime 31591178 ms
+connected t=325 ms; our 6f:21:96:1c:48:d3 (type 1); peer 6d:fe:45:e8:43:8b (type 1)
+encrypted t=534 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #93: KEY OK t=903 ms (connect 325, encrypt 534, nonce 654)
+RESULT,93,1,325,534,654,903
+loop: 93 / 100 done
+disconnected t=1112 ms, reason=0x216
+check #94: advertising, uptime 31892078 ms
+connected t=207 ms; our 42:f3:19:41:3e:11 (type 1); peer 6d:fe:45:e8:43:8b (type 1)
+encrypted t=387 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #94: KEY OK t=752 ms (connect 207, encrypt 387, nonce 507)
+RESULT,94,1,207,387,507,752
+loop: 94 / 100 done
+disconnected t=961 ms, reason=0x216
+check #95: advertising, uptime 32192828 ms
+connected t=149 ms; our 49:3d:8a:63:0d:92 (type 1); peer 7a:c4:e1:9d:b3:1c (type 1)
+encrypted t=299 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #95: KEY OK t=601 ms (connect 149, encrypt 299, nonce 360)
+RESULT,95,1,149,299,360,601
+loop: 95 / 100 done
+disconnected t=812 ms, reason=0x216
+check #96: advertising, uptime 32493428 ms
+connected t=152 ms; our 65:2e:72:b2:d6:0c (type 1); peer 4f:67:fa:f9:f8:3b (type 1)
+encrypted t=301 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #96: KEY OK t=603 ms (connect 152, encrypt 301, nonce 362)
+RESULT,96,1,152,301,362,603
+loop: 96 / 100 done
+disconnected t=812 ms, reason=0x216
+check #97: advertising, uptime 32794028 ms
+connected t=184 ms; our 44:93:45:bc:c0:8b (type 1); peer 5e:87:49:77:65:be (type 1)
+encrypted t=364 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #97: KEY OK t=739 ms (connect 184, encrypt 364, nonce 484)
+RESULT,97,1,184,364,484,739
+loop: 97 / 100 done
+disconnected t=948 ms, reason=0x216
+check #98: advertising, uptime 33094768 ms
+connected t=106 ms; our 5c:19:98:d9:6a:74 (type 1); peer 5e:87:49:77:65:be (type 1)
+encrypted t=256 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #98: KEY OK t=557 ms (connect 106, encrypt 256, nonce 317)
+RESULT,98,1,106,256,317,557
+loop: 98 / 100 done
+disconnected t=763 ms, reason=0x216
+check #99: advertising, uptime 33395328 ms
+connected t=239 ms; our 4c:6b:38:29:66:de (type 1); peer 53:57:78:e1:8b:e4 (type 1)
+encrypted t=418 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #99: KEY OK t=788 ms (connect 238, encrypt 418, nonce 538)
+RESULT,99,1,238,418,538,788
+loop: 99 / 100 done
+disconnected t=997 ms, reason=0x216
+check #100: advertising, uptime 33696118 ms
+connected t=141 ms; our 46:b3:71:c4:b7:83 (type 1); peer 6c:b5:16:6f:39:db (type 1)
+encrypted t=291 ms, bonded=1; peer identity 80:39:8c:ac:14:01 (type 0)
+check #100: KEY OK t=592 ms (connect 141, encrypt 291, nonce 352)
+RESULT,100,1,141,291,352,592
+loop: 100 / 100 done
+
+===== SUMMARY: 100 checks =====
+key ok within  5 s: 100 / 100 = 100.0 %
+key ok within 30 s: 100 / 100 = 100.0 %
+key ok  ms: median 721, p95 927, max 1777
+connect ms: median 238, p95 444, max 1326
+==============================
+
+disconnected t=806 ms, reason=0x216
+

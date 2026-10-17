@@ -1,42 +1,241 @@
-#include "core/State.h"
+#include "core/Diagnostics.h"
 #include "core/Event.h"
+#include "core/ICommandReply.h"
+#include "core/IMotionSensor.h"
+#include "core/Outbox.h"
+#include "core/Snapshot.h"
+#include "core/Timers.h"
+#include "core/Types.h"
+
+// Names for the log and for test output, and the small rules over the basic
+// types. Every switch lists all values, without default.
 
 namespace ubisum {
 
+ReasonClass reasonClass(StateReason r) {
+    switch (r) {
+        case StateReason::NoKey:
+        case StateReason::Unverifiable:
+            return ReasonClass::NoKey;
+        case StateReason::TamperA:
+        case StateReason::TamperB:
+            return ReasonClass::Physical;
+        case StateReason::Stolen:
+            return ReasonClass::Declared;
+        case StateReason::Unbound:
+        case StateReason::Bound:
+        case StateReason::Boot:
+        case StateReason::TripEnded:
+        case StateReason::ShortMovement:
+        case StateReason::ClosedByOwner:
+        case StateReason::OtaFailed:
+        case StateReason::Charged:
+        case StateReason::Motion:
+        case StateReason::TripRecheck:
+        case StateReason::Token:
+        case StateReason::Phone:
+        case StateReason::OtaCommand:
+            return ReasonClass::None;
+    }
+    return ReasonClass::None;
+}
+
+bool StateReasons::allNoKeyClass() const {
+    if (empty()) return false;
+    for (size_t i = 0; i < kStateReasonCount; ++i) {
+        const auto r = static_cast<StateReason>(i);
+        if (has(r) && reasonClass(r) != ReasonClass::NoKey) return false;
+    }
+    return true;
+}
+
+namespace {
+
+// Spec 5.2, section 4.2.
+bool allowedIn(StateReason r, State s) {
+    switch (s) {
+        case State::Setup:
+            return r == StateReason::Unbound;
+        case State::Guard:
+            return r == StateReason::Bound || r == StateReason::Boot || r == StateReason::TripEnded
+                || r == StateReason::ShortMovement || r == StateReason::ClosedByOwner
+                || r == StateReason::OtaFailed || r == StateReason::Charged;
+        case State::Check:
+            return r == StateReason::Motion || r == StateReason::TripRecheck
+                || r == StateReason::ClosedByOwner;
+        case State::Trip:
+            return r == StateReason::Token || r == StateReason::Phone;
+        case State::Incident:
+            return reasonClass(r) != ReasonClass::None;
+        case State::Service:
+            return r == StateReason::OtaCommand;
+    }
+    return false;
+}
+
+} // namespace
+
+bool StateReasons::isValidFor(State s) const {
+    if (empty()) return false;
+    for (size_t i = 0; i < kStateReasonCount; ++i) {
+        const auto r = static_cast<StateReason>(i);
+        if (has(r) && !allowedIn(r, s)) return false;
+    }
+    // Only Incident collects several reasons.
+    const bool single = (bits() & (bits() - 1)) == 0;
+    return s == State::Incident || single;
+}
+
+bool isValidPair(State s, Movement m) {
+    switch (s) {
+        case State::Setup:
+        case State::Guard:
+        case State::Service:
+            return m == Movement::Stopped;
+        case State::Check:
+        case State::Trip:
+            return m == Movement::Moving || m == Movement::Stopped;
+        case State::Incident:
+            return true;
+    }
+    return false;
+}
+
 const char* stateName(State s) {
     switch (s) {
-        case State::Setup:           return "SETUP";
-        case State::Guard:           return "GUARD";
-        case State::Check:           return "CHECK";
-        case State::Trip:            return "TRIP";
-        case State::Incident:        return "INCIDENT";
-        case State::Service:         return "SERVICE";
-        case State::BatteryDepleted: return "BATTERY_DEPLETED";
+        case State::Setup:    return "Setup";
+        case State::Guard:    return "Guard";
+        case State::Check:    return "Check";
+        case State::Trip:     return "Trip";
+        case State::Incident: return "Incident";
+        case State::Service:  return "Service";
     }
     return "?";
 }
 
-const char* eventName(EventType e) {
-    switch (e) {
-        case EventType::BindingComplete:      return "BINDING_COMPLETE";
-        case EventType::MotionStarted:        return "MOTION_STARTED";
-        case EventType::MotionStopped:        return "MOTION_STOPPED";
-        case EventType::MovementAllowed:      return "MOVEMENT_ALLOWED";
-        case EventType::MovementDenied:       return "MOVEMENT_DENIED";
-        case EventType::MovementUnverifiable: return "MOVEMENT_UNVERIFIABLE";
-        case EventType::PresenceLost:         return "PRESENCE_LOST";
-        case EventType::TamperA:              return "TAMPER_A";
-        case EventType::TamperB:              return "TAMPER_B";
-        case EventType::BatteryReserve:       return "BATTERY_RESERVE";
-        case EventType::Timer:                return "TIMER";
+const char* movementName(Movement m) {
+    switch (m) {
+        case Movement::Stopped:     return "Stopped";
+        case Movement::Moving:      return "Moving";
+        case Movement::Stopped1Min: return "Stopped1Min";
+    }
+    return "?";
+}
+
+const char* powerModeName(PowerMode p) {
+    switch (p) {
+        case PowerMode::Normal:   return "Normal";
+        case PowerMode::Depleted: return "Depleted";
+    }
+    return "?";
+}
+
+const char* keyKindName(KeyKind k) {
+    switch (k) {
+        case KeyKind::None:  return "None";
+        case KeyKind::Token: return "Token";
+        case KeyKind::Phone: return "Phone";
+    }
+    return "?";
+}
+
+const char* otaOutcomeName(OtaOutcome o) {
+    switch (o) {
+        case OtaOutcome::Success:       return "Success";
+        case OtaOutcome::Interrupted:   return "Interrupted";
+        case OtaOutcome::Error:         return "Error";
+        case OtaOutcome::ServerRefused: return "ServerRefused";
+        case OtaOutcome::NoProgress:    return "NoProgress";
+        case OtaOutcome::Timeout:       return "Timeout";
     }
     return "?";
 }
 
 bool operator==(const Event& a, const Event& b) {
-    // timer() already returns None for non-timer events, so comparing it
-    // never reads an inactive union member.
-    return a.type() == b.type() && a.timer() == b.timer();
+    if (a.type() != b.type()) return false;
+    switch (a.type()) {
+        case EventType::MovementAllowed: {
+            const AuthResult& x = a.auth();
+            const AuthResult& y = b.auth();
+            return x.op == y.op && x.kind == y.kind && x.keyId == y.keyId;
+        }
+        case EventType::MovementUnverifiable:
+            return a.authOp() == b.authOp();
+        case EventType::Timer:
+            return a.timer().type == b.timer().type && a.timer().id == b.timer().id;
+        case EventType::OtaFinished:
+            return a.ota() == b.ota();
+        case EventType::CmdStolen:
+        case EventType::CmdCloseIncident:
+        case EventType::CmdSetConfig:
+        case EventType::CmdOta:
+        case EventType::CmdPing:
+            return a.cmdSeq() == b.cmdSeq();
+        case EventType::BindingComplete:
+        case EventType::MotionStarted:
+        case EventType::MotionStopped:
+        case EventType::TamperA:
+        case EventType::TamperB:
+        case EventType::BatteryLow:
+        case EventType::BatteryReserve:
+        case EventType::BatteryRecovered:
+            return true;
+    }
+    return false;
+}
+
+const char* resetReasonName(ResetReason r) {
+    switch (r) {
+        case ResetReason::None:      return "None";
+        case ResetReason::PowerOn:   return "PowerOn";
+        case ResetReason::Brownout:  return "Brownout";
+        case ResetReason::Watchdog:  return "Watchdog";
+        case ResetReason::Panic:     return "Panic";
+        case ResetReason::Software:  return "Software";
+        case ResetReason::OtaReboot: return "OtaReboot";
+        case ResetReason::Other:     return "Other";
+    }
+    return "?";
+}
+
+const char* messageName(MessageType t) {
+    switch (t) {
+        case MessageType::Hello:          return "Hello";
+        case MessageType::Heartbeat:      return "Heartbeat";
+        case MessageType::IncidentStart:  return "IncidentStart";
+        case MessageType::IncidentClosed: return "IncidentClosed";
+        case MessageType::Tamper:         return "Tamper";
+        case MessageType::OtaReport:      return "OtaReport";
+        case MessageType::BatteryDead:    return "BatteryDead";
+    }
+    return "?";
+}
+
+const char* sensorModeName(SensorMode m) {
+    switch (m) {
+        case SensorMode::Off:       return "Off";
+        case SensorMode::WaitStart: return "WaitStart";
+        case SensorMode::WaitStop:  return "WaitStop";
+    }
+    return "?";
+}
+
+const char* sensorProfileName(SensorProfile p) {
+    switch (p) {
+        case SensorProfile::Guard: return "Guard";
+        case SensorProfile::Ride:  return "Ride";
+    }
+    return "?";
+}
+
+const char* nackReasonName(NackReason r) {
+    switch (r) {
+        case NackReason::Busy:          return "Busy";
+        case NackReason::InvalidLimit:  return "InvalidLimit";
+        case NackReason::LowBattery:    return "LowBattery";
+        case NackReason::InvalidConfig: return "InvalidConfig";
+    }
+    return "?";
 }
 
 } // namespace ubisum

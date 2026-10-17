@@ -1,32 +1,117 @@
 #pragma once
-#include "core/State.h"
 #include "core/Event.h"
-#include "core/IClock.h"
-#include "core/ILog.h"
+#include "core/IMotionSensor.h"
+#include "core/Services.h"
+#include "core/Snapshot.h"
+#include "core/Timers.h"
+#include "core/Types.h"
 #include <cstdint>
+#include <optional>
 
 namespace ubisum {
 
-// Tracker state machine (HLD section 5).
-// Depends only on interfaces (IClock, ILog) and includes no ESP-IDF headers,
-// so it builds both for the ESP32 and natively on a PC for tests.
+class Ctx;
+struct Plan;
+
+// The machine's position: the three axes and the reasons (spec 5.2, section 4).
+// Handlers read it but cannot change it directly: a transition goes through
+// Ctx::go() and friends, which also record the exit and entry actions.
+struct Position {
+    State        state         = State::Setup;
+    Movement     movement      = Movement::Stopped;
+    PowerMode    powerMode     = PowerMode::Normal;
+    StateReasons reasons       = StateReasons::of(StateReason::Unbound);
+    StateReason  primaryReason = StateReason::Unbound;
+};
+
+// Everything else the machine remembers between events (spec 5.2, 4.4).
+// Handlers may change these fields through Ctx::st().
+struct MachineFields {
+    // In the NVS snapshot.
+    IncidentId    incidentId        = 0;
+    IncidentId    lastIncidentId    = 0;
+    bool          movementConfirmed = false;
+    uint8_t       incidentTxStep    = 0;
+    DepletedCause depletedCause     = DepletedCause::None;
+    CmdSeq        lastCmdSeq        = 0;
+
+    // RAM only. heartbeatPending is set only where the machine never sleeps
+    // deeply; after a reset HELLO replaces the postponed HEARTBEAT.
+    bool          heartbeatPending  = false;
+    KeyKind       keyKind           = KeyKind::None;  // A trip does not survive a reset.
+    KeyId         keyId             = 0;
+
+    // IRetainedStore: survives deep sleep, lost on a reset.
+    uint64_t      stateEnteredUs        = 0;
+    uint64_t      lastKeyConfirmedUs    = 0;
+    bool          lastKeyConfirmedValid = false;
+
+    // Current movement by the monotonic clock of this run; invalid after a
+    // reset and after deep sleep.
+    uint64_t      motionStartedUs   = 0;
+    uint64_t      motionStoppedUs   = 0;
+    bool          motionStartValid  = false;
+
+    // Operations in progress. authOp is 0 when no key search runs.
+    AuthOp        authOp            = 0;
+    AuthOp        authCounter       = 0;
+    bool          otaActive         = false;
+    TimerIds      timerIds          = {};
+};
+
+// The tracker state machine (state machine spec, draft 5.2 and part II).
+//
+// Called only by the event loop, from one thread. Every service it calls
+// returns at once; results of long operations come back as events. Handlers
+// decide "what and where to"; the side effects are recorded in a transition
+// plan and executed by commit() in the order of spec 5.2, section 9.4.
 class StateMachine {
 public:
-    StateMachine(IClock& clock, ILog& log);
+    // Only remembers the references (HLD section 19.1); the work is in start().
+    explicit StateMachine(const Services& services);
 
-    // Handles one event and returns the state after handling it.
-    // Run-to-completion: one call fully finishes the transition.
-    State handle(const Event& e);
+    StateMachine(const StateMachine&) = delete;
+    StateMachine& operator=(const StateMachine&) = delete;
 
-    State state() const { return state_; }
+    // Restores the position once per wake-up, before the first handle():
+    // after deep sleep the snapshot as it is, with the timer table and the
+    // retained data; after a reset the restore table of spec 5.2, section 8.
+    void start(const StartInfo& info, const std::optional<MachineSnapshot>& stored);
+
+    // Handles one event to the end (run-to-completion).
+    void handle(const Event& e);
+
+    // The snapshot for the safety write of the wake cycle (HLD section 4, step 8).
+    MachineSnapshot snapshot() const;
+
+    State        state() const { return pos_.state; }
+    Movement     movement() const { return pos_.movement; }
+    PowerMode    powerMode() const { return pos_.powerMode; }
+    StateReasons reasons() const { return pos_.reasons; }
+
+    // The command processor drops a repeated command number before the machine.
+    CmdSeq lastCmdSeq() const { return f_.lastCmdSeq; }
+
+    // Read-only view for tests and diagnostics.
+    const Position&      position() const { return pos_; }
+    const MachineFields& fields() const { return f_; }
 
 private:
-    void transitionTo(State next, const Event& cause);
+    friend class Ctx;
 
-    IClock&  clock_;
-    ILog&    log_;
-    State    state_;
-    uint64_t stateEnteredUs_;
+    bool isStale(const Event& e) const;
+    void commit(Plan& plan);
+    RetainedState retained() const;
+
+    const Services&                services_;
+    Position                       pos_;
+    MachineFields                  f_;
+    std::optional<MachineSnapshot> persisted_;      // Last snapshot written.
+    std::optional<RetainedState>   savedRetained_;  // Last retained data saved.
+    std::optional<SensorSetting>   sensorApplied_;  // Last sensor mode set.
 };
+
+// Sensor mode and profile as a function of the axes (spec 5.2, section 4.1).
+SensorSetting sensorFor(State s, Movement m, PowerMode p);
 
 } // namespace ubisum

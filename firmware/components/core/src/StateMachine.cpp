@@ -1,93 +1,237 @@
 #include "core/StateMachine.h"
+#include "Ctx.h"
+#include "Plan.h"
+#include "Rules.h"
+#include "handlers/IStateHandler.h"
 
 namespace ubisum {
 
 namespace {
-
-// Transition table: (from state, on event [, which timer]) -> to state.
-// One row per cell of the "state x event" matrix (HLD section 5.3).
-//
-// A cell that is not listed means "ignore". This is a known weakness: an
-// ignored cell and a forgotten cell look the same. The state machine spec
-// replaces it with explicit Ignore rows plus a completeness test.
-struct Rule {
-    State     from;
-    EventType on;
-    TimerId   timer;  // Used only when on == EventType::Timer.
-    State     to;
-
-    bool matches(State s, const Event& e) const {
-        if (from != s || on != e.type()) return false;
-        if (on == EventType::Timer && timer != e.timer()) return false;
-        return true;
-    }
-};
-
-const Rule kRules[] = {
-    { State::Setup, EventType::BindingComplete,      TimerId::None,      State::Guard    },
-
-    { State::Guard, EventType::MotionStarted,        TimerId::None,      State::Check    },
-
-    { State::Check, EventType::MovementAllowed,      TimerId::None,      State::Trip     },
-    { State::Check, EventType::MovementDenied,       TimerId::None,      State::Incident },
-    { State::Check, EventType::MovementUnverifiable, TimerId::None,      State::Incident },
-    // Second filtering level (HLD 9.1): real but short movement that stopped
-    // before the authorization decision. A late answer to the abandoned
-    // request finds no Check cell and is ignored.
-    { State::Check, EventType::MotionStopped,        TimerId::None,      State::Guard    },
-
-    { State::Trip,  EventType::Timer,                TimerId::Autosleep, State::Guard    },
-    // Token lost during a trip: re-run the authorization chain (HLD section 5).
-    // TODO(spec): only while moving; when parked, autosleep closes the trip.
-    // Needs the motion phase sub-state.
-    { State::Trip,  EventType::PresenceLost,         TimerId::None,      State::Check    },
-};
-
-} // namespace
-
-StateMachine::StateMachine(IClock& clock, ILog& log)
-    : clock_(clock), log_(log), state_(State::Setup),
-      stateEnteredUs_(clock.nowMonotonicUs()) {
-    log_.info("init -> SETUP");
+constexpr const char* kTag = "sm";
 }
 
-State StateMachine::handle(const Event& e) {
-    // Rules that apply "from any state" (HLD section 5).
-    // TODO(spec): expand into explicit table rows.
+SensorSetting sensorFor(State s, Movement m, PowerMode p) {
+    if (p == PowerMode::Depleted || s == State::Setup)
+        return {SensorMode::Off, SensorProfile::Guard};
 
-    // Battery below reserve: from any state into BatteryDepleted.
-    if (e.type() == EventType::BatteryReserve && state_ != State::BatteryDepleted) {
-        transitionTo(State::BatteryDepleted, e);
-        return state_;
+    const SensorMode mode = (m == Movement::Moving) ? SensorMode::WaitStop : SensorMode::WaitStart;
+    switch (s) {
+        case State::Guard:
+        case State::Service:
+            return {mode, SensorProfile::Guard};
+        case State::Check:
+        case State::Trip:
+            return {mode, SensorProfile::Ride};
+        case State::Incident:
+            // A bike parked by the thief: vibration must not restart the
+            // ladder and the key search every few minutes (finding N12).
+            return {mode, m == Movement::Stopped1Min ? SensorProfile::Guard : SensorProfile::Ride};
+        case State::Setup:
+            break;
+    }
+    return {SensorMode::Off, SensorProfile::Guard};
+}
+
+StateMachine::StateMachine(const Services& services) : services_(services) {}
+
+void StateMachine::start(const StartInfo& info, const std::optional<MachineSnapshot>& stored) {
+    pos_ = Position{};
+    f_ = MachineFields{};
+    if (stored) {
+        const MachineSnapshot& n = *stored;
+        pos_.state = n.state;
+        pos_.movement = n.movement;
+        pos_.powerMode = n.powerMode;
+        pos_.reasons = n.reasons;
+        pos_.primaryReason = n.primaryReason;
+        f_.incidentId = n.incidentId;
+        f_.lastIncidentId = n.lastIncidentId;
+        f_.movementConfirmed = n.movementConfirmed;
+        f_.incidentTxStep = n.incidentTxStep;
+        f_.depletedCause = n.depletedCause;
+        f_.lastCmdSeq = n.lastCmdSeq;
+    }
+    persisted_ = stored;
+
+    if (info.kind == StartKind::DeepSleepWake && stored) {
+        // The position as it is; the timer table and the retained data
+        // survived. Nothing is written or sent: the wake-up causes arrive
+        // as events.
+        f_.timerIds = services_.timers.currentIds();
+        if (auto r = services_.retained.load()) {
+            f_.stateEnteredUs = r->stateEnteredUs;
+            f_.lastKeyConfirmedUs = r->lastKeyConfirmedUs;
+            f_.lastKeyConfirmedValid = r->lastKeyConfirmedValid;
+        }
+        savedRetained_ = retained();
+        sensorApplied_ = sensorFor(pos_.state, pos_.movement, pos_.powerMode);
+        services_.log.info(kTag, "woke in %s/%s%s", stateName(pos_.state), movementName(pos_.movement),
+            pos_.powerMode == PowerMode::Depleted ? " (depleted)" : "");
+        return;
     }
 
-    // Tamper is unconditional, highest priority. Not in Setup (loops are being
-    // installed) and not in BatteryDepleted (nothing happens there).
-    // TODO(spec): Tamper during Trip is still open in the HLD (A-11).
-    if (e.isTamper() && state_ != State::Setup && state_ != State::BatteryDepleted) {
-        transitionTo(State::Incident, e);
-        return state_;
-    }
+    // Power-on or reset: the timer table and the retained data are lost; the
+    // restore table of spec 5.2, section 8, top to bottom, first match.
+    savedRetained_.reset();
+    sensorApplied_.reset();
+    Plan plan;
+    Ctx ctx(*this, plan, nullptr);
+    f_.stateEnteredUs = ctx.now();
 
-    for (const Rule& r : kRules) {
-        if (r.matches(state_, e)) {
-            transitionTo(r.to, e);
-            return state_;
+    if (info.brownoutLimitReached) {
+        // No attempt to transmit (HLD section 16.3); the position as it is.
+        ctx.setPowerMode(PowerMode::Depleted);
+        f_.depletedCause = DepletedCause::Brownouts;
+        ctx.cancelAllTimers();
+        services_.log.warn(kTag, "brownout limit: depleted in %s", stateName(pos_.state));
+    } else if (pos_.powerMode == PowerMode::Depleted) {
+        ctx.cancelAllTimers();
+        services_.log.info(kTag, "still depleted in %s", stateName(pos_.state));
+    } else {
+        restore(ctx, RestoreCause::Reset, info.resetReason);
+    }
+    commit(plan);
+}
+
+bool StateMachine::isStale(const Event& e) const {
+    switch (e.type()) {
+        case EventType::Timer: {
+            const TimerFired t = e.timer();
+            return t.id == kNoTimer || t.id != f_.timerIds[timerIndex(t.type)];
+        }
+        case EventType::MovementAllowed:
+        case EventType::MovementUnverifiable:
+            return f_.authOp == 0 || e.authOp() != f_.authOp;
+        case EventType::BindingComplete:
+        case EventType::MotionStarted:
+        case EventType::MotionStopped:
+        case EventType::TamperA:
+        case EventType::TamperB:
+        case EventType::BatteryLow:
+        case EventType::BatteryReserve:
+        case EventType::BatteryRecovered:
+        case EventType::OtaFinished:
+        case EventType::CmdStolen:
+        case EventType::CmdCloseIncident:
+        case EventType::CmdSetConfig:
+        case EventType::CmdOta:
+        case EventType::CmdPing:
+            return false;
+    }
+    return false;
+}
+
+void StateMachine::handle(const Event& e) {
+    Plan plan;
+    Ctx ctx(*this, plan, &e);
+
+    // In Depleted everything but BatteryRecovered is ignored anyway; the one
+    // handler does that, so the number check applies to Normal only.
+    if (pos_.powerMode == PowerMode::Normal && isStale(e)) {
+        ctx.ignore();  // An old TimerId or AuthOp.
+    } else {
+        if (e.type() == EventType::Timer)
+            f_.timerIds[timerIndex(e.timer().type)] = kNoTimer;  // It has fired.
+        handlers::select(pos_.state, pos_.movement, pos_.powerMode).handle(ctx, e);
+    }
+    commit(plan);
+}
+
+// Executes the plan in the order of spec 5.2, section 9.4.
+void StateMachine::commit(Plan& p) {
+    // 1. Exit actions: operations and timers.
+    if (p.cancelAuth != 0) services_.auth.cancel(p.cancelAuth);
+    if (p.abortUpdate) services_.ota.abortUpdate();
+    if (p.cancelPositioning) services_.positioning.cancel();
+    if (p.cancelAllTimers) {
+        services_.timers.cancelAll();
+        f_.timerIds.fill(kNoTimer);
+    } else {
+        for (size_t i = 0; i < kTimerTypeCount; ++i) {
+            const auto t = static_cast<TimerType>(i);
+            if ((p.cancelTimers & Plan::bit(t)) != 0) {
+                services_.timers.cancel(t);
+                f_.timerIds[i] = kNoTimer;
+            }
         }
     }
 
-    // No cell for this event in this state: ignore it.
-    log_.info("ignored event");
-    return state_;
+    // 2. The decision in RAM was made by the handler.
+
+    // 3. Broken loops out of service before the snapshot: a reset in between
+    //    is harmless (finding N4).
+    if (p.retireLoops) services_.tamper.retireBrokenLoops();
+
+    // 4. The snapshot, with lastCmdSeq, before anything goes to the radio.
+    const MachineSnapshot snap = snapshot();
+    if (!persisted_ || *persisted_ != snap) {
+        if (services_.snapshots.persist(snap)) {
+            persisted_ = snap;
+        } else {
+            // Not a reason to stay silent on the radio; the wake cycle retries.
+            services_.diagnostics.increment(Counter::PersistFailed);
+            services_.log.error(kTag, "snapshot write failed");
+        }
+    }
+    //    The retained data: RTC memory, no wear, written on every change.
+    const RetainedState ret = retained();
+    if (!savedRetained_ || *savedRetained_ != ret) {
+        services_.retained.save(ret);
+        savedRetained_ = ret;
+    }
+
+    // 5. Messages and the command reply.
+    for (uint8_t i = 0; i < p.messageCount; ++i) services_.outbox.enqueue(p.messages[i]);
+    switch (p.reply) {
+        case Plan::Reply::None: break;
+        case Plan::Reply::Ack:  services_.reply.ack(p.replySeq); break;
+        case Plan::Reply::Nack: services_.reply.nack(p.replySeq, p.nackReason); break;
+    }
+
+    // 6. Entry actions: sensor, timers, operations.
+    const SensorSetting sensor = sensorFor(pos_.state, pos_.movement, pos_.powerMode);
+    if (!sensorApplied_ || *sensorApplied_ != sensor) {
+        services_.sensor.setMode(sensor.mode, sensor.profile);
+        sensorApplied_ = sensor;
+    }
+    for (uint8_t i = 0; i < p.armCount; ++i) {
+        const Plan::TimerArm& a = p.arms[i];
+        f_.timerIds[timerIndex(a.type)] = services_.timers.arm(a.type, a.delayUs);
+    }
+    if (p.requestCheck != 0) services_.auth.requestCheck(p.requestCheck);
+    if (p.captureParkingPoint) services_.positioning.captureParkingPoint();
+    if (p.requestTrackPoint) services_.positioning.requestTrackPoint();
+    if (p.startUpdate) services_.ota.startUpdate(p.startUpdateSeq);
+
+    // 7. The session last.
+    if (p.session) services_.outbox.requestSession();
+
+    // 8.
+    if (p.reboot) services_.ota.reboot();
 }
 
-void StateMachine::transitionTo(State next, const Event& cause) {
-    // TODO(spec): cause goes into the incident causes list.
-    (void)cause;
-    // TODO(spec): feeds the time-in-state counter (HLD 18.1).
-    stateEnteredUs_ = clock_.nowMonotonicUs();
-    state_ = next;
-    log_.info(stateName(next));
+MachineSnapshot StateMachine::snapshot() const {
+    MachineSnapshot n;
+    n.state = pos_.state;
+    n.movement = pos_.movement;
+    n.powerMode = pos_.powerMode;
+    n.reasons = pos_.reasons;
+    n.primaryReason = pos_.primaryReason;
+    n.incidentId = f_.incidentId;
+    n.lastIncidentId = f_.lastIncidentId;
+    n.movementConfirmed = f_.movementConfirmed;
+    n.incidentTxStep = f_.incidentTxStep;
+    n.depletedCause = f_.depletedCause;
+    n.lastCmdSeq = f_.lastCmdSeq;
+    return n;
+}
+
+RetainedState StateMachine::retained() const {
+    RetainedState r;
+    r.stateEnteredUs = f_.stateEnteredUs;
+    r.lastKeyConfirmedUs = f_.lastKeyConfirmedUs;
+    r.lastKeyConfirmedValid = f_.lastKeyConfirmedValid;
+    return r;
 }
 
 } // namespace ubisum

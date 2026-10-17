@@ -1,0 +1,280 @@
+#pragma once
+#include "CallJournal.h"
+#include "core/Services.h"
+#include <array>
+#include <cstdint>
+#include <cstdio>
+#include <optional>
+#include <string>
+#include <vector>
+
+// Fakes of every service the state machine calls. Each one writes its calls
+// with side effects into the shared CallJournal; queries are not journaled.
+
+namespace ubisum {
+
+inline std::string reasonsText(StateReasons r) {
+    std::string s;
+    for (size_t i = 0; i < kStateReasonCount; ++i) {
+        const auto x = static_cast<StateReason>(i);
+        if (!r.has(x)) continue;
+        if (!s.empty()) s += ",";
+        s += reasonName(x);
+    }
+    return "{" + s + "}";
+}
+
+// Time does not move by itself; tests move it.
+class FakeClock : public IClock {
+public:
+    uint64_t nowMonotonicUs() const override { return now; }
+    void advanceS(uint64_t s) { now += s * 1'000'000ULL; }
+    uint64_t now = 1'000'000'000ULL;  // Not zero: catches "0 means unset" mistakes.
+};
+
+class FakeLog : public ILog {
+public:
+    void write(LogLevel level, const char* tag, const char* fmt, va_list args) override {
+        char buf[256];
+        std::vsnprintf(buf, sizeof buf, fmt, args);
+        lines.push_back(std::string(level == LogLevel::Error ? "E " : "  ") + tag + ": " + buf);
+    }
+    std::vector<std::string> lines;
+};
+
+// The scheduler's timer table.
+class FakeTimers : public ITimers {
+public:
+    FakeTimers(CallJournal& j, FakeClock& clock) : j_(j), clock_(clock) {}
+
+    TimerId arm(TimerType t, uint64_t delayUs) override {
+        j_.add("arm(%s,%s)", timerName(t), formatUs(delayUs).c_str());
+        return set(t, clock_.now + delayUs);
+    }
+    void cancel(TimerType t) override {
+        j_.add("cancel(%s)", timerName(t));
+        table[timerIndex(t)] = Entry{};
+    }
+    void cancelAll() override {
+        j_.add("cancelAll()");
+        table.fill(Entry{});
+    }
+    TimerIds currentIds() const override {
+        TimerIds ids{};
+        for (size_t i = 0; i < kTimerTypeCount; ++i) ids[i] = table[i].id;
+        return ids;
+    }
+
+    // --- For tests ---
+    bool     armed(TimerType t) const { return table[timerIndex(t)].id != kNoTimer; }
+    TimerId  id(TimerType t) const { return table[timerIndex(t)].id; }
+    uint64_t deadline(TimerType t) const { return table[timerIndex(t)].deadlineUs; }
+    void     forget(TimerType t) { table[timerIndex(t)] = Entry{}; }  // It fired.
+    void     lose() { table.fill(Entry{}); }                         // A reset.
+
+    struct Entry {
+        TimerId  id = kNoTimer;
+        uint64_t deadlineUs = 0;
+    };
+    std::array<Entry, kTimerTypeCount> table{};
+    uint32_t counter = 0;
+
+private:
+    TimerId set(TimerType t, uint64_t deadlineUs) {
+        if (++counter == kNoTimer) ++counter;
+        table[timerIndex(t)] = Entry{counter, deadlineUs};
+        return counter;
+    }
+
+    CallJournal& j_;
+    FakeClock&   clock_;
+};
+
+class FakeSnapshotStore : public ISnapshotStore {
+public:
+    explicit FakeSnapshotStore(CallJournal& j) : j_(j) {}
+
+    bool persist(const MachineSnapshot& s) override {
+        j_.add("persist(%s/%s%s %s #%u cmd=%u)", stateName(s.state), movementName(s.movement),
+               s.powerMode == PowerMode::Depleted ? " Depleted" : "",
+               reasonsText(s.reasons).c_str(), s.incidentId, s.lastCmdSeq);
+        if (fail) return false;
+        stored = s;
+        ++writes;
+        return true;
+    }
+    std::optional<MachineSnapshot> load() override { return stored; }
+
+    std::optional<MachineSnapshot> stored;
+    int  writes = 0;
+    bool fail = false;
+
+private:
+    CallJournal& j_;
+};
+
+// RTC memory: survives deep sleep, lost on a reset. Not journaled: the
+// machine writes it on every transition, like a counter.
+class FakeRetainedStore : public IRetainedStore {
+public:
+    void save(const RetainedState& r) override { stored = r; ++writes; }
+    std::optional<RetainedState> load() const override { return stored; }
+    void lose() { stored.reset(); }  // A reset.
+
+    std::optional<RetainedState> stored;
+    int writes = 0;
+};
+
+class FakeOutbox : public IOutbox {
+public:
+    explicit FakeOutbox(CallJournal& j) : j_(j) {}
+
+    void enqueue(const OutboxItem& i) override {
+        if (i.incidentId != 0)
+            j_.add("enqueue(%s #%u)", messageName(i.type), i.incidentId);
+        else
+            j_.add("enqueue(%s)", messageName(i.type));
+        items.push_back(i);
+    }
+    void requestSession() override { j_.add("requestSession()"); ++sessions; }
+
+    // The last message of a type, or nullptr.
+    const OutboxItem* last(MessageType t) const {
+        for (auto it = items.rbegin(); it != items.rend(); ++it)
+            if (it->type == t) return &*it;
+        return nullptr;
+    }
+    int countOf(MessageType t) const {
+        int n = 0;
+        for (const auto& i : items) n += i.type == t ? 1 : 0;
+        return n;
+    }
+
+    std::vector<OutboxItem> items;
+    int sessions = 0;
+
+private:
+    CallJournal& j_;
+};
+
+class FakeMotionSensor : public IMotionSensor {
+public:
+    explicit FakeMotionSensor(CallJournal& j) : j_(j) {}
+    void setMode(SensorMode m, SensorProfile p) override {
+        j_.add("sensor(%s,%s)", sensorModeName(m), sensorProfileName(p));
+        mode = m;
+        profile = p;
+    }
+    SensorMode    mode = SensorMode::Off;
+    SensorProfile profile = SensorProfile::Guard;
+
+private:
+    CallJournal& j_;
+};
+
+class FakeAuthorization : public IMovementAuthorization {
+public:
+    explicit FakeAuthorization(CallJournal& j) : j_(j) {}
+    void requestCheck(AuthOp op) override { j_.add("requestCheck(%u)", op); active = op; }
+    void cancel(AuthOp op) override {
+        j_.add("cancelCheck(%u)", op);
+        if (active == op) active = 0;
+    }
+    bool isKeySearchActive() const override { return active != 0; }
+    AuthOp active = 0;
+
+private:
+    CallJournal& j_;
+};
+
+class FakeTamperMonitor : public ITamperMonitor {
+public:
+    explicit FakeTamperMonitor(CallJournal& j) : j_(j) {}
+    void retireBrokenLoops() override { j_.add("retireBrokenLoops()"); }
+
+private:
+    CallJournal& j_;
+};
+
+class FakePositioning : public IPositioning {
+public:
+    explicit FakePositioning(CallJournal& j) : j_(j) {}
+    void captureParkingPoint() override { j_.add("captureParkingPoint()"); }
+    void requestTrackPoint() override { j_.add("requestTrackPoint()"); }
+    void cancel() override { j_.add("cancelPositioning()"); }
+
+private:
+    CallJournal& j_;
+};
+
+class FakeCommandReply : public ICommandReply {
+public:
+    explicit FakeCommandReply(CallJournal& j) : j_(j) {}
+    void ack(CmdSeq seq) override { j_.add("ack(%u)", seq); }
+    void nack(CmdSeq seq, NackReason r) override { j_.add("nack(%u,%s)", seq, nackReasonName(r)); }
+
+private:
+    CallJournal& j_;
+};
+
+class FakeOta : public IOta {
+public:
+    explicit FakeOta(CallJournal& j) : j_(j) {}
+    uint64_t updateLimitUs(CmdSeq) const override { return limitUs; }
+    void startUpdate(CmdSeq seq) override { j_.add("startUpdate(%u)", seq); }
+    void abortUpdate() override { j_.add("abortUpdate()"); }
+    void reboot() override { j_.add("reboot()"); }
+    uint64_t limitUs = 5ULL * 60 * 1'000'000;
+
+private:
+    CallJournal& j_;
+};
+
+class FakeConfigStore : public IConfigStore {
+public:
+    explicit FakeConfigStore(CallJournal& j) : j_(j) {}
+    const MachineConfig& machine() const override { return config; }
+    bool applyTrial(CmdSeq seq) override { j_.add("applyTrial(%u)", seq); return accept; }
+    MachineConfig config;
+    bool accept = true;
+
+private:
+    CallJournal& j_;
+};
+
+class FakePowerStatus : public IPowerStatus {
+public:
+    bool canUpdate() const override { return updateAllowed; }
+    bool updateAllowed = true;
+};
+
+class FakeDiagnostics : public IDiagnostics {
+public:
+    void increment(Counter c) override { ++counts[static_cast<size_t>(c)]; }
+    void addTimeInState(State s, uint64_t us) override { timeInState[static_cast<size_t>(s)] += us; }
+    uint32_t operator[](Counter c) const { return counts[static_cast<size_t>(c)]; }
+    std::array<uint32_t, kCounterCount> counts{};
+    std::array<uint64_t, 6> timeInState{};
+};
+
+// Comm policy with the HLD reference values (section 6.2): every 30 s on the
+// move; a stopped incident goes up the ladder 0, +1, +10, +60 minutes.
+class FakeCommPolicy : public ICommPolicy {
+public:
+    static constexpr uint64_t kMovingUs = 30'000'000ULL;
+    static constexpr uint64_t kLadderUs[4] = {0, 60'000'000ULL, 600'000'000ULL, 3'600'000'000ULL};
+    static constexpr uint64_t kHeartbeatUs = 12ULL * 3600 * 1'000'000;
+
+    std::optional<uint64_t> gnssDelayUs(const CommContext& c) const override { return delay(c); }
+    std::optional<uint64_t> incidentTxDelayUs(const CommContext& c) const override { return delay(c); }
+    uint64_t heartbeatIntervalUs(const CommContext&) const override { return kHeartbeatUs; }
+
+private:
+    static std::optional<uint64_t> delay(const CommContext& c) {
+        if (c.movement == Movement::Moving) return kMovingUs;
+        if (c.incidentTxStep < 4) return kLadderUs[c.incidentTxStep];
+        return std::nullopt;
+    }
+};
+
+} // namespace ubisum

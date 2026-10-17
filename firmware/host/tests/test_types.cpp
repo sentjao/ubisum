@@ -1,0 +1,101 @@
+// Basic types: Event, StateReasons, number counters, pairs.
+
+#include "Rig.h"
+#include "core/Event.h"
+#include "core/Types.h"
+#include <gtest/gtest.h>
+
+using namespace ubisum;
+
+TEST(Event, FactoriesCarryTheirData) {
+    const Event a = Event::movementAllowed(5, KeyKind::Phone, 9);
+    EXPECT_EQ(a.type(), EventType::MovementAllowed);
+    EXPECT_EQ(a.auth().op, 5u);
+    EXPECT_EQ(a.auth().kind, KeyKind::Phone);
+    EXPECT_EQ(a.auth().keyId, 9u);
+    EXPECT_EQ(a.authOp(), 5u);
+
+    EXPECT_EQ(Event::movementUnverifiable(6).authOp(), 6u);
+    EXPECT_EQ(Event::timer(TimerType::Still, 42).timer().id, 42u);
+    EXPECT_EQ(Event::timer(TimerType::Still, 42).timer().type, TimerType::Still);
+    EXPECT_EQ(Event::command(EventType::CmdPing, 77).cmdSeq(), 77u);
+    EXPECT_EQ(Event::otaFinished(OtaOutcome::NoProgress).ota(), OtaOutcome::NoProgress);
+}
+
+TEST(Event, EqualityComparesTypeAndActiveData) {
+    EXPECT_EQ(Event::timer(TimerType::Gnss, 1), Event::timer(TimerType::Gnss, 1));
+    EXPECT_FALSE(Event::timer(TimerType::Gnss, 1) == Event::timer(TimerType::Gnss, 2));
+    EXPECT_FALSE(Event::timer(TimerType::Gnss, 1) == Event::timer(TimerType::IncidentTx, 1));
+    EXPECT_FALSE(Event::tamperA() == Event::tamperB());
+    EXPECT_FALSE(Event::command(EventType::CmdPing, 1) == Event::command(EventType::CmdOta, 1));
+    EXPECT_EQ(Event::movementAllowed(1, KeyKind::Token, 2), Event::movementAllowed(1, KeyKind::Token, 2));
+    EXPECT_FALSE(Event::movementAllowed(1, KeyKind::Token, 2) == Event::movementAllowed(1, KeyKind::Phone, 2));
+}
+
+TEST(Event, IsSmallValueType) {
+    EXPECT_LE(sizeof(Event), 16u);
+    EXPECT_TRUE(std::is_trivially_copyable_v<Event>);
+}
+
+TEST(StateReasons, NoKeyClass) {
+    EXPECT_FALSE(StateReasons{}.allNoKeyClass());
+    EXPECT_TRUE(StateReasons::of(StateReason::NoKey).allNoKeyClass());
+
+    StateReasons r = StateReasons::of(StateReason::NoKey);
+    r.add(StateReason::Unverifiable);
+    EXPECT_TRUE(r.allNoKeyClass());
+    r.add(StateReason::TamperA);
+    EXPECT_FALSE(r.allNoKeyClass());
+
+    EXPECT_FALSE(StateReasons::of(StateReason::Stolen).allNoKeyClass());
+}
+
+TEST(StateReasons, ValidForState) {
+    EXPECT_TRUE(StateReasons::of(StateReason::Motion).isValidFor(State::Check));
+    EXPECT_FALSE(StateReasons::of(StateReason::Motion).isValidFor(State::Guard));
+    EXPECT_TRUE(StateReasons::of(StateReason::ClosedByOwner).isValidFor(State::Guard));
+    EXPECT_TRUE(StateReasons::of(StateReason::ClosedByOwner).isValidFor(State::Check));
+
+    StateReasons two = StateReasons::of(StateReason::NoKey);
+    two.add(StateReason::Stolen);
+    EXPECT_TRUE(two.isValidFor(State::Incident));
+
+    StateReasons twoGuard = StateReasons::of(StateReason::Boot);
+    twoGuard.add(StateReason::Bound);
+    EXPECT_FALSE(twoGuard.isValidFor(State::Guard));  // Only Incident collects reasons.
+}
+
+TEST(Types, ValidPairs) {
+    EXPECT_TRUE(isValidPair(State::Guard, Movement::Stopped));
+    EXPECT_FALSE(isValidPair(State::Guard, Movement::Moving));
+    EXPECT_TRUE(isValidPair(State::Check, Movement::Stopped));
+    EXPECT_FALSE(isValidPair(State::Trip, Movement::Stopped1Min));
+    EXPECT_TRUE(isValidPair(State::Incident, Movement::Stopped1Min));
+}
+
+// Part II, 16.1: a number counter skips 0 on wrap-around.
+TEST(Numbers, CounterSkipsZeroOnWrap) {
+    uint32_t counter = UINT32_MAX;
+    EXPECT_EQ(nextId(counter), 1u);
+    EXPECT_EQ(nextId(counter), 2u);
+}
+
+TEST(Numbers, IncidentIdWrapsToOne) {
+    Rig r;
+    MachineSnapshot s;
+    s.state = State::Guard;
+    s.reasons = StateReasons::of(StateReason::Boot);
+    s.primaryReason = StateReason::Boot;
+    s.lastIncidentId = UINT32_MAX;
+    r.snapshots.stored = s;
+    r.reset(ResetReason::PowerOn);
+    r.handle(Event::tamperA());
+    EXPECT_EQ(r.sm.fields().incidentId, 1u);
+}
+
+TEST(Numbers, TimerIdWrapsToOne) {
+    Rig r;
+    r.timers.counter = UINT32_MAX;
+    r.toGuard();  // Arms Heartbeat.
+    EXPECT_EQ(r.timers.id(TimerType::Heartbeat), 1u);
+}

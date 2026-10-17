@@ -1,83 +1,194 @@
 #pragma once
+#include "core/Timers.h"
+#include "core/Types.h"
+#include <cassert>
+#include <cstdint>
+#include <type_traits>
 
 namespace ubisum {
 
-// Named timers (HLD section 5.2, E_TIMER).
-enum class TimerId {
-    None,
-    Autosleep,     // Parked longer than autoSleepDelay.
-    GrantRecheck,  // Periodic re-check of a cloud grant during a trip.
-    Heartbeat,     // Periodic telemetry.
-    Gnss,          // Next position fix during an incident.
-};
-
-// Event kinds (HLD section 5.2). An event carries a fact, not a command.
-enum class EventType {
-    BindingComplete,       // Device has been bound to its owner.
+// Event kinds (spec 5.2, section 5.1). An event carries a fact, not an order.
+enum class EventType : uint8_t {
+    BindingComplete,       // Bound to the owner.
     MotionStarted,         // Confirmed movement started.
-    MotionStopped,         // Confirmed movement stopped.
-    MovementAllowed,       // Authorization chain: movement is allowed.
-    MovementDenied,        // Authorization chain: movement is explicitly denied.
-    MovementUnverifiable,  // Authorization chain: nobody could be asked. Treated as denied.
-    PresenceLost,          // BLE connection to the token was lost.
-    TamperA,               // Antenna loop A is broken.
-    TamperB,               // Antenna loop B is broken.
-    BatteryReserve,        // Battery dropped below the reserve threshold.
-    Timer,                 // A named timer fired; see timer().
+    MotionStopped,         // Movement stopped.
+    MovementAllowed,       // The key service found a key; see auth().
+    MovementUnverifiable,  // The key service cannot search; see authOp().
+    TamperA,               // Antenna loop A broken (confirmed).
+    TamperB,               // Antenna loop B broken (confirmed).
+    Timer,                 // A timer fired; see timer().
+    BatteryLow,            // Charge is low. Only the comm policy cares.
+    BatteryReserve,        // Charge below the reserve: freeze.
+    BatteryRecovered,      // Voltage back above the reserve plus hysteresis.
+    OtaFinished,           // The update service is done; see ota().
+    CmdStolen,             // Cloud commands; see cmdSeq().
+    CmdCloseIncident,
+    CmdSetConfig,
+    CmdOta,
+    CmdPing,
+    // New values go to the end only, and update kEventTypeCount below.
+    // There is no factory reset command: the server must not be able to
+    // disarm the device. A full wipe is a workshop operation on the board.
 };
 
-// An event is a small value type: it is copied into the event queue and
-// never allocated on the heap (HLD section 19.1).
-//
-// Events are created only through the named factories below. A factory sets
-// the type and its payload together, so an event can never claim one type
-// while carrying the payload of another. The type cannot be changed later.
+constexpr const char* eventName(EventType e) {
+    switch (e) {
+        case EventType::BindingComplete:      return "BindingComplete";
+        case EventType::MotionStarted:        return "MotionStarted";
+        case EventType::MotionStopped:        return "MotionStopped";
+        case EventType::MovementAllowed:      return "MovementAllowed";
+        case EventType::MovementUnverifiable: return "MovementUnverifiable";
+        case EventType::TamperA:              return "TamperA";
+        case EventType::TamperB:              return "TamperB";
+        case EventType::Timer:                return "Timer";
+        case EventType::BatteryLow:           return "BatteryLow";
+        case EventType::BatteryReserve:       return "BatteryReserve";
+        case EventType::BatteryRecovered:     return "BatteryRecovered";
+        case EventType::OtaFinished:          return "OtaFinished";
+        case EventType::CmdStolen:            return "CmdStolen";
+        case EventType::CmdCloseIncident:     return "CmdCloseIncident";
+        case EventType::CmdSetConfig:         return "CmdSetConfig";
+        case EventType::CmdOta:               return "CmdOta";
+        case EventType::CmdPing:              return "CmdPing";
+    }
+    return "?";
+}
+
+inline constexpr size_t kEventTypeCount = static_cast<size_t>(EventType::CmdPing) + 1;
+
+// See kStateReasonCount: a forgotten count update fails the build.
+static_assert(eventName(static_cast<EventType>(kEventTypeCount))[0] == '?',
+              "kEventTypeCount is out of date");
+
+// Result of a key search: which search, which kind of key, which key.
+struct AuthResult {
+    AuthOp  op;
+    KeyKind kind;
+    KeyId   keyId;
+};
+
+// A fired timer: which type and which arming.
+struct TimerFired {
+    TimerType type;
+    TimerId   id;
+};
+
+// An event is a small value type: it is copied into the event queue and never
+// allocated on the heap. Events are created only through the factories, which
+// set the type and its data together, so an event can never claim one type
+// while carrying the data of another. The type cannot be changed later.
 class Event {
 public:
-    static Event bindingComplete()      { return Event(EventType::BindingComplete); }
-    static Event motionStarted()        { return Event(EventType::MotionStarted); }
-    static Event motionStopped()        { return Event(EventType::MotionStopped); }
-    static Event movementAllowed()      { return Event(EventType::MovementAllowed); }
-    static Event movementDenied()       { return Event(EventType::MovementDenied); }
-    static Event movementUnverifiable() { return Event(EventType::MovementUnverifiable); }
-    static Event presenceLost()         { return Event(EventType::PresenceLost); }
-    static Event tamperA()              { return Event(EventType::TamperA); }
-    static Event tamperB()              { return Event(EventType::TamperB); }
-    static Event batteryReserve()       { return Event(EventType::BatteryReserve); }
+    static Event bindingComplete()  { return Event(EventType::BindingComplete); }
+    static Event motionStarted()    { return Event(EventType::MotionStarted); }
+    static Event motionStopped()    { return Event(EventType::MotionStopped); }
+    static Event tamperA()          { return Event(EventType::TamperA); }
+    static Event tamperB()          { return Event(EventType::TamperB); }
+    static Event batteryLow()       { return Event(EventType::BatteryLow); }
+    static Event batteryReserve()   { return Event(EventType::BatteryReserve); }
+    static Event batteryRecovered() { return Event(EventType::BatteryRecovered); }
 
-    static Event timer(TimerId id) {
+    static Event movementAllowed(AuthOp op, KeyKind kind, KeyId keyId) {
+        Event e(EventType::MovementAllowed);
+        e.data_.auth = AuthResult{op, kind, keyId};
+        return e;
+    }
+    static Event movementUnverifiable(AuthOp op) {
+        Event e(EventType::MovementUnverifiable);
+        e.data_.authOp = op;
+        return e;
+    }
+    static Event timer(TimerType type, TimerId id) {
         Event e(EventType::Timer);
-        e.payload_.timer = id;
+        e.data_.timer = TimerFired{type, id};
+        return e;
+    }
+    static Event otaFinished(OtaOutcome outcome) {
+        Event e(EventType::OtaFinished);
+        e.data_.ota = outcome;
+        return e;
+    }
+    // type must be one of the Cmd* types.
+    static Event command(EventType type, CmdSeq seq) {
+        Event e(type);
+        assert(e.isCommand());
+        e.data_.cmdSeq = seq;
         return e;
     }
 
     EventType type() const { return type_; }
 
-    // Which timer fired. TimerId::None for any event that is not a timer.
-    TimerId timer() const {
-        return type_ == EventType::Timer ? payload_.timer : TimerId::None;
+    bool isCommand() const {
+        switch (type_) {
+            case EventType::CmdStolen:
+            case EventType::CmdCloseIncident:
+            case EventType::CmdSetConfig:
+            case EventType::CmdOta:
+            case EventType::CmdPing:
+                return true;
+            case EventType::BindingComplete:
+            case EventType::MotionStarted:
+            case EventType::MotionStopped:
+            case EventType::MovementAllowed:
+            case EventType::MovementUnverifiable:
+            case EventType::TamperA:
+            case EventType::TamperB:
+            case EventType::Timer:
+            case EventType::BatteryLow:
+            case EventType::BatteryReserve:
+            case EventType::BatteryRecovered:
+            case EventType::OtaFinished:
+                return false;
+        }
+        return false;
     }
 
-    bool isTamper() const {
-        return type_ == EventType::TamperA || type_ == EventType::TamperB;
+    bool isAuthResult() const {
+        return type_ == EventType::MovementAllowed || type_ == EventType::MovementUnverifiable;
     }
+
+    // Accessors check the type: reading an inactive union member is undefined
+    // behaviour in C++.
+    const AuthResult& auth() const {
+        assert(type_ == EventType::MovementAllowed);
+        return data_.auth;
+    }
+    // The search number of either key-search result.
+    AuthOp authOp() const {
+        assert(isAuthResult());
+        return type_ == EventType::MovementAllowed ? data_.auth.op : data_.authOp;
+    }
+    TimerFired timer() const {
+        assert(type_ == EventType::Timer);
+        return data_.timer;
+    }
+    CmdSeq cmdSeq() const {
+        assert(isCommand());
+        return data_.cmdSeq;
+    }
+    OtaOutcome ota() const {
+        assert(type_ == EventType::OtaFinished);
+        return data_.ota;
+    }
+
+    // Same type and same data; compares only the active member.
+    friend bool operator==(const Event& a, const Event& b);
 
 private:
-    explicit Event(EventType t) : type_(t) { payload_.timer = TimerId::None; }
+    explicit Event(EventType t) : type_(t) { data_.cmdSeq = 0; }
 
     EventType type_;
-
-    // Payload of the event. Only the member that matches type_ is valid;
-    // it is read exclusively through the accessors above.
-    union Payload {
-        TimerId timer;
-    } payload_;
+    union Data {
+        AuthResult auth;    // MovementAllowed
+        AuthOp     authOp;  // MovementUnverifiable
+        TimerFired timer;   // Timer
+        CmdSeq     cmdSeq;  // Cmd*
+        OtaOutcome ota;     // OtaFinished
+    } data_;
 };
 
-// Two events are equal when they have the same type and the same payload.
-bool operator==(const Event& a, const Event& b);
-inline bool operator!=(const Event& a, const Event& b) { return !(a == b); }
+static_assert(std::is_trivially_copyable_v<Event>);
+static_assert(sizeof(Event) <= 16);
 
-const char* eventName(EventType e);
 
 } // namespace ubisum
