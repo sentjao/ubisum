@@ -1,0 +1,119 @@
+#include "core/loop/ForcedSleepPlanner.h"
+#include "core/loop/LoopConfig.h"
+#include "LoopFakes.h"
+#include <gtest/gtest.h>
+
+using namespace ubisum;
+
+namespace {
+struct Fix {
+    ActivityRig rig;
+    ActivityRegistry& reg = rig.reg;
+    FakeMachine machine;
+    FakePowerStatus power;
+    ForcedSleepData fsd;
+    ForcedSleepState forced{fsd};
+    MachineConfig cfg;
+    ForcedSleepPlanner planner{machine, power, reg, forced, cfg};
+};
+}  // namespace
+
+TEST(ForcedPlanner, IdleLimitInGuard) {
+    Fix f;
+    f.machine.st = State::Guard;
+    EXPECT_FALSE(f.planner.plan(0).has_value());        // first call: set marks
+    auto p = f.planner.plan(kMaxIdleUs);
+    ASSERT_TRUE(p.has_value());
+    EXPECT_EQ(p->reason(), SleepReason::Forced);
+    EXPECT_EQ(p->forcedCause(), ForcedCause::IdleLimit);
+    EXPECT_EQ(*p->wakeAtUs(), kMaxIdleUs + kForcedBackoffUs[0]);
+    EXPECT_TRUE(p->pmu());
+    EXPECT_FALSE(p->motion());
+}
+
+TEST(ForcedPlanner, AwakePerWakeWhileBusy) {
+    Fix f;
+    f.machine.st = State::Guard;
+    HostLock busyLock;
+    TestSource busy{f.rig.deps, busyLock};
+    busy.start();
+    busy.run(OperationKind::Session, /*guard*/ 1'000'000'000'000ULL, [&](OpToken) {  // far off
+        EXPECT_FALSE(f.planner.plan(0).has_value());
+        auto p = f.planner.plan(kMaxAwakePerWakeUs);
+        ASSERT_TRUE(p.has_value());
+        EXPECT_EQ(p->forcedCause(), ForcedCause::AwakePerWakeLimit);
+    });
+}
+
+TEST(ForcedPlanner, StateDurationInCheck) {
+    Fix f;
+    f.machine.st = State::Check;
+    EXPECT_FALSE(f.planner.plan(0).has_value());
+    auto p = f.planner.plan(kCheckStateDurationUs);
+    ASSERT_TRUE(p.has_value());
+    EXPECT_EQ(p->forcedCause(), ForcedCause::StateDurationLimit);
+}
+
+TEST(ForcedPlanner, StateChangeResetsStateDuration) {
+    Fix f;
+    f.machine.st = State::Check;
+    EXPECT_FALSE(f.planner.plan(0).has_value());
+    f.machine.st = State::Trip;                       // no limits
+    EXPECT_FALSE(f.planner.plan(10'000'000).has_value());
+    f.machine.st = State::Check;                      // re-enter: clock restarts at 70 s
+    EXPECT_FALSE(f.planner.plan(70'000'000).has_value());
+    // 50 s into the fresh Check window: below the 60 s limit, so no plan.
+    EXPECT_FALSE(f.planner.plan(120'000'000).has_value());
+}
+
+TEST(ForcedPlanner, StuckOperationBecomesForced) {
+    Fix f;
+    f.machine.st = State::Trip;                       // Trip has no awake limits
+    HostLock sLock;
+    TestSource s{f.rig.deps, sLock};
+    s.start();
+    s.run(OperationKind::CellScan, 100, [&](OpToken) {
+        f.reg.checkGuards(100);                       // marks timed out
+        auto p = f.planner.plan(100 + kOperationGraceUs);
+        ASSERT_TRUE(p.has_value());
+        EXPECT_EQ(p->forcedCause(), ForcedCause::OperationStuck);
+    });
+}
+
+TEST(ForcedPlanner, PlanIsReadOnly) {
+    Fix f;
+    f.machine.st = State::Guard;
+    HostLock sLock;
+    TestSource s{f.rig.deps, sLock};
+    s.start();
+    s.run(OperationKind::KeySearch, 100, [&](OpToken) {
+        f.planner.plan(1000);       // past the operation's deadline
+        f.planner.plan(1000);
+    });
+    EXPECT_EQ(s.timeoutCount, 0);   // the planner never acts (decision G13)
+    EXPECT_EQ(f.rig.faults.records.size(), 0u);
+}
+
+TEST(ForcedPlanner, NextCheckTimeoutReportsIdleAndGrace) {
+    Fix f;
+    f.machine.st = State::Guard;
+    f.planner.plan(0);              // marks: wakeStart=0, idleSince=0
+    auto t = f.planner.nextCheckTimeout(0);
+    ASSERT_TRUE(t.has_value());
+    EXPECT_EQ(*t, kMaxIdleUs);      // idle is the nearest limit in Guard
+}
+
+// After the warning the wait goes to the end of the grace, not tick by tick
+// through the 5 s window (K10).
+TEST(ForcedPlanner, WarnedOperationWaitsForGraceEnd) {
+    Fix f;
+    f.machine.st = State::Trip;                       // no awake limits
+    HostLock sLock;
+    TestSource s{f.rig.deps, sLock};
+    s.start();
+    s.run(OperationKind::CellScan, 100, [&](OpToken) {
+        f.reg.checkGuards(100);
+        f.planner.plan(200);
+        EXPECT_EQ(*f.planner.nextCheckTimeout(200), 100 + kOperationGraceUs);
+    });
+}

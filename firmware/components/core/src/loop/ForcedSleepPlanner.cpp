@@ -1,0 +1,86 @@
+#include "core/loop/ForcedSleepPlanner.h"
+#include "core/loop/GuardLimits.h"
+#include <cassert>
+
+namespace ubisum {
+
+GuardLimits ForcedSleepPlanner::limitsNow() const {
+    return guardLimitsFor(machine_.state(), machine_.movement(), machine_.powerMode(),
+                          power_.externalPower(), config_.maxAwakeServiceUs);
+}
+
+void ForcedSleepPlanner::track(uint64_t nowUs) {
+    const State     s = machine_.state();
+    const Movement  m = machine_.movement();
+    const PowerMode p = machine_.powerMode();
+
+    if (!started_) {
+        started_      = true;
+        wakeStartUs_  = nowUs;
+        stateStartUs_ = nowUs;
+    } else if (s != lastState_ || m != lastMovement_ || p != lastPower_) {
+        // A new position: the state-duration count starts over (decision F1).
+        stateStartUs_ = nowUs;
+    }
+    lastState_ = s; lastMovement_ = m; lastPower_ = p;
+
+    // Idle = awake with nothing busy. The mark resets the moment anything is
+    // busy, so maxIdleUs measures only an uninterrupted idle stretch (F6).
+    if (registry_.anyBusy()) idleSinceUs_.reset();
+    else if (!idleSinceUs_)  idleSinceUs_ = nowUs;
+}
+
+SleepPlan ForcedSleepPlanner::forcedPlan(uint64_t nowUs, ForcedCause cause) const {
+    // The pause uses the current backoff step; prepareSleep steps it up after
+    // (decision G1). The factory enforces motion/tamper off, pmu on (decision F5).
+    return SleepPlan::forced(cause, nowUs + forced_.pauseUs());
+}
+
+std::optional<SleepPlan> ForcedSleepPlanner::plan(uint64_t nowUs) {
+    track(nowUs);
+
+    // Layer 2 (read side): an operation that was timed out and is still busy
+    // past the grace period (decision F15). checkGuards already recorded the
+    // OperationTimeout fault; this only turns it into a forced sleep.
+    if (registry_.stuckOperation(nowUs)) {
+        return forcedPlan(nowUs, ForcedCause::OperationStuck);
+    }
+
+    // Layer 3: the awake limits of the current position.
+    const GuardLimits lim = limitsNow();
+    if (lim.maxAwakePerWakeUs && nowUs - wakeStartUs_ >= *lim.maxAwakePerWakeUs) {
+        return forcedPlan(nowUs, ForcedCause::AwakePerWakeLimit);
+    }
+    if (lim.maxStateDurationUs && nowUs - stateStartUs_ >= *lim.maxStateDurationUs) {
+        return forcedPlan(nowUs, ForcedCause::StateDurationLimit);
+    }
+    if (lim.maxIdleUs && idleSinceUs_ && nowUs - *idleSinceUs_ >= *lim.maxIdleUs) {
+        return forcedPlan(nowUs, ForcedCause::IdleLimit);
+    }
+    return std::nullopt;
+}
+
+std::optional<uint64_t> ForcedSleepPlanner::nextCheckTimeout(uint64_t /*nowUs*/) {
+    // Must be called after plan() in the same pass: the RAM marks read below
+    // (wakeStartUs_/stateStartUs_/idleSinceUs_) are only valid once plan()'s
+    // track() has run (decision A4).
+    assert(started_);
+    std::optional<uint64_t> earliest;
+    const auto consider = [&](uint64_t t) { if (!earliest || t < *earliest) earliest = t; };
+
+    // The next moment to look at a busy operation: its guard deadline (where
+    // checkGuards starts recovery), or -- once warned -- the grace point after
+    // it (where a still-stuck operation forces the sleep). nextGuardCheck keeps
+    // a warned, now-past deadline out, so the loop does not spin at tick rate
+    // through the 5 s window (decision F15; review-2 K10).
+    if (const auto g = registry_.nextGuardCheck()) consider(*g);
+
+    const GuardLimits lim = limitsNow();
+    if (lim.maxAwakePerWakeUs) consider(wakeStartUs_ + *lim.maxAwakePerWakeUs);
+    if (lim.maxStateDurationUs) consider(stateStartUs_ + *lim.maxStateDurationUs);
+    if (lim.maxIdleUs && idleSinceUs_) consider(*idleSinceUs_ + *lim.maxIdleUs);
+
+    return earliest;
+}
+
+} // namespace ubisum

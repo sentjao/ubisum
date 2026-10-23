@@ -16,6 +16,16 @@ else()
     set(CMAKE_CXX_EXTENSIONS OFF)
 endif()
 
+# assert() is part of the protection in every build, the firmware included
+# (spec 12.7). CMake adds NDEBUG to its release configurations, which would
+# drop every assert and every death test silently; the core refuses to compile
+# with NDEBUG (P9), so it is removed here for all configurations.
+foreach(config RELEASE RELWITHDEBINFO MINSIZEREL)
+    foreach(flag "/DNDEBUG" "-DNDEBUG")
+        string(REPLACE "${flag}" "" CMAKE_CXX_FLAGS_${config} "${CMAKE_CXX_FLAGS_${config}}")
+    endforeach()
+endforeach()
+
 # Sanitizers for core and tests: AddressSanitizer everywhere, plus
 # UndefinedBehaviorSanitizer on GCC / Clang. Set for the whole build, so
 # that GoogleTest is instrumented the same way (MSVC refuses to link mixed
@@ -77,9 +87,33 @@ add_library(core
     ${CORE_DIR}/src/handlers/TripHandlerBase.cpp
     ${CORE_DIR}/src/handlers/TripMovingHandler.cpp
     ${CORE_DIR}/src/handlers/TripStoppedHandler.cpp
+    # Event loop and scheduler (event loop spec draft 6.1).
+    ${CORE_DIR}/src/loop/ActivityRegistry.cpp
+    ${CORE_DIR}/src/loop/ActivitySource.cpp
+    ${CORE_DIR}/src/loop/CrashGuard.cpp
+    ${CORE_DIR}/src/loop/EventLoop.cpp
+    ${CORE_DIR}/src/loop/FaultRecorder.cpp
+    ${CORE_DIR}/src/loop/ForcedSleepPlanner.cpp
+    ${CORE_DIR}/src/loop/GuardLimits.cpp
+    ${CORE_DIR}/src/loop/LastSleepCheck.cpp
+    ${CORE_DIR}/src/loop/RegularSleepPlanner.cpp
+    ${CORE_DIR}/src/loop/SleepGate.cpp
+    ${CORE_DIR}/src/loop/SleepPolicy.cpp
+    ${CORE_DIR}/src/loop/TimerService.cpp
+    ${CORE_DIR}/src/loop/TimerTable.cpp
 )
+# ETL (Embedded Template Library), header-only, a git submodule shared with the
+# firmware build; its profile is ${CORE_DIR}/include/etl_profile.h.
+set(ETL_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/etl)
+if(NOT EXISTS ${ETL_DIR}/include/etl/platform.h)
+    message(FATAL_ERROR "ETL is missing: run `git submodule update --init` in the repository root")
+endif()
 target_include_directories(core PUBLIC ${CORE_DIR}/include PRIVATE ${CORE_DIR}/src)
+target_include_directories(core SYSTEM PUBLIC ${ETL_DIR}/include)
 target_compile_options(core PRIVATE ${UBISUM_WARNINGS})
+
+# The loop stress tests use std::thread.
+find_package(Threads REQUIRED)
 
 enable_testing()
 add_executable(ubisum_tests
@@ -88,9 +122,26 @@ add_executable(ubisum_tests
     tests/test_rules.cpp
     tests/test_scenarios.cpp
     tests/test_invariants.cpp
+    # Event loop and scheduler tests (event loop spec section 15).
+    tests/test_timertable.cpp
+    tests/test_timerservice.cpp
+    tests/test_ports.cpp
+    tests/test_ports_stress.cpp
+    tests/test_activity.cpp
+    tests/test_gate.cpp
+    tests/test_gate_stress.cpp
+    tests/test_forcedplanner.cpp
+    tests/test_regularplanner.cpp
+    tests/test_eventloop.cpp
+    tests/test_faultrecorder.cpp
+    tests/test_faultrecorder_stress.cpp
+    tests/test_crashguard.cpp
+    tests/test_policy.cpp
+    tests/test_faultdetail.cpp
+    tests/test_composition.cpp
 )
 target_include_directories(ubisum_tests PRIVATE fakes tests)
-target_link_libraries(ubisum_tests PRIVATE core GTest::gtest_main)
+target_link_libraries(ubisum_tests PRIVATE core GTest::gtest_main Threads::Threads)
 target_compile_options(ubisum_tests PRIVATE ${UBISUM_WARNINGS})
 
 include(GoogleTest)

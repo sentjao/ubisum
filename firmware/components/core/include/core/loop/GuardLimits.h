@@ -1,0 +1,27 @@
+#pragma once
+#include "core/Types.h"
+#include <cstdint>
+#include <optional>
+
+namespace ubisum {
+
+// The three awake limits for a position (decision F1, F6). An empty limit is
+// not guarded. The source of truth is guardLimitsFor(); the ForcedSleepPlanner
+// counts time against these in RAM.
+struct GuardLimits {
+    std::optional<uint64_t> maxIdleUs;          // Awake with nothing busy.
+    std::optional<uint64_t> maxAwakePerWakeUs;  // Ceiling for one wake-up.
+    std::optional<uint64_t> maxStateDurationUs; // Time in this position.
+};
+
+// Limits as a pure function of the machine's axes plus whether external power
+// is present (decision F1, F6, G5). The axes are passed directly rather than a
+// Position so the loop does not depend on the whole StateMachine header; the
+// function uses only the axes, never the reason set.
+//
+// maxAwakeServiceUs is MachineConfig's Service ceiling, passed in because it is
+// business-tunable.
+GuardLimits guardLimitsFor(State state, Movement movement, PowerMode power,
+                           bool externalPower, uint64_t maxAwakeServiceUs);
+
+} // namespace ubisum

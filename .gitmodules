@@ -1,0 +1,4 @@
+[submodule "firmware/third_party/etl"]
+	path = firmware/third_party/etl
+	url = https://github.com/ETLCPP/etl.git
+	shallow = true

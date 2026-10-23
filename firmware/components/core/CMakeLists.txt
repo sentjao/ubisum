@@ -22,7 +22,26 @@ idf_component_register(
         "src/handlers/TripHandlerBase.cpp"
         "src/handlers/TripMovingHandler.cpp"
         "src/handlers/TripStoppedHandler.cpp"
-    INCLUDE_DIRS "include"
+        # Event loop and scheduler (event loop spec draft 6.1). Hardware-free
+        # core: platform seams (IWakeSignal, IGateSync, ISleep, IWatchdog, ...)
+        # are implemented elsewhere. The per-source port wiring and the part-II
+        # state-machine changes are not here yet.
+        "src/loop/ActivityRegistry.cpp"
+        "src/loop/ActivitySource.cpp"
+        "src/loop/CrashGuard.cpp"
+        "src/loop/EventLoop.cpp"
+        "src/loop/FaultRecorder.cpp"
+        "src/loop/ForcedSleepPlanner.cpp"
+        "src/loop/GuardLimits.cpp"
+        "src/loop/LastSleepCheck.cpp"
+        "src/loop/RegularSleepPlanner.cpp"
+        "src/loop/SleepGate.cpp"
+        "src/loop/SleepPolicy.cpp"
+        "src/loop/TimerService.cpp"
+        "src/loop/TimerTable.cpp"
+    # ETL (Embedded Template Library) is header-only: a git submodule under
+    # firmware/third_party/etl; its profile is include/etl_profile.h.
+    INCLUDE_DIRS "include" "../../third_party/etl/include"
 )
 
 # A forgotten event in a handler's switch must not compile (spec 5.2, 11).
