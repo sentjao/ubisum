@@ -26,6 +26,12 @@ enum class EventType : uint8_t {
     CmdSetConfig,
     CmdOta,
     CmdPing,
+    // External power (USB) plugged in / pulled out (decision H1). Not for the
+    // machine -- Ign in every position and mode; they only wake the loop so
+    // that the sleep policy plans again (setup on external power stays awake).
+    // They do not leave Depleted: only BatteryRecovered does, by the charge.
+    ExternalPowerConnected,
+    ExternalPowerDisconnected,
     // New values go to the end only, and update kEventTypeCount below.
     // There is no factory reset command: the server must not be able to
     // disarm the device. A full wipe is a workshop operation on the board.
@@ -50,11 +56,13 @@ constexpr const char* eventName(EventType e) {
         case EventType::CmdSetConfig:         return "CmdSetConfig";
         case EventType::CmdOta:               return "CmdOta";
         case EventType::CmdPing:              return "CmdPing";
+        case EventType::ExternalPowerConnected:    return "ExternalPowerConnected";
+        case EventType::ExternalPowerDisconnected: return "ExternalPowerDisconnected";
     }
     return "?";
 }
 
-inline constexpr size_t kEventTypeCount = static_cast<size_t>(EventType::CmdPing) + 1;
+inline constexpr size_t kEventTypeCount = static_cast<size_t>(EventType::ExternalPowerDisconnected) + 1;
 
 // See kStateReasonCount: a forgotten count update fails the build.
 static_assert(eventName(static_cast<EventType>(kEventTypeCount))[0] == '?',
@@ -87,6 +95,8 @@ public:
     static Event batteryLow()       { return Event(EventType::BatteryLow); }
     static Event batteryReserve()   { return Event(EventType::BatteryReserve); }
     static Event batteryRecovered() { return Event(EventType::BatteryRecovered); }
+    static Event externalPowerConnected()    { return Event(EventType::ExternalPowerConnected); }
+    static Event externalPowerDisconnected() { return Event(EventType::ExternalPowerDisconnected); }
 
     static Event movementAllowed(AuthOp op, KeyKind kind, KeyId keyId) {
         Event e(EventType::MovementAllowed);
@@ -138,6 +148,8 @@ public:
             case EventType::BatteryReserve:
             case EventType::BatteryRecovered:
             case EventType::OtaFinished:
+            case EventType::ExternalPowerConnected:
+            case EventType::ExternalPowerDisconnected:
                 return false;
         }
         return false;

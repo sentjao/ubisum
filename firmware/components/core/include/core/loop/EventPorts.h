@@ -44,7 +44,8 @@ public:
     explicit TimerEventPort(TypeSetPort& port) : port_(port) {}
 
     std::optional<Event> take() override {
-        if (const auto t = port_.take()) return Event::timer(*t);
+        if (const auto t = port_.take())
+            return Event::timer(*t);
         return std::nullopt;
     }
     bool nonEmpty() const override { return port_.nonEmpty(); }

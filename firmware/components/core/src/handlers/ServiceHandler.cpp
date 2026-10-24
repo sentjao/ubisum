@@ -80,6 +80,8 @@ void ServiceHandler::handle(Ctx& c, const Event& e) const {
         case EventType::MovementUnverifiable:
         case EventType::BatteryLow:
         case EventType::BatteryRecovered:
+        case EventType::ExternalPowerConnected:
+        case EventType::ExternalPowerDisconnected:
             c.ignore();
             break;
     }

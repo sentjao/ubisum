@@ -90,3 +90,11 @@ TEST(Numbers, IncidentIdWrapsToOne) {
     r.handle(Event::tamperA());
     EXPECT_EQ(r.sm.fields().incidentId, 1u);
 }
+
+TEST(Event, ExternalPowerEventsCarryNoData) {
+    EXPECT_EQ(Event::externalPowerConnected().type(), EventType::ExternalPowerConnected);
+    EXPECT_EQ(Event::externalPowerDisconnected().type(), EventType::ExternalPowerDisconnected);
+    EXPECT_FALSE(Event::externalPowerConnected().isCommand());
+    EXPECT_EQ(Event::externalPowerConnected(), Event::externalPowerConnected());
+    EXPECT_FALSE(Event::externalPowerConnected() == Event::externalPowerDisconnected());
+}

@@ -29,6 +29,8 @@ void SetupHandler::handle(Ctx& c, const Event& e) const {
         case EventType::BatteryLow:
         case EventType::BatteryRecovered:
         case EventType::OtaFinished:
+        case EventType::ExternalPowerConnected:
+        case EventType::ExternalPowerDisconnected:
         case EventType::CmdStolen:  // Note 25: the cloud does not talk to it.
         case EventType::CmdCloseIncident:
         case EventType::CmdSetConfig:

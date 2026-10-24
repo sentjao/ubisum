@@ -1,6 +1,7 @@
 #pragma once
 #include "CallJournal.h"
 #include "core/Services.h"
+#include "core/loop/LoopConfig.h"
 #include <array>
 #include <cstdint>
 #include <cstdio>
@@ -43,8 +44,9 @@ public:
 };
 
 // The timer table as the machine sees it (IMachineTimers). consume() follows
-// TimerTable::disarmIfExpired: armed and due by the fake clock -> free the
-// entry and true; otherwise the notice is stale -> false.
+// TimerTable::disarmIfExpired, tolerance included: armed and due within
+// kExpiryToleranceUs of the fake clock -> free the entry and true; otherwise
+// the notice is stale -> false. A test compares the two at the boundary.
 class FakeTimers : public IMachineTimers {
 public:
     FakeTimers(CallJournal& j, FakeClock& clock) : j_(j), clock_(clock) {}
@@ -65,7 +67,7 @@ public:
     bool consume(TimerType t) override {
         ++consumed[timerIndex(t)];
         Entry& e = table[timerIndex(t)];
-        if (!e.armed || e.deadlineUs > clock_.now)
+        if (!e.armed || e.deadlineUs > clock_.now + kExpiryToleranceUs)
             return false;
         e = Entry{};
         return true;

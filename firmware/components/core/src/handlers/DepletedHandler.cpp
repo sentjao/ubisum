@@ -33,6 +33,8 @@ void DepletedHandler::handle(Ctx& c, const Event& e) const {
         case EventType::BatteryLow:
         case EventType::BatteryReserve:
         case EventType::OtaFinished:
+        case EventType::ExternalPowerConnected:
+        case EventType::ExternalPowerDisconnected:
             c.ignore();  // Note 14.
             break;
     }

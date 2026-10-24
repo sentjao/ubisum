@@ -64,6 +64,7 @@ enum class Ev {
     CheckLimit, TripRecheck, Autosleep, ParkingFix, Heartbeat, Gnss, IncidentTx, Still,
     MovementConfirm, OtaTimeout,
     CmdStolen, CmdCloseIncident, CmdSetConfig, CmdOta, CmdPing,
+    ExternalPowerConnected, ExternalPowerDisconnected,
 };
 
 const char* evName(Ev e) {
@@ -94,6 +95,8 @@ const char* evName(Ev e) {
         case Ev::CmdSetConfig:         return "CmdSetConfig";
         case Ev::CmdOta:               return "CmdOta";
         case Ev::CmdPing:              return "CmdPing";
+        case Ev::ExternalPowerConnected:    return "ExternalPowerConnected";
+        case Ev::ExternalPowerDisconnected: return "ExternalPowerDisconnected";
     }
     return "?";
 }
@@ -138,6 +141,8 @@ Event makeEvent(Rig& r, Ev e) {
         case Ev::CmdSetConfig:         return Event::command(EventType::CmdSetConfig, seq);
         case Ev::CmdOta:               return Event::command(EventType::CmdOta, seq);
         case Ev::CmdPing:              return Event::command(EventType::CmdPing, seq);
+        case Ev::ExternalPowerConnected:    return Event::externalPowerConnected();
+        case Ev::ExternalPowerDisconnected: return Event::externalPowerDisconnected();
     }
     return Event::bindingComplete();
 }
@@ -205,6 +210,10 @@ const Row kMatrix[] = {
     {Ev::CmdSetConfig,         {I, Q, Q, Q, Q, Q, Q, Q, Q, Q}},                                              // (29)
     {Ev::CmdOta,               {I, to(Sv,St), Q, Q, Q, Q, Q, Q, Q, Q}},                                      // (30)
     {Ev::CmdPing,              {I, Q, Q, Q, Q, Q, Q, Q, Q, Q}},
+
+    // External power: only wakes the loop; Ign everywhere (decision H1).
+    {Ev::ExternalPowerConnected,    {I, I, I, I, I, I, I, I, I, I}},
+    {Ev::ExternalPowerDisconnected, {I, I, I, I, I, I, I, I, I, I}},
 };
 
 std::string where(Col c, Ev e) { return std::string(colName(c)) + " + " + evName(e); }
@@ -213,7 +222,7 @@ std::string where(Col c, Ev e) { return std::string(colName(c)) + " + " + evName
 
 TEST(Matrix, NormalModeEveryCell) {
     // Every event of the table appears once.
-    ASSERT_EQ(std::size(kMatrix), 26u);
+    ASSERT_EQ(std::size(kMatrix), 28u);
 
     for (const Row& row : kMatrix) {
         for (int i = 0; i < kCols; ++i) {
@@ -339,11 +348,13 @@ TEST(Matrix, DepletedEverythingIgnored) {
             const State s0 = r.sm.state();
             const Movement m0 = r.sm.movement();
             const MachineSnapshot snap0 = r.sm.snapshot();
+            const uint32_t ignored0 = r.count(Counter::IgnoredEvents);
             r.journal.clear();
 
             r.handle(makeEvent(r, row.event));
 
             SCOPED_TRACE(where(col, row.event) + " (depleted)");
+            EXPECT_EQ(r.count(Counter::IgnoredEvents), ignored0 + 1);  // Counted once, like any Ign.
             EXPECT_EQ(r.sm.state(), s0);
             EXPECT_EQ(r.sm.movement(), m0);
             EXPECT_EQ(r.sm.powerMode(), PowerMode::Depleted);

@@ -74,6 +74,8 @@ void IncidentHandlerBase::handle(Ctx& c, const Event& e) const {
         case EventType::BatteryLow:
         case EventType::BatteryRecovered:
         case EventType::OtaFinished:
+        case EventType::ExternalPowerConnected:
+        case EventType::ExternalPowerDisconnected:
             c.ignore();
             break;
     }

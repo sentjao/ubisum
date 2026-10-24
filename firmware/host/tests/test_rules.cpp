@@ -1,6 +1,7 @@
 // Rules of spec 5.2, section 12, tests 3-17 (scenarios are in test_scenarios.cpp).
 
 #include "Rig.h"
+#include "core/loop/TimerTable.h"
 #include <gtest/gtest.h>
 
 using namespace ubisum;
@@ -79,6 +80,37 @@ TEST(Stale, SecondNoticeOfTheSameArmingIsIgnored) {
     r.handle(Event::timer(TimerType::Heartbeat));
     EXPECT_EQ(r.outbox.countOf(MessageType::Heartbeat), 1);
     EXPECT_EQ(r.count(Counter::IgnoredEvents), ignored + 1);
+}
+
+// R1 (review 24.10): the fake's consume() agrees with the real table at the
+// tolerance boundary, so the machine tests model an early delivery the way
+// the device does.
+TEST(FakeTimers, ConsumeMatchesTimerTableAtToleranceBoundary) {
+    struct Case { bool armed; int64_t remainingUs; };
+    const int64_t tol = static_cast<int64_t>(kExpiryToleranceUs);
+    const Case cases[] = {
+        {true, tol + 1}, {true, tol}, {true, 1}, {true, 0}, {true, -1'000'000},
+        {false, tol + 1}, {false, 0}, {false, -1'000'000},
+    };
+    for (const Case& c : cases)
+    {
+        SCOPED_TRACE(std::string(c.armed ? "armed" : "not armed") + ", remaining " +
+                     std::to_string(c.remainingUs) + " us");
+        Rig r;
+        const uint64_t deadline = static_cast<uint64_t>(static_cast<int64_t>(r.clock.now) + c.remainingUs);
+
+        TimerTableData data;
+        TimerTable table(data);
+        table.clear();
+        if (c.armed)
+        {
+            table.arm(TimerType::Still, deadline);
+            r.timers.table[timerIndex(TimerType::Still)] = FakeTimers::Entry{true, deadline};
+        }
+
+        EXPECT_EQ(r.timers.consume(TimerType::Still), table.disarmIfExpired(TimerType::Still, r.clock.now));
+        EXPECT_EQ(r.timers.armed(TimerType::Still), table.isArmed(TimerType::Still));
+    }
 }
 
 // H2: Depleted consumes too. An expired entry left in the table would be laid
