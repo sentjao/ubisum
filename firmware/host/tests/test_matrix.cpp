@@ -99,11 +99,13 @@ const char* evName(Ev e) {
 }
 
 Event timerEvent(Rig& r, TimerType t) {
-    // Current number if armed; otherwise a number no arming ever had.
-    const TimerId id = r.timers.armed(t) ? r.timers.id(t) : 0x7fffffffu;
-    if (r.timers.armed(t) && r.timers.deadline(t) > r.clock.now) r.clock.now = r.timers.deadline(t);
-    r.timers.forget(t);
-    return Event::timer(t, id);
+    // If armed, at its deadline; otherwise the notice is stale and consume()
+    // refuses it.
+    if (r.timers.armed(t) && r.timers.deadline(t) > r.clock.now)
+    {
+        r.clock.now = r.timers.deadline(t);
+    }
+    return Event::timer(t);
 }
 
 Event makeEvent(Rig& r, Ev e) {

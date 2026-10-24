@@ -42,14 +42,16 @@ public:
     std::vector<std::string> lines;
 };
 
-// The scheduler's timer table.
-class FakeTimers : public ITimers {
+// The timer table as the machine sees it (IMachineTimers). consume() follows
+// TimerTable::disarmIfExpired: armed and due by the fake clock -> free the
+// entry and true; otherwise the notice is stale -> false.
+class FakeTimers : public IMachineTimers {
 public:
     FakeTimers(CallJournal& j, FakeClock& clock) : j_(j), clock_(clock) {}
 
-    TimerId arm(TimerType t, uint64_t delayUs) override {
+    void arm(TimerType t, uint64_t delayUs) override {
         j_.add("arm(%s,%s)", timerName(t), formatUs(delayUs).c_str());
-        return set(t, clock_.now + delayUs);
+        table[timerIndex(t)] = Entry{true, clock_.now + delayUs};
     }
     void cancel(TimerType t) override {
         j_.add("cancel(%s)", timerName(t));
@@ -59,33 +61,31 @@ public:
         j_.add("cancelAll()");
         table.fill(Entry{});
     }
-    TimerIds currentIds() const override {
-        TimerIds ids{};
-        for (size_t i = 0; i < kTimerTypeCount; ++i) ids[i] = table[i].id;
-        return ids;
+    bool isArmed(TimerType t) const override { return table[timerIndex(t)].armed; }
+    bool consume(TimerType t) override {
+        ++consumed[timerIndex(t)];
+        Entry& e = table[timerIndex(t)];
+        if (!e.armed || e.deadlineUs > clock_.now)
+            return false;
+        e = Entry{};
+        return true;
     }
 
     // --- For tests ---
-    bool     armed(TimerType t) const { return table[timerIndex(t)].id != kNoTimer; }
-    TimerId  id(TimerType t) const { return table[timerIndex(t)].id; }
+    bool     armed(TimerType t) const { return table[timerIndex(t)].armed; }
     uint64_t deadline(TimerType t) const { return table[timerIndex(t)].deadlineUs; }
-    void     forget(TimerType t) { table[timerIndex(t)] = Entry{}; }  // It fired.
-    void     lose() { table.fill(Entry{}); }                         // A reset.
+    // The entry comes due now without moving the clock.
+    void     makeDue(TimerType t) { table[timerIndex(t)].deadlineUs = clock_.now; }
+    void     lose() { table.fill(Entry{}); }  // A reset.
 
     struct Entry {
-        TimerId  id = kNoTimer;
+        bool     armed = false;
         uint64_t deadlineUs = 0;
     };
     std::array<Entry, kTimerTypeCount> table{};
-    uint32_t counter = 0;
+    std::array<uint32_t, kTimerTypeCount> consumed{};  // consume() calls per type.
 
 private:
-    TimerId set(TimerType t, uint64_t deadlineUs) {
-        if (++counter == kNoTimer) ++counter;
-        table[timerIndex(t)] = Entry{counter, deadlineUs};
-        return counter;
-    }
-
     CallJournal& j_;
     FakeClock&   clock_;
 };

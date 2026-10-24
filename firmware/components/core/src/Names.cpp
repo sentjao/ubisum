@@ -162,7 +162,7 @@ bool operator==(const Event& a, const Event& b) {
         case EventType::MovementUnverifiable:
             return a.authOp() == b.authOp();
         case EventType::Timer:
-            return a.timer().type == b.timer().type && a.timer().id == b.timer().id;
+            return a.timer().type == b.timer().type;
         case EventType::OtaFinished:
             return a.ota() == b.ota();
         case EventType::CmdStolen:

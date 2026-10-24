@@ -247,7 +247,10 @@ void Ctx::arm(TimerType type, uint64_t delayUs) {
 
 void Ctx::cancel(TimerType type) {
     p_.removeArm(type);
-    if (st().timerIds[timerIndex(type)] != kNoTimer) p_.cancelTimers |= Plan::bit(type);
+    if (m_.services_.timers.isArmed(type))
+    {
+        p_.cancelTimers |= Plan::bit(type);
+    }
 }
 
 void Ctx::cancelAllTimers() {
@@ -259,7 +262,7 @@ void Ctx::cancelAllTimers() {
 bool Ctx::isArmed(TimerType type) const {
     if (p_.findArm(type) != nullptr) return true;
     if (p_.cancelAllTimers || (p_.cancelTimers & Plan::bit(type)) != 0) return false;
-    return st().timerIds[timerIndex(type)] != kNoTimer;
+    return m_.services_.timers.isArmed(type);
 }
 
 void Ctx::enqueue(const OutboxItem& i) {

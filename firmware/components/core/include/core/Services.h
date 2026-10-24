@@ -14,7 +14,7 @@
 #include "core/IRetainedStore.h"
 #include "core/ISnapshotStore.h"
 #include "core/ITamperMonitor.h"
-#include "core/ITimers.h"
+#include "core/loop/IMachineTimers.h"
 
 namespace ubisum {
 
@@ -23,7 +23,7 @@ namespace ubisum {
 struct Services {
     IClock&                 clock;
     ILog&                   log;
-    ITimers&                timers;
+    IMachineTimers&         timers;
     ISnapshotStore&         snapshots;
     IRetainedStore&         retained;
     IOutbox&                outbox;

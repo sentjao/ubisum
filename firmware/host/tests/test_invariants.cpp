@@ -34,12 +34,26 @@ public:
         }
         r.advance(static_cast<uint64_t>(pick(90)));
         const Event e = randomEvent(r);
+        const auto consumedBefore = r.timers.consumed;
         r.handle(e);
+        expectConsumedOnce(r, e, consumedBefore);
         return eventName(e.type());
     }
 
 private:
     int pick(int n) { return std::uniform_int_distribution<int>(0, n - 1)(rng_); }
+
+    // H2: every Timer notice consumes its entry exactly once, in every
+    // position and power mode; other events consume nothing.
+    static void expectConsumedOnce(const Rig& r, const Event& e,
+                                   const std::array<uint32_t, kTimerTypeCount>& before) {
+        for (size_t i = 0; i < kTimerTypeCount; ++i)
+        {
+            const bool notified = e.type() == EventType::Timer && timerIndex(e.timer().type) == i;
+            EXPECT_EQ(r.timers.consumed[i], before[i] + (notified ? 1u : 0u))
+                << timerName(static_cast<TimerType>(i));
+        }
+    }
 
     Event randomEvent(Rig& r) {
         const AuthOp op = (r.sm.fields().authOp != 0 && pick(5) != 0) ? r.sm.fields().authOp
@@ -63,15 +77,17 @@ private:
         }
     }
 
-    // Mostly the earliest armed timer at its deadline, sometimes a stale number.
+    // Mostly an armed timer at its deadline, sometimes a stale notice: the
+    // timer is not armed or its deadline has not come yet.
     Event timerEvent(Rig& r) {
         const auto t = static_cast<TimerType>(pick(static_cast<int>(kTimerTypeCount)));
         if (!r.timers.armed(t) || pick(8) == 0)
-            return Event::timer(t, static_cast<TimerId>(pick(100000) + 1));
-        if (r.timers.deadline(t) > r.clock.now) r.clock.now = r.timers.deadline(t);
-        const TimerId id = r.timers.id(t);
-        r.timers.forget(t);
-        return Event::timer(t, id);
+            return Event::timer(t);
+        if (r.timers.deadline(t) > r.clock.now)
+        {
+            r.clock.now = r.timers.deadline(t);
+        }
+        return Event::timer(t);
     }
 
     std::mt19937 rng_;
@@ -118,10 +134,6 @@ void checkInvariants(Rig& r, std::set<IncidentId>& open, size_t itemsSeen, int s
             ASSERT_TRUE(r.timers.armed(TimerType::Heartbeat)) << "Heartbeat not armed";
         }
     }
-
-    // The machine's view of the timers is the scheduler's.
-    for (size_t i = 0; i < kTimerTypeCount; ++i)
-        ASSERT_EQ(f.timerIds[i], r.timers.table[i].id) << timerName(static_cast<TimerType>(i));
 
     // No radio in Check and Trip, except INCIDENT_CLOSED and OTA_REPORT.
     if ((s.state == State::Check || s.state == State::Trip) && s.powerMode == PowerMode::Normal &&

@@ -68,13 +68,15 @@ struct Rig {
     void motionStopped() { handle(Event::motionStopped()); }
     void advance(uint64_t seconds) { clock.advanceS(seconds); }
 
-    // The timer fires at its deadline with its current number.
+    // The timer fires at its deadline: the clock reaches it and the notice
+    // arrives; the machine consumes the entry itself (H2).
     void fire(TimerType t) {
         ASSERT_TRUE(timers.armed(t)) << timerName(t) << " is not armed";
-        if (timers.deadline(t) > clock.now) clock.now = timers.deadline(t);
-        const TimerId id = timers.id(t);
-        timers.forget(t);
-        handle(Event::timer(t, id));
+        if (timers.deadline(t) > clock.now)
+        {
+            clock.now = timers.deadline(t);
+        }
+        handle(Event::timer(t));
     }
 
     // The key service answers the current search.

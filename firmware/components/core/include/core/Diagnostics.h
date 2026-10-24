@@ -6,7 +6,7 @@ namespace ubisum {
 
 // Diagnostic counters of the state machine (HLD section 18.1).
 enum class Counter : uint8_t {
-    IgnoredEvents,           // Ign cells, including stale numbers.
+    IgnoredEvents,           // Ign cells, including stale timer notices and stale key search results.
     InvalidPair,             // The invalid-pair handler was called: a bug.
     RepeatedTamper,          // TAMPER of an antenna already in the incident.
     ChecksTotal,             // Entries into Check.

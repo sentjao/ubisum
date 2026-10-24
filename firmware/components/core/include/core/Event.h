@@ -67,10 +67,10 @@ struct AuthResult {
     KeyId   keyId;
 };
 
-// A fired timer: which type and which arming.
+// A timer notice: "look into the timer table for this type" (decision G14).
+// It carries no arming number; the machine consumes the entry first (H2).
 struct TimerFired {
     TimerType type;
-    TimerId   id;
 };
 
 // An event is a small value type: it is copied into the event queue and never
@@ -98,9 +98,9 @@ public:
         e.data_.authOp = op;
         return e;
     }
-    static Event timer(TimerType type, TimerId id) {
+    static Event timer(TimerType type) {
         Event e(EventType::Timer);
-        e.data_.timer = TimerFired{type, id};
+        e.data_.timer = TimerFired{type};
         return e;
     }
     static Event otaFinished(OtaOutcome outcome) {

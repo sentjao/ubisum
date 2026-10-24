@@ -57,7 +57,6 @@ void StateMachine::start(const StartInfo& info, const std::optional<MachineSnaps
         // The position as it is; the timer table and the retained data
         // survived. Nothing is written or sent: the wake-up causes arrive
         // as events.
-        f_.timerIds = services_.timers.currentIds();
         if (auto r = services_.retained.load()) {
             f_.stateEnteredUs = r->stateEnteredUs;
             f_.lastKeyConfirmedUs = r->lastKeyConfirmedUs;
@@ -93,12 +92,10 @@ void StateMachine::start(const StartInfo& info, const std::optional<MachineSnaps
     commit(plan);
 }
 
-bool StateMachine::isStale(const Event& e) const {
+// A result of a key search that is no longer the current one. Timer notices
+// are not judged here: consume() in handle() decides them (H2).
+bool StateMachine::isStaleAuthResult(const Event& e) const {
     switch (e.type()) {
-        case EventType::Timer: {
-            const TimerFired t = e.timer();
-            return t.id == kNoTimer || t.id != f_.timerIds[timerIndex(t.type)];
-        }
         case EventType::MovementAllowed:
         case EventType::MovementUnverifiable:
             return f_.authOp == 0 || e.authOp() != f_.authOp;
@@ -107,6 +104,7 @@ bool StateMachine::isStale(const Event& e) const {
         case EventType::MotionStopped:
         case EventType::TamperA:
         case EventType::TamperB:
+        case EventType::Timer:
         case EventType::BatteryLow:
         case EventType::BatteryReserve:
         case EventType::BatteryRecovered:
@@ -125,13 +123,23 @@ void StateMachine::handle(const Event& e) {
     Plan plan;
     Ctx ctx(*this, plan, &e);
 
+    // H2: a timer notice consumes its entry first -- in every position and
+    // power mode, before any cell is chosen. Without an expired entry the
+    // notice is stale (cancelled or re-armed after it was laid out); skipping
+    // consume would leave an expired entry that the loop lays out again on
+    // every pass and finally drops as StaleTimerEntry.
+    if (e.type() == EventType::Timer && !services_.timers.consume(e.timer().type))
+    {
+        ctx.ignore();
+    }
     // In Depleted everything but BatteryRecovered is ignored anyway; the one
-    // handler does that, so the number check applies to Normal only.
-    if (pos_.powerMode == PowerMode::Normal && isStale(e)) {
-        ctx.ignore();  // An old TimerId or AuthOp.
-    } else {
-        if (e.type() == EventType::Timer)
-            f_.timerIds[timerIndex(e.timer().type)] = kNoTimer;  // It has fired.
+    // handler does that, so the key search check applies to Normal only.
+    else if (pos_.powerMode == PowerMode::Normal && isStaleAuthResult(e))
+    {
+        ctx.ignore();
+    }
+    else
+    {
         handlers::select(pos_.state, pos_.movement, pos_.powerMode).handle(ctx, e);
     }
     commit(plan);
@@ -143,15 +151,18 @@ void StateMachine::commit(Plan& p) {
     if (p.cancelAuth != 0) services_.auth.cancel(p.cancelAuth);
     if (p.abortUpdate) services_.ota.abortUpdate();
     if (p.cancelPositioning) services_.positioning.cancel();
-    if (p.cancelAllTimers) {
+    if (p.cancelAllTimers)
+    {
         services_.timers.cancelAll();
-        f_.timerIds.fill(kNoTimer);
-    } else {
-        for (size_t i = 0; i < kTimerTypeCount; ++i) {
+    }
+    else
+    {
+        for (size_t i = 0; i < kTimerTypeCount; ++i)
+        {
             const auto t = static_cast<TimerType>(i);
-            if ((p.cancelTimers & Plan::bit(t)) != 0) {
+            if ((p.cancelTimers & Plan::bit(t)) != 0)
+            {
                 services_.timers.cancel(t);
-                f_.timerIds[i] = kNoTimer;
             }
         }
     }
@@ -194,9 +205,9 @@ void StateMachine::commit(Plan& p) {
         services_.sensor.setMode(sensor.mode, sensor.profile);
         sensorApplied_ = sensor;
     }
-    for (uint8_t i = 0; i < p.armCount; ++i) {
-        const Plan::TimerArm& a = p.arms[i];
-        f_.timerIds[timerIndex(a.type)] = services_.timers.arm(a.type, a.delayUs);
+    for (uint8_t i = 0; i < p.armCount; ++i)
+    {
+        services_.timers.arm(p.arms[i].type, p.arms[i].delayUs);
     }
     if (p.requestCheck != 0) services_.auth.requestCheck(p.requestCheck);
     if (p.captureParkingPoint) services_.positioning.captureParkingPoint();

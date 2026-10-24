@@ -99,19 +99,43 @@ TEST(GateStress, NoFactTouchedWhileTheGateIsClosedForSleep) {
     std::atomic<int>  touching{0};
     std::atomic<bool> stop{false};
     std::atomic<int>  violations{0};
+    std::atomic<int>  attempts{0};               // finished last checks of the loop
     std::thread service([&] {
+        int ops = 0;
         while (!stop) {
             src.run(OperationKind::MotionRead, 1'000'000, [&](OpToken) {
                 ++touching;                      // the fact moves only in here
                 std::this_thread::yield();
                 --touching;
             });
+            // A free window the scheduler cannot take away: every tenth
+            // operation the service waits OUTSIDE any operation until the loop
+            // has finished two more checks, so at least one whole check falls
+            // into the pause and says "sleep". The other operations still race
+            // the loop. Without this the test passed or failed by load alone.
+            if (++ops % 10 == 0)
+            {
+                const int target = attempts.load() + 2;
+                while (!stop && attempts.load() < target)
+                {
+                    std::this_thread::yield();
+                }
+            }
         }
     });
 
+    // The loop runs by result, not by a fixed number of attempts: under load
+    // the service thread can be preempted inside an operation for longer than
+    // thousands of attempts take, and a fixed count then ended with no "sleep"
+    // at all. The time cap only stops a broken gate from hanging the run.
+    constexpr int  kMinAttempts = 3000;
+    constexpr int  kMinSleeps   = 20;
+    const auto     giveUpAt = std::chrono::steady_clock::now() + std::chrono::seconds(10);
     int sleeps = 0;
     const SleepPlan plan = SleepPlan::regular(std::nullopt, false, 0);
-    for (int i = 0; i < 3000; ++i) {
+    for (int i = 0; i < kMinAttempts || sleeps < kMinSleeps; ++i) {
+        if (std::chrono::steady_clock::now() > giveUpAt)
+            break;
         if (check.closeAndCheck(plan)) {         // "going to sleep"
             ++sleeps;
             for (int k = 0; k < 50; ++k) {       // the window until esp_deep_sleep_start()
@@ -120,10 +144,11 @@ TEST(GateStress, NoFactTouchedWhileTheGateIsClosedForSleep) {
             }
             check.reopen();                      // the host goes on instead of sleeping
         }
+        ++attempts;
     }
     stop = true;
     service.join();
 
     EXPECT_EQ(violations.load(), 0);
-    EXPECT_GT(sleeps, 0);                        // the check did say "sleep" sometimes
+    EXPECT_GE(sleeps, kMinSleeps);               // the check did say "sleep", many times
 }

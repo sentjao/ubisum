@@ -38,14 +38,13 @@ private:
 };
 
 // The timer port as an IEventPort: a taken type becomes a bare "look at the
-// table" notice (decision G14). Until part II drops TimerId from Event, the
-// notice carries kNoTimer.
+// table" notice (decision G14).
 class TimerEventPort : public IEventPort {
 public:
     explicit TimerEventPort(TypeSetPort& port) : port_(port) {}
 
     std::optional<Event> take() override {
-        if (const auto t = port_.take()) return Event::timer(*t, kNoTimer);
+        if (const auto t = port_.take()) return Event::timer(*t);
         return std::nullopt;
     }
     bool nonEmpty() const override { return port_.nonEmpty(); }

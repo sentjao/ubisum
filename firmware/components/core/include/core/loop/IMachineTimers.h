@@ -5,11 +5,11 @@
 
 namespace ubisum {
 
-// The machine's timers in the new model (event loop spec 8; part II 17.2,
-// decisions F3, G14, H2). It replaces core/ITimers.h when the state machine
-// moves to it (spec 18): no arming numbers -- a fired timer is a bare notice
-// Timer(type), and the machine calls consume(type) for EVERY delivered Timer
-// before choosing a cell, in every position and power mode (H2).
+// The machine's timers (event loop spec 8; part II 17.2, decisions F3, G14,
+// H2). No arming numbers: a fired timer is a bare notice Timer(type), and the
+// machine calls consume(type) for EVERY delivered Timer before choosing a
+// cell, in every position and power mode (H2). The timer table is the only
+// source of truth about armed timers; the machine keeps no copy of it.
 class IMachineTimers : Interface {
 public:
     virtual ~IMachineTimers() = default;

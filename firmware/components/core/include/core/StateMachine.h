@@ -3,7 +3,6 @@
 #include "core/IMotionSensor.h"
 #include "core/Services.h"
 #include "core/Snapshot.h"
-#include "core/Timers.h"
 #include "core/Types.h"
 #include <cstdint>
 #include <optional>
@@ -56,7 +55,7 @@ struct MachineFields {
     AuthOp        authOp            = 0;
     AuthOp        authCounter       = 0;
     bool          otaActive         = false;
-    TimerIds      timerIds          = {};
+    // No copy of the timers: the timer table is the only source of truth (F3).
 };
 
 // The tracker state machine (state machine spec, draft 5.2 and part II).
@@ -99,7 +98,7 @@ public:
 private:
     friend class Ctx;
 
-    bool isStale(const Event& e) const;
+    bool isStaleAuthResult(const Event& e) const;
     void commit(Plan& plan);
     RetainedState retained() const;
 

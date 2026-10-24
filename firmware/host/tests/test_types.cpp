@@ -16,16 +16,14 @@ TEST(Event, FactoriesCarryTheirData) {
     EXPECT_EQ(a.authOp(), 5u);
 
     EXPECT_EQ(Event::movementUnverifiable(6).authOp(), 6u);
-    EXPECT_EQ(Event::timer(TimerType::Still, 42).timer().id, 42u);
-    EXPECT_EQ(Event::timer(TimerType::Still, 42).timer().type, TimerType::Still);
+    EXPECT_EQ(Event::timer(TimerType::Still).timer().type, TimerType::Still);
     EXPECT_EQ(Event::command(EventType::CmdPing, 77).cmdSeq(), 77u);
     EXPECT_EQ(Event::otaFinished(OtaOutcome::NoProgress).ota(), OtaOutcome::NoProgress);
 }
 
 TEST(Event, EqualityComparesTypeAndActiveData) {
-    EXPECT_EQ(Event::timer(TimerType::Gnss, 1), Event::timer(TimerType::Gnss, 1));
-    EXPECT_FALSE(Event::timer(TimerType::Gnss, 1) == Event::timer(TimerType::Gnss, 2));
-    EXPECT_FALSE(Event::timer(TimerType::Gnss, 1) == Event::timer(TimerType::IncidentTx, 1));
+    EXPECT_EQ(Event::timer(TimerType::Gnss), Event::timer(TimerType::Gnss));
+    EXPECT_FALSE(Event::timer(TimerType::Gnss) == Event::timer(TimerType::IncidentTx));
     EXPECT_FALSE(Event::tamperA() == Event::tamperB());
     EXPECT_FALSE(Event::command(EventType::CmdPing, 1) == Event::command(EventType::CmdOta, 1));
     EXPECT_EQ(Event::movementAllowed(1, KeyKind::Token, 2), Event::movementAllowed(1, KeyKind::Token, 2));
@@ -91,11 +89,4 @@ TEST(Numbers, IncidentIdWrapsToOne) {
     r.reset(ResetReason::PowerOn);
     r.handle(Event::tamperA());
     EXPECT_EQ(r.sm.fields().incidentId, 1u);
-}
-
-TEST(Numbers, TimerIdWrapsToOne) {
-    Rig r;
-    r.timers.counter = UINT32_MAX;
-    r.toGuard();  // Arms Heartbeat.
-    EXPECT_EQ(r.timers.id(TimerType::Heartbeat), 1u);
 }

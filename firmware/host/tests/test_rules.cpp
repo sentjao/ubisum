@@ -38,31 +38,62 @@ TEST(Stale, LateAnswerOfAnOldSearchIsIgnored) {
     r.expectPosition(State::Check, Movement::Moving);
 }
 
-TEST(Stale, TimerWithOldIdIsIgnored) {
-    // Trip / Stopped: Autosleep fired at the 60th second, but MotionStarted
-    // came first and cancelled it (spec 5.2, section 6).
+TEST(Stale, TimerCancelledAfterLayOutIsIgnored) {
+    // Trip / Stopped: Autosleep came due at the 60th second and was laid out,
+    // but MotionStarted came first and cancelled it (spec 5.2, section 6).
     Rig r;
     r.toTripStopped();
-    const TimerId oldId = r.timers.id(TimerType::Autosleep);
     r.advance(60);
     r.motionStarted();
     r.expectPosition(State::Check, Movement::Moving);
-    r.handle(Event::timer(TimerType::Autosleep, oldId));
+    const uint32_t ignored = r.count(Counter::IgnoredEvents);
+    r.handle(Event::timer(TimerType::Autosleep));
     r.expectPosition(State::Check, Movement::Moving);
+    EXPECT_EQ(r.count(Counter::IgnoredEvents), ignored + 1);
 }
 
 TEST(Stale, DeepSleepKeepsTheTimerTable) {
     Rig r;
     r.toIncidentStopped();
-    const TimerId still = r.timers.id(TimerType::Still);
     r.deepSleepWake();
 
     const uint32_t ignored = r.count(Counter::IgnoredEvents);
-    r.handle(Event::timer(TimerType::Still, still + 1000));  // Somebody else's number.
+    r.handle(Event::timer(TimerType::Still));  // Not due yet: stale.
     EXPECT_EQ(r.count(Counter::IgnoredEvents), ignored + 1);
+    EXPECT_TRUE(r.timers.armed(TimerType::Still));  // A stale notice leaves the entry.
 
     r.fire(TimerType::Still);  // The current one.
     r.expectPosition(State::Incident, Movement::Stopped1Min);
+}
+
+// H2: a notice handled once; a second notice of the same arming finds the
+// entry re-armed for later and is ignored -- one HEARTBEAT, not two.
+TEST(Stale, SecondNoticeOfTheSameArmingIsIgnored) {
+    Rig r;
+    r.toGuard();
+    r.fire(TimerType::Heartbeat);
+    ASSERT_EQ(r.outbox.countOf(MessageType::Heartbeat), 1);
+    ASSERT_TRUE(r.timers.armed(TimerType::Heartbeat));  // Re-armed by the cell.
+
+    const uint32_t ignored = r.count(Counter::IgnoredEvents);
+    r.handle(Event::timer(TimerType::Heartbeat));
+    EXPECT_EQ(r.outbox.countOf(MessageType::Heartbeat), 1);
+    EXPECT_EQ(r.count(Counter::IgnoredEvents), ignored + 1);
+}
+
+// H2: Depleted consumes too. An expired entry left in the table would be laid
+// out by the loop on every pass and finally dropped as StaleTimerEntry.
+TEST(Stale, DepletedConsumesTheEntry) {
+    Rig r;
+    r.toGuard();
+    r.handle(Event::batteryReserve());
+    ASSERT_EQ(r.sm.powerMode(), PowerMode::Depleted);
+    r.timers.table[timerIndex(TimerType::Gnss)] = FakeTimers::Entry{true, r.clock.now};  // Left over.
+
+    r.handle(Event::timer(TimerType::Gnss));
+    EXPECT_FALSE(r.timers.armed(TimerType::Gnss));
+    EXPECT_EQ(r.timers.consumed[timerIndex(TimerType::Gnss)], 1u);
+    EXPECT_EQ(r.sm.powerMode(), PowerMode::Depleted);
 }
 
 TEST(Stale, DeepSleepWakeWritesAndSendsNothing) {
@@ -1032,10 +1063,9 @@ TEST(Order, AutosleepAndMotionStartedInTripStopped) {
     // MotionStarted first: Check; the late Autosleep is stale.
     Rig b;
     b.toTripStopped();
-    const TimerId autosleep = b.timers.id(TimerType::Autosleep);
     b.advance(60);
     b.motionStarted();
-    b.handle(Event::timer(TimerType::Autosleep, autosleep));
+    b.handle(Event::timer(TimerType::Autosleep));
 
     a.expectPosition(State::Check, Movement::Moving);
     b.expectPosition(State::Check, Movement::Moving);
@@ -1062,9 +1092,8 @@ TEST(Plan, HeaviestTransitionFits) {
     Rig r;
     r.toCheckMoving();
     // Heartbeat comes due right now, in Check: postponed.
-    const TimerId hb = r.timers.id(TimerType::Heartbeat);
-    r.timers.forget(TimerType::Heartbeat);
-    r.handle(Event::timer(TimerType::Heartbeat, hb));
+    r.timers.makeDue(TimerType::Heartbeat);
+    r.handle(Event::timer(TimerType::Heartbeat));
     ASSERT_TRUE(r.sm.fields().heartbeatPending);
     r.advance(5);
     r.motionStopped();             // A short movement.
