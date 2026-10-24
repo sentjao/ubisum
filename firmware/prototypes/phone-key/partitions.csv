@@ -1,0 +1,8 @@
+# Same layout as ESP-IDF's partitions_singleapp.csv (NVS stays where it was,
+# so the secret and the bonds survive re-flashing), plus "results":
+# the append-only log of the autonomous run (autoloop), 4096 records of 16 B.
+# Name,     Type, SubType, Offset,   Size
+nvs,        data, nvs,     0x9000,   0x6000
+phy_init,   data, phy,     0xf000,   0x1000
+factory,    app,  factory, 0x10000,  1M
+results,    data, 0x40,    0x110000, 0x10000

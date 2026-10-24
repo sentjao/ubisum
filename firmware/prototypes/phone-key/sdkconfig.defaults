@@ -33,3 +33,8 @@ CONFIG_BT_NIMBLE_SVC_GAP_DEVICE_NAME="phone-key-poc"
 
 CONFIG_BT_NIMBLE_LOG_LEVEL_WARNING=y
 CONFIG_LOG_DEFAULT_LEVEL_WARN=y
+
+# Custom partition table: the standard single-app layout plus "results"
+# (log of the autonomous run, autoloop).
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"

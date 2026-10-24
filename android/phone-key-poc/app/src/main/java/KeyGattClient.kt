@@ -26,6 +26,16 @@ class KeyGattClient(
     companion object {
         private var checks = 0  // across both variants and client instances
 
+        // The phone may read the nonce before the link is encrypted (a race:
+        // the services come from the cache at once, encryption takes ~150 ms).
+        // The read then fails; Android has no "encrypted" callback for a client,
+        // so the read is simply retried a little later.
+        private const val MAX_NONCE_ATTEMPTS = 3
+        private const val NONCE_RETRY_DELAY_MS = 300L
+        // GATT_INSUFFICIENT_AUTHENTICATION, GATT_REQUEST_NOT_SUPPORTED (seen when
+        // the read raced encryption), GATT_INSUFFICIENT_ENCRYPTION, GATT_ERROR.
+        private val RETRYABLE_READ_STATUS = setOf(5, 6, 15, 133)
+
         fun bondedTracker(context: Context): BluetoothDevice? {
             val address = Settings(context).trackerAddress
             if (address.isEmpty()) return null
@@ -41,6 +51,7 @@ class KeyGattClient(
     private var connectedAt = 0L   // elapsedRealtime of the connection
     private var autoConnect = false
     private var number = 0
+    private var nonceAttempts = 0
 
     val isActive: Boolean get() = gatt != null
 
@@ -66,6 +77,7 @@ class KeyGattClient(
             if (newState == BluetoothProfile.STATE_CONNECTED) {
                 connectedAt = SystemClock.elapsedRealtime()
                 number = ++checks
+                nonceAttempts = 0
                 // For a direct connection, the time since connectGatt is meaningful;
                 // for autoConnect it is just how long we waited.
                 val waited = if (autoConnect) "" else ", ${connectedAt - requestedAt} ms after connectGatt"
@@ -82,14 +94,12 @@ class KeyGattClient(
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
-            val nonce = g.getService(KeyProtocol.SERVICE_UUID)?.getCharacteristic(KeyProtocol.NONCE_UUID)
-            if (status != BluetoothGatt.GATT_SUCCESS || nonce == null) {
-                log("service not found, status=$status")
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                log("service discovery failed, status=$status")
                 g.disconnect()
                 return
             }
-            // Read requires encryption; a bonded phone encrypts by itself.
-            if (!g.readCharacteristic(nonce)) log("nonce read failed to start")
+            readNonce(g)
         }
 
         // Android 13+.
@@ -110,14 +120,40 @@ class KeyGattClient(
                 KeyProtocol.ATT_ERR_KEY_BAD -> log("KEY BAD (wrong secret or trackerId?)")
                 else -> log("response write failed, status=$status")
             }
-            // The tracker disconnects by itself after a good key.
+            // The tracker disconnects by itself after a good key. After a bad
+            // one, do not hold the link until the tracker's limit.
+            if (status != BluetoothGatt.GATT_SUCCESS) g.disconnect()
+        }
+    }
+
+    // Read requires encryption; a bonded phone encrypts by itself.
+    private fun readNonce(g: BluetoothGatt) {
+        if (g != gatt) return  // a retry for a connection that is already gone
+        val nonce = g.getService(KeyProtocol.SERVICE_UUID)?.getCharacteristic(KeyProtocol.NONCE_UUID)
+        if (nonce == null) {
+            log("service not found")
+            g.disconnect()
+            return
+        }
+        ++nonceAttempts
+        if (!g.readCharacteristic(nonce)) {
+            log("nonce read failed to start, attempt $nonceAttempts")
+            g.disconnect()
         }
     }
 
     private fun onNonce(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray, status: Int) {
         if (c.uuid != KeyProtocol.NONCE_UUID) return
         if (status != BluetoothGatt.GATT_SUCCESS || value.size != KeyProtocol.NONCE_LEN) {
-            log("nonce read failed, status=$status, len=${value.size}")
+            log("nonce read failed, status=$status, len=${value.size}, attempt $nonceAttempts")
+            if (status in RETRYABLE_READ_STATUS && nonceAttempts < MAX_NONCE_ATTEMPTS) {
+                handler.postDelayed({ readNonce(g) }, NONCE_RETRY_DELAY_MS)
+            } else {
+                // A dead end: free the link at once instead of holding it until
+                // the tracker's 30 s limit; the waiting connection is re-armed.
+                log("giving up, disconnecting")
+                g.disconnect()
+            }
             return
         }
         val secret = settings.secret()
@@ -131,9 +167,10 @@ class KeyGattClient(
         val rc = g.getService(KeyProtocol.SERVICE_UUID)?.getCharacteristic(KeyProtocol.RESPONSE_UUID)
         if (rc == null) {
             log("response characteristic not found")
+            g.disconnect()
             return
         }
-        log("nonce read, ${ms()} ms after connect")
+        log("nonce read, ${ms()} ms after connect, attempt $nonceAttempts")
         val writeStarted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             g.writeCharacteristic(rc, response, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) ==
                 BluetoothGatt.GATT_SUCCESS
@@ -145,6 +182,9 @@ class KeyGattClient(
                 g.writeCharacteristic(rc)
             }
         }
-        if (!writeStarted) log("response write failed to start")
+        if (!writeStarted) {
+            log("response write failed to start")
+            g.disconnect()
+        }
     }
 }
