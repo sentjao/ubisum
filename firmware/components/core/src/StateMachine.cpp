@@ -190,16 +190,7 @@ void StateMachine::commit(Plan& p) {
     if (p.retireLoops) services_.tamper.retireBrokenLoops();
 
     // 4. The snapshot, with lastCmdSeq, before anything goes to the radio.
-    const MachineSnapshot snap = snapshot();
-    if (!persisted_ || *persisted_ != snap) {
-        if (services_.snapshots.persist(snap)) {
-            persisted_ = snap;
-        } else {
-            // Not a reason to stay silent on the radio; the wake cycle retries.
-            services_.diagnostics.increment(Counter::PersistFailed);
-            services_.log.error(kTag, "snapshot write failed");
-        }
-    }
+    persistSnapshotIfChanged();
     //    The retained data: RTC memory, no wear, written on every change.
     const RetainedState ret = retained();
     if (!savedRetained_ || *savedRetained_ != ret) {
@@ -235,6 +226,31 @@ void StateMachine::commit(Plan& p) {
 
     // 8.
     if (p.reboot) services_.ota.reboot();
+}
+
+void StateMachine::persistIfChanged() {
+    persistSnapshotIfChanged();
+}
+
+// One rule for a transition (commit(), step 4) and for the insurance write
+// before sleep: write if the snapshot differs from the last one written
+// successfully. A failed write keeps persisted_ as it was, so the next call
+// tries again.
+void StateMachine::persistSnapshotIfChanged() {
+    const MachineSnapshot snap = snapshot();
+    if (persisted_ && *persisted_ == snap)
+        return;
+    if (services_.snapshots.persist(snap))
+    {
+        persisted_ = snap;
+    }
+    else
+    {
+        // Not a reason to stay silent on the radio; the insurance write
+        // before sleep tries again.
+        services_.diagnostics.increment(Counter::PersistFailed);
+        services_.log.error(kTag, "snapshot write failed");
+    }
 }
 
 MachineSnapshot StateMachine::snapshot() const {

@@ -4,6 +4,7 @@
 #include "core/Services.h"
 #include "core/Snapshot.h"
 #include "core/Types.h"
+#include "core/loop/IMachine.h"
 #include <cstdint>
 #include <optional>
 
@@ -64,7 +65,10 @@ struct MachineFields {
 // of the table for the position and the event (src/handlers/CellTable.cpp)
 // decides "what and where to"; the side effects are recorded in a transition
 // plan and executed by commit() in the order of spec 5.2, section 9.4.
-class StateMachine {
+//
+// The event loop sees it only through IMachine (core/loop/IMachine.h): events
+// in, the three axes out, and the insurance write before sleep.
+class StateMachine : public IMachine {
 public:
     // Only remembers the references (HLD section 19.1); the work is in start().
     explicit StateMachine(const Services& services);
@@ -77,15 +81,26 @@ public:
     // retained data; after a reset the restore table of spec 5.2, section 8.
     void start(const StartInfo& info, const std::optional<MachineSnapshot>& stored);
 
+    // --- IMachine: the event loop's view (event loop spec 6.3) ---
+
     // Handles one event to the end (run-to-completion).
-    void handle(const Event& e);
+    void handle(const Event& e) override;
 
     // The snapshot for the safety write of the wake cycle (HLD section 4, step 8).
     MachineSnapshot snapshot() const;
 
-    State        state() const { return pos_.state; }
-    Movement     movement() const { return pos_.movement; }
-    PowerMode    powerMode() const { return pos_.powerMode; }
+    State     state() const override { return pos_.state; }
+    Movement  movement() const override { return pos_.movement; }
+    PowerMode powerMode() const override { return pos_.powerMode; }
+
+    // The insurance write before sleep (HLD section 4, step 8; F4, F17): the
+    // snapshot is written if it differs from the last one written
+    // successfully -- after a failed write in a transition, for example.
+    // Nothing is written when it is unchanged: flash wears.
+    void persistIfChanged() override;
+
+    // --- Beyond the loop's view ---
+
     StateReasons reasons() const { return pos_.reasons; }
 
     // The command processor drops a repeated command number before the machine.
@@ -101,6 +116,7 @@ private:
     bool isStaleAuthResult(const Event& e) const;
     void dispatch(Ctx& ctx, const Event& e);
     void commit(Plan& plan);
+    void persistSnapshotIfChanged();
     RetainedState retained() const;
 
     const Services&                services_;

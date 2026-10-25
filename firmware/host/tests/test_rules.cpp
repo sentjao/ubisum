@@ -3,6 +3,7 @@
 #include "Rig.h"
 #include "core/loop/TimerTable.h"
 #include <gtest/gtest.h>
+#include <type_traits>
 
 using namespace ubisum;
 
@@ -1155,4 +1156,47 @@ TEST(Plan, HeaviestTransitionFits) {
     EXPECT_EQ(r.journal.countOf("enqueue("), 2) << r.journal.dump();
     EXPECT_TRUE(r.journal.has("arm(Heartbeat,0s)")) << r.journal.dump();
     EXPECT_EQ(r.count(Counter::PlanOverflow), 0u);
+}
+
+// ---------------------------------------------------------------------------
+// Part II, A5a: the machine is the loop's IMachine; the insurance write before
+// sleep (HLD section 4, step 8; F4, F17).
+
+static_assert(std::is_base_of_v<IMachine, StateMachine>, "the loop takes the machine as IMachine");
+
+// A write that failed in a transition is retried before sleep.
+TEST(Persist, InsuranceRetriesAFailedWrite) {
+    Rig r;
+    r.toGuard();
+    r.snapshots.fail = true;
+    r.motionStarted();                        // Check: the write in commit() fails.
+    ASSERT_EQ(r.count(Counter::PersistFailed), 1u);
+    ASSERT_EQ(r.snapshots.stored->state, State::Guard);
+
+    r.snapshots.fail = false;
+    IMachine& machine = r.sm;                 // As the loop calls it.
+    machine.persistIfChanged();
+    EXPECT_EQ(r.snapshots.stored->state, State::Check);
+    EXPECT_EQ(r.count(Counter::PersistFailed), 1u);
+}
+
+// Unchanged since the last successful write: nothing is written (flash wears).
+TEST(Persist, InsuranceWritesNothingWhenUnchanged) {
+    Rig r;
+    r.toTripMoving();
+    const int writes = r.snapshots.writes;
+    r.sm.persistIfChanged();
+    r.sm.persistIfChanged();
+    EXPECT_EQ(r.snapshots.writes, writes);
+}
+
+// After a deep-sleep wake the stored snapshot is the written one: the
+// insurance write before the next sleep writes nothing.
+TEST(Persist, InsuranceAfterDeepSleepWake) {
+    Rig r;
+    r.toGuard();
+    r.deepSleepWake();
+    const int writes = r.snapshots.writes;
+    r.sm.persistIfChanged();
+    EXPECT_EQ(r.snapshots.writes, writes);
 }
