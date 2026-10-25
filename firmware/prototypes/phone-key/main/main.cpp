@@ -43,7 +43,7 @@ namespace {
 
 // Bumped by hand on every change, printed at start-up and by "info",
 // so the log always shows which firmware is on the board.
-constexpr const char* kVersion = "0.5";
+constexpr const char* kVersion = "0.6";
 
 // After a reset the autonomous run waits this long before its next check:
 // longer than the RPA timeout, so the new window has a new address (P8).

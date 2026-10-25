@@ -14,8 +14,8 @@ android {
         minSdk = 31
         // Android 16 rules, as on the test phone (prototype spec, section 5).
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "0.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -10,7 +10,7 @@ struct CheckResult {
     bool     keyOk;
     int32_t  connectMs;   // phone connected
     int32_t  encryptMs;   // link encrypted with the bond keys
-    int32_t  nonceMs;     // phone read the nonce
+    int32_t  nonceMs;     // nonce first delivered: notified (v0.6) or read (v0.5 app)
     int32_t  keyOkMs;     // HMAC verified
 };
 

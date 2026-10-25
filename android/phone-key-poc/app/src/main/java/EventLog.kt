@@ -55,5 +55,5 @@ object EventLog {
 
 object BuildInfo {
     // Bumped by hand on every change, like the tracker's version.
-    const val VERSION = "0.5"
+    const val VERSION = "0.6"
 }

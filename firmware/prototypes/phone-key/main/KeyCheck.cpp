@@ -32,6 +32,12 @@ constexpr size_t   kResponseLen  = 32;   // HMAC-SHA256
 constexpr uint16_t kAdvItvlUnits = 48;   // 48 * 0.625 ms = 30 ms; fast, to help the phone
 constexpr uint32_t kDisconnectDelayUs = 200'000;  // let the write response leave first
 constexpr uint32_t kPairDisconnectDelayUs = 1'000'000;  // let the phone finish its side of bonding
+// v0.6: the nonce is pushed to the phone as a notification once the link is
+// encrypted, and pushed again until the phone answers. The phone sends no
+// request before that, so it cannot race the encryption (17.10 / 25.10:
+// a read in that window could hang until the 30 s limit). Repeats cover a
+// notification that arrived before the phone had registered for it.
+constexpr uint64_t kNonceRepeatUs = 300'000;
 constexpr uint8_t  kAttErrKeyBad = 0x80;  // application error: HMAC mismatch
 
 // Controller-generated resolvable private address; identity = public MAC.
@@ -47,6 +53,13 @@ const ble_uuid128_t kServiceUuid = BLE_UUID128_INIT(
 const ble_uuid128_t kNonceUuid = BLE_UUID128_INIT(
     0xfe, 0x09, 0xbb, 0x10, 0x64, 0x86, 0x39, 0xa7,
     0x23, 0x4f, 0xd5, 0x8a, 0xb7, 0x9a, 0xb3, 0x15);
+// 91176494-8f4d-4c86-a4a6-d3f1daf52e25. Notify only, no read, no encryption
+// flag: the client configuration descriptor then needs no encryption either,
+// so an iPhone may subscribe before the link is encrypted without racing it.
+// The nonce itself is sent only over an encrypted link (sendNonce()).
+const ble_uuid128_t kNonceNotifyUuid = BLE_UUID128_INIT(
+    0x25, 0x2e, 0xf5, 0xda, 0xf1, 0xd3, 0xa6, 0xa4,
+    0x86, 0x4c, 0x4d, 0x8f, 0x94, 0x64, 0x17, 0x91);
 // 9f8f431e-424e-4bc6-983f-ee3800018e28
 const ble_uuid128_t kResponseUuid = BLE_UUID128_INIT(
     0x28, 0x8e, 0x01, 0x00, 0x38, 0xee, 0x3f, 0x98,
@@ -62,9 +75,13 @@ SemaphoreHandle_t s_lock;
 SemaphoreHandle_t s_done;          // given when a check ends
 esp_timer_handle_t s_disconnectTimer;
 esp_timer_handle_t s_limitTimer;   // keyCheckLimitS, independent of advertising
+esp_timer_handle_t s_nonceTimer;   // repeats the nonce notification
 
 Mode     s_mode = Mode::Idle;
 uint16_t s_conn = BLE_HS_CONN_HANDLE_NONE;
+uint16_t s_nonceNotifyHandle = 0;  // value handle, filled by NimBLE at registration
+bool     s_encrypted = false;      // the current link is encrypted
+uint32_t s_nonceSends = 0;         // notifications sent in this check
 int64_t  s_startUs = 0;            // start of the advertising window
 uint8_t  s_nonce[kNonceLen];
 CheckResult s_result{};
@@ -130,16 +147,18 @@ void finishCheck(bool keyOk) {
     s_result.keyOk = keyOk;
     s_mode = Mode::Idle;
     esp_timer_stop(s_limitTimer);  // harmless if not running
+    esp_timer_stop(s_nonceTimer);  // harmless if not running
     ble_gap_adv_stop();            // harmless if not advertising
 
     if (keyOk) {
         printf("check #%" PRIu32 ": KEY OK t=%" PRId32 " ms (connect %" PRId32
-               ", encrypt %" PRId32 ", nonce %" PRId32 ")\n",
+               ", encrypt %" PRId32 ", nonce %" PRId32 ", nonce sent %" PRIu32 "x)\n",
                s_result.number, s_result.keyOkMs, s_result.connectMs,
-               s_result.encryptMs, s_result.nonceMs);
+               s_result.encryptMs, s_result.nonceMs, s_nonceSends);
     } else {
-        printf("check #%" PRIu32 ": NOT FOUND in %" PRIu32 " ms (connect %" PRId32 ")\n",
-               s_result.number, kCheckLimitMs, s_result.connectMs);
+        printf("check #%" PRIu32 ": NOT FOUND in %" PRIu32 " ms (connect %" PRId32
+               ", encrypt %" PRId32 ", nonce sent %" PRIu32 "x)\n",
+               s_result.number, kCheckLimitMs, s_result.connectMs, s_result.encryptMs, s_nonceSends);
     }
     // One machine-readable line per check for the bench table.
     printf("RESULT,%" PRIu32 ",%d,%" PRId32 ",%" PRId32 ",%" PRId32 ",%" PRId32 "\n",
@@ -163,6 +182,35 @@ void disconnectNow(void*) {
     if (s_conn != BLE_HS_CONN_HANDLE_NONE) {
         ble_gap_terminate(s_conn, BLE_ERR_REM_USER_CONN_TERM);
     }
+}
+
+// ---------------------------------------------------------------------------
+// Nonce notification (v0.6)
+
+// Pushes the nonce to the connected phone. Only during a check and only over
+// an encrypted link: the nonce never leaves in clear text. The phone reads
+// nothing; its first request is the answer, after encryption.
+void sendNonce() {
+    if (s_mode != Mode::Checking || s_conn == BLE_HS_CONN_HANDLE_NONE || !s_encrypted) return;
+    os_mbuf* om = ble_hs_mbuf_from_flat(s_nonce, kNonceLen);
+    if (om == nullptr) return;  // out of buffers: the next repeat tries again
+    // Sent whether or not the phone wrote the subscription descriptor: Android
+    // delivers it once the app registered for the characteristic; a bond keeps
+    // an iPhone's subscription. The function frees om in every case.
+    const int rc = ble_gatts_notify_custom(s_conn, s_nonceNotifyHandle, om);
+    if (rc != 0) {
+        printf("nonce notification failed, rc=%d\n", rc);
+        return;
+    }
+    ++s_nonceSends;
+    if (s_result.nonceMs < 0) {
+        s_result.nonceMs = elapsedMs();
+    }
+}
+
+void repeatNonce(void*) {
+    Lock lock;
+    sendNonce();
 }
 
 // ---------------------------------------------------------------------------
@@ -215,6 +263,7 @@ int gapEvent(ble_gap_event* event, void*) {
             return 0;
         }
         s_conn = event->connect.conn_handle;
+        s_encrypted = false;
         if (s_mode == Mode::Checking && s_result.connectMs < 0) {
             s_result.connectMs = elapsedMs();
         }
@@ -233,6 +282,8 @@ int gapEvent(ble_gap_event* event, void*) {
         printf("disconnected t=%" PRId32 " ms, reason=0x%x\n",
                elapsedMs(), event->disconnect.reason);
         s_conn = BLE_HS_CONN_HANDLE_NONE;
+        s_encrypted = false;
+        esp_timer_stop(s_nonceTimer);  // harmless if not running
         if (s_mode == Mode::Checking) {
             // Dropped before the key was proven: keep advertising for the
             // rest of the window.
@@ -265,8 +316,16 @@ int gapEvent(ble_gap_event* event, void*) {
             printf("encryption failed, status=%d\n", event->enc_change.status);
             return 0;
         }
+        s_encrypted = true;
         if (s_mode == Mode::Checking && s_result.encryptMs < 0) {
             s_result.encryptMs = elapsedMs();
+        }
+        if (s_mode == Mode::Checking) {
+            // The link is ready: the nonce goes now and then every 300 ms
+            // until the phone answers or the check ends.
+            sendNonce();
+            esp_timer_stop(s_nonceTimer);  // a second encryption of the same link
+            esp_timer_start_periodic(s_nonceTimer, kNonceRepeatUs);
         }
         printf("encrypted t=%" PRId32 " ms, bonded=%d; ", elapsedMs(), desc.sec_state.bonded);
         printAddr("peer identity", desc.peer_id_addr);
@@ -311,6 +370,7 @@ int gapEvent(ble_gap_event* event, void*) {
 int gattAccess(uint16_t, uint16_t, ble_gatt_access_ctxt* ctxt, void* arg) {
     Lock lock;
     const bool isNonce = (arg == &kNonceUuid);
+    if (arg == &kNonceNotifyUuid) return BLE_ATT_ERR_READ_NOT_PERMITTED;  // notify only; never read
 
     if (isNonce && ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
         if (s_mode == Mode::Checking && s_result.nonceMs < 0) {
@@ -336,7 +396,7 @@ int gattAccess(uint16_t, uint16_t, ble_gatt_access_ctxt* ctxt, void* arg) {
             return kAttErrKeyBad;
         }
         s_result.keyOkMs = elapsedMs();
-        finishCheck(true);
+        finishCheck(true);  // also stops the nonce repeats
         // Disconnect a moment later, after the write response has gone out.
         esp_timer_start_once(s_disconnectTimer, kDisconnectDelayUs);
         return 0;
@@ -345,9 +405,11 @@ int gattAccess(uint16_t, uint16_t, ble_gatt_access_ctxt* ctxt, void* arg) {
     return BLE_ATT_ERR_UNLIKELY;
 }
 
-// Nonce: read only over an encrypted link (bonded phone).
+// Nonce: read only over an encrypted link (bonded phone). Kept for the v0.5
+// app; v0.6 does not read it.
+// Nonce notify (v0.6): the same nonce, pushed after encryption.
 // Response: write only over an encrypted link.
-ble_gatt_chr_def s_chars[3];
+ble_gatt_chr_def s_chars[4];
 ble_gatt_svc_def s_services[2];
 
 void buildGattTable() {
@@ -363,7 +425,14 @@ void buildGattTable() {
     s_chars[1].arg = const_cast<ble_uuid128_t*>(&kResponseUuid);
     s_chars[1].flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_ENC;
 
-    s_chars[2] = {};  // terminator
+    s_chars[2] = {};
+    s_chars[2].uuid = &kNonceNotifyUuid.u;
+    s_chars[2].access_cb = gattAccess;
+    s_chars[2].arg = const_cast<ble_uuid128_t*>(&kNonceNotifyUuid);
+    s_chars[2].flags = BLE_GATT_CHR_F_NOTIFY;
+    s_chars[2].val_handle = &s_nonceNotifyHandle;
+
+    s_chars[3] = {};  // terminator
 
     s_services[0] = {};
     s_services[0].type = BLE_GATT_SVC_TYPE_PRIMARY;
@@ -407,6 +476,9 @@ bool init() {
     targs.callback = checkLimitReached;
     targs.name = "keyCheckLimit";
     esp_timer_create(&targs, &s_limitTimer);
+    targs.callback = repeatNonce;
+    targs.name = "keyNonceRepeat";
+    esp_timer_create(&targs, &s_nonceTimer);
 
     if (psa_crypto_init() != PSA_SUCCESS) {
         printf("psa_crypto_init failed\n");
@@ -471,6 +543,7 @@ bool startCheck() {
     }
     esp_fill_random(s_nonce, kNonceLen);  // new nonce per check
     s_result = CheckResult{++s_checkNumber, false, -1, -1, -1, -1};
+    s_nonceSends = 0;
     xSemaphoreTake(s_done, 0);  // drop a stale signal
     s_startUs = esp_timer_get_time();
     if (!advertise(false, kCheckLimitMs)) return false;
@@ -489,6 +562,7 @@ void stop() {
         esp_timer_stop(s_limitTimer);
         xSemaphoreGive(s_done);
     }
+    esp_timer_stop(s_nonceTimer);
     s_mode = Mode::Idle;
     ble_gap_adv_stop();
     if (s_conn != BLE_HS_CONN_HANDLE_NONE) {
