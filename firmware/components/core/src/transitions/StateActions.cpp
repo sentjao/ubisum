@@ -58,18 +58,11 @@ void exitService(Ctx& c) {
 
 // --- Entry (spec 5.2, section 9.3, column "on entry"). The sensor mode follows
 // the axes and is set by commit(); Heartbeat is armed by Ctx after the entry
-// action. ---
+// action (Ctx::armHeartbeatOnEntry), the same rule for every state. ---
 
 void enterSetup(Ctx& /*c*/, State /*from*/, Entry /*entry*/, bool /*confirmedIfStopped*/) {}
 
 void enterGuard(Ctx& c, State from, Entry entry, bool /*confirmedIfStopped*/) {
-    MachineFields& f = c.st();
-    if (f.heartbeatPending)
-    {
-        c.enqueue(c.item(MessageType::Heartbeat));
-        f.heartbeatPending = false;
-        c.session();
-    }
     if (entry == Entry::Normal && from == State::Trip)
     {
         c.arm(TimerType::ParkingFix, c.config().parkingFixDelayUs);

@@ -22,9 +22,6 @@ void onStolen(Ctx& c, CmdSeq seq);
 // Charge below the reserve: freeze in Depleted (note 16).
 void onBatteryReserve(Ctx& c);
 
-// HEARTBEAT: send, or postpone where there is no radio (note 23).
-void onHeartbeat(Ctx& c);
-
 // --- Commands without a state of their own ---
 
 void ackWithoutAction(Ctx& c, CmdSeq seq);  // Note 27; also PING.

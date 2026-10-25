@@ -27,12 +27,6 @@ uint32_t movementDurationMs(const Ctx& c) {
     return static_cast<uint32_t>((f.motionStoppedUs - f.motionStartedUs) / 1000ULL);
 }
 
-void sendHeartbeat(Ctx& c) {
-    c.enqueue(c.item(MessageType::Heartbeat));
-    c.st().heartbeatPending = false;
-    c.session();
-}
-
 void rememberKey(Ctx& c, const AuthResult& a) {
     MachineFields& f = c.st();
     f.keyKind = a.kind;
@@ -88,24 +82,6 @@ void onBatteryReserve(Ctx& c) {
     if (c.pos().state == State::Setup) return;  // Not registered yet: no message.
     c.enqueue(c.item(MessageType::BatteryDead));
     c.session();
-}
-
-void onHeartbeat(Ctx& c) {
-    switch (c.pos().state) {
-        case State::Setup:
-            c.ignore();  // Never armed in Setup.
-            return;
-        case State::Guard:
-        case State::Incident:  // After the ladder, Heartbeat is the incident's transmission.
-            sendHeartbeat(c);
-            break;
-        case State::Check:
-        case State::Trip:
-        case State::Service:
-            c.st().heartbeatPending = true;  // Sent on entry into Guard.
-            break;
-    }
-    c.arm(TimerType::Heartbeat, c.heartbeatIntervalUs());
 }
 
 // --- Commands ---
@@ -329,8 +305,6 @@ void restore(Ctx& c, RestoreCause cause, ResetReason resetReason) {
     f.otaActive = false;
     f.keyKind = KeyKind::None;
     f.keyId = 0;
-    // HELLO below is telemetry: it replaces a postponed HEARTBEAT.
-    f.heartbeatPending = false;
 
     const DepletedCause wasDepleted = f.depletedCause;
     f.depletedCause = DepletedCause::None;

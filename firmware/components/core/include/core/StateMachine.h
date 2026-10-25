@@ -34,9 +34,8 @@ struct MachineFields {
     DepletedCause depletedCause     = DepletedCause::None;
     CmdSeq        lastCmdSeq        = 0;
 
-    // RAM only. heartbeatPending is set only where the machine never sleeps
-    // deeply; after a reset HELLO replaces the postponed HEARTBEAT.
-    bool          heartbeatPending  = false;
+    // RAM only. No "HEARTBEAT postponed" flag: postponed means the Heartbeat
+    // timer is not armed (table document, draft 3, section 9).
     KeyKind       keyKind           = KeyKind::None;  // A trip does not survive a reset.
     KeyId         keyId             = 0;
 

@@ -15,8 +15,30 @@ class Driver {
 public:
     explicit Driver(uint32_t seed) : rng_(seed) {}
 
+    // The reference model of the HEARTBEAT debt (table document, draft 3,
+    // section 9.4; review 1, item 9): a debt appears when the Heartbeat
+    // deadline is consumed in Check, Trip or Service, where there is no radio,
+    // and is paid by a HEARTBEAT or a HELLO in the outbox. Without the model
+    // the relaxed invariant ("not armed is allowed there") would let an
+    // accidental cancel of the timer pass.
+    bool heartbeatDebt = false;
+
     // One random step: an event, a reset or a deep sleep.
     std::string step(Rig& r) {
+        const size_t itemsBefore = r.outbox.items.size();
+        std::string what = stepOnce(r);
+        for (size_t i = itemsBefore; i < r.outbox.items.size(); ++i) {
+            const MessageType t = r.outbox.items[i].type;
+            if (t == MessageType::Heartbeat || t == MessageType::Hello)
+            {
+                heartbeatDebt = false;
+            }
+        }
+        return what;
+    }
+
+private:
+    std::string stepOnce(Rig& r) {
         const int k = pick(100);
         if (k < 2) {
             r.reset(pick(2) == 0 ? ResetReason::Brownout : ResetReason::Watchdog, pick(10) == 0);
@@ -35,12 +57,22 @@ public:
         r.advance(static_cast<uint64_t>(pick(90)));
         const Event e = randomEvent(r);
         const auto consumedBefore = r.timers.consumed;
+        const bool heartbeatTaken = isHeartbeatNotice(e) && r.timers.armed(TimerType::Heartbeat) &&
+                                    r.timers.deadline(TimerType::Heartbeat) <= r.clock.now + kExpiryToleranceUs;
+        const bool noRadio = r.sm.powerMode() == PowerMode::Normal &&
+                             (st == State::Check || st == State::Trip || st == State::Service);
         r.handle(e);
         expectConsumedOnce(r, e, consumedBefore);
+        if (heartbeatTaken && noRadio)
+        {
+            heartbeatDebt = true;
+        }
         return eventName(e.type());
     }
 
-private:
+    static bool isHeartbeatNotice(const Event& e) {
+        return e.type() == EventType::Timer && e.timer().type == TimerType::Heartbeat;
+    }
     int pick(int n) { return std::uniform_int_distribution<int>(0, n - 1)(rng_); }
 
     // H2: every Timer notice consumes its entry exactly once, in every
@@ -94,7 +126,7 @@ private:
 };
 
 void checkInvariants(Rig& r, std::set<IncidentId>& open, size_t itemsSeen, int sessionsBefore,
-                     const std::string& where) {
+                     bool heartbeatDebt, const std::string& where) {
     const Position& s = r.sm.position();
     const MachineFields& f = r.sm.fields();
     SCOPED_TRACE(where);
@@ -130,8 +162,27 @@ void checkInvariants(Rig& r, std::set<IncidentId>& open, size_t itemsSeen, int s
                 ASSERT_FALSE(r.timers.armed(t)) << timerName(t) << " armed in Guard";
             }
         }
-        if (s.state != State::Setup) {
-            ASSERT_TRUE(r.timers.armed(TimerType::Heartbeat)) << "Heartbeat not armed";
+        // Heartbeat (draft 3, section 9.4): checked after a finished commit().
+        const bool hb = r.timers.armed(TimerType::Heartbeat);
+        switch (s.state) {
+            case State::Setup:
+                ASSERT_FALSE(hb) << "Heartbeat armed in Setup";
+                break;
+            case State::Guard:
+            case State::Incident:
+                ASSERT_TRUE(hb) << "Heartbeat not armed where there is radio";
+                if (heartbeatDebt)
+                {
+                    // A postponed one goes at once, not an interval later (R6).
+                    ASSERT_LE(r.timers.deadline(TimerType::Heartbeat), r.clock.now)
+                        << "a postponed HEARTBEAT was armed for later";
+                }
+                break;
+            case State::Check:
+            case State::Trip:
+            case State::Service:
+                ASSERT_TRUE(hb || heartbeatDebt) << "Heartbeat lost: not armed and no debt";
+                break;
         }
     }
 
@@ -171,7 +222,7 @@ TEST(Invariants, RandomSequences) {
         for (int i = 0; i < 1000; ++i) {
             const int sessions = r.outbox.sessions;
             const std::string what = d.step(r);
-            checkInvariants(r, open, seen, sessions,
+            checkInvariants(r, open, seen, sessions, d.heartbeatDebt,
                             "seed " + std::to_string(seed) + ", step " + std::to_string(i) + ": " + what);
             if (HasFatalFailure()) return;
             seen = r.outbox.items.size();

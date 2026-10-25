@@ -116,7 +116,8 @@ public:
 private:
     void exitActions(State from);
     void enterActions(State to, State from, Entry entry, bool confirmedIfStopped);
-    void armHeartbeatIfNeeded();
+    void armHeartbeatOnEntry(State to, State from, Entry entry);
+    void armHeartbeatAfterHello();
     void refuseSameStateTransition(Movement movement);
     void overflow();
 

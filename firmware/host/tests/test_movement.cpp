@@ -193,7 +193,8 @@ void reach(Rig& r, Col c) {
 
 // The expected cell. Effects that prove the cell itself ran are checked
 // explicitly, not only "handled".
-enum class Effect { None, ParkingPoint, TrackPoint, MovementConfirmed, SearchGaveUp };
+enum class Effect { None, ParkingPoint, TrackPoint, MovementConfirmed, SearchGaveUp,
+                    HeartbeatSent, HeartbeatPostponed };
 
 struct Cell {
     enum Kind { Ign, Same, To } kind;
@@ -229,7 +230,13 @@ const TimerRow kForcedTimers[] = {
     {TimerType::TripRecheck,     {I, I, I, I, to(Ch,Mv), I, I, I, I, I}},                    // (20)
     {TimerType::Autosleep,       {I, I, I, I, I, to(Gu,St), I, I, I, I}},                    // (21)
     {TimerType::ParkingFix,      {I, q(Effect::ParkingPoint), I, I, I, I, I, I, I, I}},      // (22)
-    {TimerType::Heartbeat,       {I, Q, Q, Q, Q, Q, Q, Q, Q, Q}},                            // (23)
+    // (23) Draft 3, section 9.1: sent where there is radio; elsewhere postponed
+    // -- consumed and not re-armed.
+    {TimerType::Heartbeat,       {I, q(Effect::HeartbeatSent),
+                                  q(Effect::HeartbeatPostponed), q(Effect::HeartbeatPostponed),
+                                  q(Effect::HeartbeatPostponed), q(Effect::HeartbeatPostponed),
+                                  q(Effect::HeartbeatSent), q(Effect::HeartbeatSent), q(Effect::HeartbeatSent),
+                                  q(Effect::HeartbeatPostponed)}},
     // (24) A track point on the move; a stopped incident has its point at step 0.
     {TimerType::Gnss,            {I, I, I, I, I, I, q(Effect::TrackPoint), I, I, I}},
     {TimerType::IncidentTx,      {I, I, I, I, I, I, Q, Q, Q, I}},                            // (24)
@@ -295,6 +302,15 @@ TEST(Matrix, ForcedTimersReachTheirCells) {
                     break;
                 case Effect::SearchGaveUp:
                     EXPECT_EQ(r.count(Counter::KeySearchStopped), gaveUp0 + 1);
+                    break;
+                case Effect::HeartbeatSent:
+                    EXPECT_TRUE(r.journal.inOrder({"enqueue(Heartbeat", "requestSession()"})) << r.journal.dump();
+                    ASSERT_TRUE(r.timers.armed(TimerType::Heartbeat));
+                    EXPECT_EQ(r.timers.deadline(TimerType::Heartbeat) - r.clock.now, FakeCommPolicy::kHeartbeatUs);
+                    break;
+                case Effect::HeartbeatPostponed:
+                    EXPECT_TRUE(r.journal.calls.empty()) << r.journal.dump();
+                    EXPECT_FALSE(r.timers.armed(TimerType::Heartbeat));
                     break;
             }
             EXPECT_EQ(r.sm.powerMode(), PowerMode::Normal);

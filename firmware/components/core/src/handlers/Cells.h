@@ -25,7 +25,8 @@ void stolen(Ctx& c, const Event& e);                  // Notes 25, 26.
 void ackCommand(Ctx& c, const Event& e);              // Note 27; also PING.
 void setConfig(Ctx& c, const Event& e);               // Note 29.
 void refuseOtaBusy(Ctx& c, const Event& e);           // OTA outside Guard.
-void heartbeat(Ctx& c, const Event& e);               // Note 23.
+void sendHeartbeat(Ctx& c, const Event& e);           // Guard, Incident (draft 3, 9.1).
+void deferHeartbeat(Ctx& c, const Event& e);          // Check, Trip, Service: no radio.
 void startCheck(Ctx& c, const Event& e);              // Note 2: a start is a check.
 
 // Not a cell: the position is broken and any cell would be a guess.

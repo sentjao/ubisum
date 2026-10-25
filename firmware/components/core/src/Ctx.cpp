@@ -128,17 +128,37 @@ void Ctx::exitActions(State from) {
 
 void Ctx::enterActions(State to, State from, Entry entry, bool confirmedIfStopped) {
     transitions::entryActionFor(to)(*this, from, entry, confirmedIfStopped);
-    if (to != State::Setup)
-    {
-        armHeartbeatIfNeeded();
-    }
+    armHeartbeatOnEntry(to, from, entry);
 }
 
-// Armed on entry into any state but Setup, if not armed (finding N2): after a
-// reset the timer table is lost. A full interval from now: whenever the timer
-// is lost, a HELLO goes out in the same transition, and HELLO is telemetry.
-void Ctx::armHeartbeatIfNeeded() {
-    if (!isArmed(TimerType::Heartbeat)) arm(TimerType::Heartbeat, heartbeatIntervalUs());
+// HEARTBEAT has no "postponed" flag (table document, draft 3, section 9.1):
+// postponed means the Heartbeat timer is not armed -- its deadline came in
+// Check, Trip or Service, where there is no radio, and the cell did not
+// re-arm it. The entry only arms; the HEARTBEAT itself is sent by the cell of
+// Timer(Heartbeat), in the usual order of the timer port. Asked through
+// isArmed(): an arming in this plan counts, a cancel in this plan too.
+void Ctx::armHeartbeatOnEntry(State to, State from, Entry entry) {
+    if (to == State::Setup || isArmed(TimerType::Heartbeat))
+        return;
+    if (entry == Entry::Restore || from == State::Setup)
+    {
+        armHeartbeatAfterHello();
+        return;
+    }
+    if (to == State::Guard || to == State::Incident)
+    {
+        // Radio is allowed here: the postponed HEARTBEAT goes now. Incident
+        // too -- the bike may never come back to Guard (Shlomo, 24.10).
+        arm(TimerType::Heartbeat, 0);
+    }
+    // Check, Trip, Service: a postponed HEARTBEAT stays postponed.
+}
+
+// A restore (the timer table was lost by a reset or cancelled in Depleted)
+// or a binding (never armed in Setup): the HELLO of the same transition is the
+// telemetry, so the next HEARTBEAT is a full interval away, not at once.
+void Ctx::armHeartbeatAfterHello() {
+    arm(TimerType::Heartbeat, heartbeatIntervalUs());
 }
 
 // --- Operations ---

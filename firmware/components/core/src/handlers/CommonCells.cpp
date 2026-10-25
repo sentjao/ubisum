@@ -35,9 +35,21 @@ void refuseOtaBusy(Ctx& c, const Event& e) {
     nackBusy(c, e.cmdSeq());
 }
 
-void heartbeat(Ctx& c, const Event& /*e*/) {
-    onHeartbeat(c);
+// Guard and Incident: HEARTBEAT, a session, and the next one a full interval
+// from now -- from handling, not from the transmission or the cloud's answer
+// (table document, draft 3, section 9.3). It carries the position at handling.
+// In an incident after the ladder, HEARTBEAT is the incident's transmission.
+void sendHeartbeat(Ctx& c, const Event& /*e*/) {
+    c.enqueue(c.item(MessageType::Heartbeat));
+    c.session();
+    c.arm(TimerType::Heartbeat, c.heartbeatIntervalUs());
 }
+
+// Check, Trip, Service: no radio. consume() has already taken the entry and
+// nothing re-arms it: "postponed" is "not armed". The entry into Guard or
+// Incident arms it for now (Ctx::armHeartbeatOnEntry). The event is handled,
+// not ignored, so IgnoredEvents does not grow.
+void deferHeartbeat(Ctx& /*c*/, const Event& /*e*/) {}
 
 // Guard, Trip/Stopped and Service: every start is a check, a traffic light
 // included (notes 2, 4, 6). A new movement starts now.

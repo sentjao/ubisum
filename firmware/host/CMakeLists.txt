@@ -121,6 +121,7 @@ add_executable(ubisum_tests
     # The table machine (table document, draft 3): kept behaviour and dispatch.
     tests/test_movement.cpp
     tests/test_dispatch.cpp
+    tests/test_heartbeat.cpp
     # Event loop and scheduler tests (event loop spec section 15).
     tests/test_timertable.cpp
     tests/test_timerservice.cpp

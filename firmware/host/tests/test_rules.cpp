@@ -456,22 +456,24 @@ TEST(Start, HeartbeatFullIntervalAfterRestore) {
     EXPECT_EQ(r.journal.countOf("enqueue(Heartbeat"), 0);
 }
 
-// Finding N3: a postponed HEARTBEAT is not sent after a restore: HELLO replaces it.
+// Finding N3: a postponed HEARTBEAT is not sent after a restore: HELLO
+// replaces it, and the next one is a full interval away (draft 3, 9.1).
+// Step 2: postponed is "not armed", there is no flag to check.
 TEST(Start, PostponedHeartbeatReplacedByHello) {
     Rig r;
     r.toTripMoving();
     r.fire(TimerType::Heartbeat);
-    ASSERT_TRUE(r.sm.fields().heartbeatPending);
+    ASSERT_FALSE(r.timers.armed(TimerType::Heartbeat));  // Postponed.
     r.journal.clear();
     r.reset();
     r.expectPosition(State::Guard, Movement::Stopped);
-    EXPECT_FALSE(r.sm.fields().heartbeatPending);
+    EXPECT_EQ(r.timers.deadline(TimerType::Heartbeat) - r.clock.now, FakeCommPolicy::kHeartbeatUs);
     EXPECT_EQ(r.journal.countOf("enqueue(Hello"), 1);
     EXPECT_EQ(r.journal.countOf("enqueue(Heartbeat"), 0);
 }
 
-// The snapshot does not carry heartbeatPending (decision 16.10): a postponed
-// HEARTBEAT changes nothing in flash.
+// A postponed HEARTBEAT changes nothing in flash: postponing is only the
+// timer table (decision 16.10; draft 3, section 9).
 TEST(Start, PostponedHeartbeatDoesNotWriteSnapshot) {
     Rig r;
     r.toTripMoving();
@@ -967,26 +969,35 @@ TEST(Parking, ShortStopCancelsFixAndPositioning) {
     EXPECT_TRUE(r.journal.has("cancelPositioning()"));
 }
 
+// Step 2 (draft 3, section 9.2): the deadline in Trip is consumed and not
+// re-armed; the entry into Guard arms it for now; the cell sends it and
+// re-arms a full interval from handling.
 TEST(Heartbeat, PostponedInTripSentInGuard) {
     Rig r;
     r.toTripMoving();
     r.journal.clear();
     r.fire(TimerType::Heartbeat);
-    EXPECT_TRUE(r.sm.fields().heartbeatPending);
+    EXPECT_FALSE(r.timers.armed(TimerType::Heartbeat));  // Postponed = not armed.
     EXPECT_EQ(r.outbox.countOf(MessageType::Heartbeat), 0);
     EXPECT_FALSE(r.journal.has("requestSession()"));
     r.motionStopped();
     r.fire(TimerType::Autosleep);
+    ASSERT_TRUE(r.timers.armed(TimerType::Heartbeat));
+    EXPECT_EQ(r.timers.deadline(TimerType::Heartbeat), r.clock.now);  // Armed for now.
+    EXPECT_EQ(r.outbox.countOf(MessageType::Heartbeat), 0);           // The entry only arms.
+    r.fire(TimerType::Heartbeat);
     EXPECT_EQ(r.outbox.countOf(MessageType::Heartbeat), 1);
-    EXPECT_FALSE(r.sm.fields().heartbeatPending);
+    EXPECT_EQ(r.timers.deadline(TimerType::Heartbeat) - r.clock.now, FakeCommPolicy::kHeartbeatUs);
 }
 
-TEST(Heartbeat, ArmedInEveryStateButSetup) {
+// The binding: HELLO is the telemetry, the first HEARTBEAT a full interval away.
+TEST(Heartbeat, ArmedFullIntervalOnBinding) {
     Rig r;
     r.startFresh();
     EXPECT_FALSE(r.timers.armed(TimerType::Heartbeat));
     r.handle(Event::bindingComplete());
-    EXPECT_TRUE(r.timers.armed(TimerType::Heartbeat));
+    ASSERT_TRUE(r.timers.armed(TimerType::Heartbeat));
+    EXPECT_EQ(r.timers.deadline(TimerType::Heartbeat) - r.clock.now, FakeCommPolicy::kHeartbeatUs);
 }
 
 // ---------------------------------------------------------------------------
@@ -1125,20 +1136,23 @@ TEST(Tamper, InTripAfterLongRideIsConfirmed) {
 }
 
 // The heaviest plan: a postponed HEARTBEAT, then a short movement from
-// Check / Stopped - START, CLOSED and HEARTBEAT in one transition. The plan
-// holds exactly three messages; this keeps anybody from shrinking it.
+// Check / Stopped - START and CLOSED in one transition. Until step 2 the entry
+// into Guard also sent the postponed HEARTBEAT (three messages); now it only
+// arms the timer for now and the HEARTBEAT is the next plan. The plan keeps
+// room for three messages.
 TEST(Plan, HeaviestTransitionFits) {
     Rig r;
     r.toCheckMoving();
     // Heartbeat comes due right now, in Check: postponed.
     r.timers.makeDue(TimerType::Heartbeat);
     r.handle(Event::timer(TimerType::Heartbeat));
-    ASSERT_TRUE(r.sm.fields().heartbeatPending);
+    ASSERT_FALSE(r.timers.armed(TimerType::Heartbeat));
     r.advance(5);
     r.motionStopped();             // A short movement.
     r.journal.clear();
     r.fire(TimerType::CheckLimit);
     r.expectPosition(State::Guard, Movement::Stopped);
-    EXPECT_EQ(r.journal.countOf("enqueue("), 3) << r.journal.dump();
+    EXPECT_EQ(r.journal.countOf("enqueue("), 2) << r.journal.dump();
+    EXPECT_TRUE(r.journal.has("arm(Heartbeat,0s)")) << r.journal.dump();
     EXPECT_EQ(r.count(Counter::PlanOverflow), 0u);
 }

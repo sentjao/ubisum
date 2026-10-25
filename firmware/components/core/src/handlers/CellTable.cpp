@@ -325,18 +325,18 @@ constexpr CellRow kRows[] = {
         /* Service             */ ignore,
         /* Depleted            */ ignore,
     }},
-    // TimerHeartbeat -- Note 23.
+    // TimerHeartbeat -- Note 23; table document, draft 3, section 9.1.
     {EventKey::TimerHeartbeat, {
         /* Setup               */ ignore,
-        /* Guard               */ heartbeat,
-        /* CheckMoving         */ heartbeat,
-        /* CheckStopped        */ heartbeat,
-        /* TripMoving          */ heartbeat,
-        /* TripStopped         */ heartbeat,
-        /* IncidentMoving      */ heartbeat,
-        /* IncidentStopped     */ heartbeat,
-        /* IncidentStopped1Min */ heartbeat,
-        /* Service             */ heartbeat,
+        /* Guard               */ sendHeartbeat,
+        /* CheckMoving         */ deferHeartbeat,
+        /* CheckStopped        */ deferHeartbeat,
+        /* TripMoving          */ deferHeartbeat,
+        /* TripStopped         */ deferHeartbeat,
+        /* IncidentMoving      */ sendHeartbeat,
+        /* IncidentStopped     */ sendHeartbeat,
+        /* IncidentStopped1Min */ sendHeartbeat,
+        /* Service             */ deferHeartbeat,
         /* Depleted            */ ignore,
     }},
     // TimerGnss -- Note 24.
