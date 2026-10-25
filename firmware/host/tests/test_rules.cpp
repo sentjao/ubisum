@@ -662,11 +662,18 @@ TEST(CheckLimit, NotExtendedByMovementChanges) {
     Rig r;
     r.toCheckMoving();
     const uint64_t deadline = r.timers.deadline(TimerType::CheckLimit);
+    const AuthOp search = r.sm.fields().authOp;
+    const uint32_t checks = r.count(Counter::ChecksTotal);
     r.advance(5);
     r.motionStopped();
     r.advance(5);
     r.motionStarted();
     EXPECT_EQ(r.timers.deadline(TimerType::CheckLimit), deadline);
+    // One check, one search: a stop at a traffic light starts neither anew
+    // (table document, draft 3, section 4).
+    EXPECT_EQ(r.sm.fields().authOp, search);
+    EXPECT_EQ(r.count(Counter::ChecksTotal), checks);
+    EXPECT_EQ(checks, 1u);
 }
 
 TEST(CheckLimit, SetConfigRejected) {

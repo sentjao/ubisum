@@ -13,7 +13,7 @@ class Ctx;
 struct Plan;
 
 // The machine's position: the three axes and the reasons (spec 5.2, section 4).
-// Handlers read it but cannot change it directly: a transition goes through
+// Cells read it but cannot change it directly: a transition goes through
 // Ctx::go() and friends, which also record the exit and entry actions.
 struct Position {
     State        state         = State::Setup;
@@ -24,7 +24,7 @@ struct Position {
 };
 
 // Everything else the machine remembers between events (spec 5.2, 4.4).
-// Handlers may change these fields through Ctx::st().
+// Cells may change these fields through Ctx::st().
 struct MachineFields {
     // In the NVS snapshot.
     IncidentId    incidentId        = 0;
@@ -61,8 +61,9 @@ struct MachineFields {
 // The tracker state machine (state machine spec, draft 5.2 and part II).
 //
 // Called only by the event loop, from one thread. Every service it calls
-// returns at once; results of long operations come back as events. Handlers
-// decide "what and where to"; the side effects are recorded in a transition
+// returns at once; results of long operations come back as events. The cell
+// of the table for the position and the event (src/handlers/CellTable.cpp)
+// decides "what and where to"; the side effects are recorded in a transition
 // plan and executed by commit() in the order of spec 5.2, section 9.4.
 class StateMachine {
 public:
@@ -99,6 +100,7 @@ private:
     friend class Ctx;
 
     bool isStaleAuthResult(const Event& e) const;
+    void dispatch(Ctx& ctx, const Event& e);
     void commit(Plan& plan);
     RetainedState retained() const;
 

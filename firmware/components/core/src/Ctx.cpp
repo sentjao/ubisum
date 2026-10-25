@@ -1,4 +1,5 @@
 #include "Ctx.h"
+#include "transitions/StateActions.h"
 #include <cassert>
 
 namespace ubisum {
@@ -59,6 +60,12 @@ void Ctx::go(State to, Movement movement, StateReasons reasons, StateReason prim
     const State from = p.state;
     const Movement fromMovement = p.movement;
 
+    if (to == from)
+    {
+        refuseSameStateTransition(movement);
+        return;
+    }
+
     exitActions(from);
     m_.services_.diagnostics.addTimeInState(from, now_ - st().stateEnteredUs);
 
@@ -74,6 +81,18 @@ void Ctx::go(State to, Movement movement, StateReasons reasons, StateReason prim
         stateName(to), movementName(movement), reasonName(primary));
 
     enterActions(to, from, Entry::Normal, confirmedIfStopped);
+}
+
+// A transition into the same state would end and restart what the state
+// started on entry -- a new incident number at every traffic light, a new key
+// search on every stop. Changing the movement within a state is setMovement().
+// A program error: nothing is changed, the cell goes on in the old position;
+// the counter and the tests catch it (table document, draft 3, section 4).
+void Ctx::refuseSameStateTransition(Movement movement) {
+    count(Counter::MachineProgramError);
+    m_.services_.log.error(kTag, "transition %s/%s -> %s/%s refused: same state",
+        stateName(pos().state), movementName(pos().movement),
+        stateName(pos().state), movementName(movement));
 }
 
 void Ctx::restoreInto(State to, Movement movement, StateReasons reasons, StateReason primary) {
@@ -100,115 +119,19 @@ void Ctx::addReason(StateReason r) { m_.pos_.reasons.add(r); }
 
 void Ctx::setPowerMode(PowerMode mode) { m_.pos_.powerMode = mode; }
 
-// Spec 5.2, section 9.3, column "on exit".
+// Spec 5.2, section 9.3: the actions live in the state tables
+// (transitions/StateActions.cpp); here only the lookup and the rule common to
+// every entry.
 void Ctx::exitActions(State from) {
-    MachineFields& f = st();
-    switch (from) {
-        case State::Setup:
-            break;
-        case State::Guard:
-            cancel(TimerType::ParkingFix);
-            cancelPositioning();  // A fix in progress, if any (finding N18).
-            break;
-        case State::Check:
-            stopKeySearch();
-            break;
-        case State::Trip:
-            cancel(TimerType::TripRecheck);
-            cancel(TimerType::Autosleep);
-            break;
-        case State::Incident:
-            cancel(TimerType::Gnss);
-            cancel(TimerType::IncidentTx);
-            cancel(TimerType::Still);
-            cancel(TimerType::MovementConfirm);
-            stopKeySearch();
-            f.incidentId = 0;
-            f.movementConfirmed = false;
-            f.incidentTxStep = 0;
-            break;
-        case State::Service:
-            cancel(TimerType::OtaTimeout);
-            abortUpdate();
-            break;
-    }
+    transitions::exitActionFor(from)(*this);
 }
 
-// Spec 5.2, section 9.3, column "on entry". The sensor mode follows the axes
-// and is set by commit().
 void Ctx::enterActions(State to, State from, Entry entry, bool confirmedIfStopped) {
-    MachineFields& f = st();
-    const MachineConfig& cfg = config();
-    switch (to) {
-        case State::Setup:
-            break;
-
-        case State::Guard:
-            if (f.heartbeatPending) {
-                enqueue(item(MessageType::Heartbeat));
-                f.heartbeatPending = false;
-                session();
-            }
-            if (entry == Entry::Normal && from == State::Trip)
-                arm(TimerType::ParkingFix, cfg.parkingFixDelayUs);
-            break;
-
-        case State::Check:
-            // Check is always entered moving; the limit is armed once per entry.
-            startKeySearch();
-            count(Counter::ChecksTotal);
-            break;
-
-        case State::Trip:
-            if (isMoving())
-                arm(TimerType::TripRecheck, cfg.tripRecheckUs);
-            else
-                arm(TimerType::Autosleep, cfg.autoSleepDelayUs);
-            break;
-
-        case State::Incident: {
-            if (entry == Entry::Normal) {
-                f.incidentId = nextId(f.lastIncidentId);
-                if (isMoving()) {
-                    // Spec 5.2, section 4.4: set by the fact.
-                    const uint64_t elapsed =
-                        (f.motionStartValid && now_ >= f.motionStartedUs) ? now_ - f.motionStartedUs : 0;
-                    if (elapsed >= cfg.consistentMovementUs) {
-                        f.movementConfirmed = true;
-                    } else {
-                        f.movementConfirmed = false;
-                        arm(TimerType::MovementConfirm, cfg.consistentMovementUs - elapsed);
-                    }
-                } else {
-                    f.movementConfirmed = confirmedIfStopped;
-                }
-            }
-            // On restore, the number and movementConfirmed come from the snapshot.
-
-            f.incidentTxStep = 0;  // The ladder starts over (finding N7).
-            if (pos().movement == Movement::Stopped) arm(TimerType::Still, kStillUs);
-
-            // A track point on the move; a stopped bike gets its one point
-            // with the first step of the ladder (IncidentTx).
-            if (isMoving()) {
-                if (auto d = gnssDelayUs()) arm(TimerType::Gnss, *d);
-            }
-            if (auto d = incidentTxDelayUs(f.incidentTxStep)) arm(TimerType::IncidentTx, *d);
-
-            OutboxItem start = item(MessageType::IncidentStart);
-            start.movementConfirmed = f.movementConfirmed;
-            start.keySeenAgoS = keySeenAgoS();
-            enqueue(start);
-            session();
-            break;
-        }
-
-        case State::Service:
-            // OtaTimeout is armed by the OTA command together with startUpdate().
-            break;
+    transitions::entryActionFor(to)(*this, from, entry, confirmedIfStopped);
+    if (to != State::Setup)
+    {
+        armHeartbeatIfNeeded();
     }
-
-    if (to != State::Setup) armHeartbeatIfNeeded();
 }
 
 // Armed on entry into any state but Setup, if not armed (finding N2): after a

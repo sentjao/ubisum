@@ -7,7 +7,8 @@ namespace ubisum {
 // Diagnostic counters of the state machine (HLD section 18.1).
 enum class Counter : uint8_t {
     IgnoredEvents,           // Ign cells, including stale timer notices and stale key search results.
-    InvalidPair,             // The invalid-pair handler was called: a bug.
+    MachineProgramError,     // A bug in the machine: an invalid (state, movement) pair or
+                             // a transition into the same state. Must stay 0.
     RepeatedTamper,          // TAMPER of an antenna already in the incident.
     ChecksTotal,             // Entries into Check.
     ChecksByToken,           // Check ended with a token.
@@ -26,7 +27,7 @@ enum class Counter : uint8_t {
 constexpr const char* counterName(Counter c) {
     switch (c) {
         case Counter::IgnoredEvents:          return "IgnoredEvents";
-        case Counter::InvalidPair:            return "InvalidPair";
+        case Counter::MachineProgramError:    return "MachineProgramError";
         case Counter::RepeatedTamper:         return "RepeatedTamper";
         case Counter::ChecksTotal:            return "ChecksTotal";
         case Counter::ChecksByToken:          return "ChecksByToken";

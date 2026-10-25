@@ -265,7 +265,7 @@ TEST(Matrix, NormalModeEveryCell) {
                     EXPECT_EQ(r.sm.powerMode(), PowerMode::Depleted);
                     break;
             }
-            EXPECT_EQ(r.count(Counter::InvalidPair), 0u);
+            EXPECT_EQ(r.count(Counter::MachineProgramError), 0u);
             EXPECT_TRUE(isValidPair(r.sm.state(), r.sm.movement()));
             EXPECT_TRUE(r.sm.reasons().isValidFor(r.sm.state())) << reasonsText(r.sm.reasons());
         }
@@ -402,6 +402,6 @@ TEST(Matrix, AllowedPairsReachable) {
         reach(r, static_cast<Col>(i));
         SCOPED_TRACE(colName(static_cast<Col>(i)));
         EXPECT_TRUE(isValidPair(r.sm.state(), r.sm.movement()));
-        EXPECT_EQ(r.count(Counter::InvalidPair), 0u);
+        EXPECT_EQ(r.count(Counter::MachineProgramError), 0u);
     }
 }

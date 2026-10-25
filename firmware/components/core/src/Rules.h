@@ -4,9 +4,9 @@
 #include "core/Snapshot.h"
 #include "core/Types.h"
 
-// Behaviour shared by several handlers (state machine spec, part II, 18.5).
-// Free functions that handlers call explicitly in their case; there is no
-// inheritance of behaviour. "Note n" refers to spec 5.2, section 7.4.
+// Behaviour shared by several cells (state machine spec, part II, 18.5).
+// Free functions that cells (handlers/*Cells.cpp) call explicitly; there is
+// no inheritance of behaviour. "Note n" refers to spec 5.2, section 7.4.
 
 namespace ubisum {
 

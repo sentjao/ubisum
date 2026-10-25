@@ -13,8 +13,8 @@ enum class Entry : uint8_t {
     Restore,  // The restore table: after a reset or on leaving Depleted.
 };
 
-// What a handler may do (state machine spec, part II, section 18.4):
-// read the position, read and change the other fields, ask queries (clock,
+// What a cell may do (state machine spec, part II, section 18.4; table
+// document, draft 3): read the position, read and change the other fields, ask queries (clock,
 // configuration, policy) and record side effects into the plan. It can
 // neither call a service with side effects directly nor change the position
 // past go() and friends, so it cannot break the order of section 9.4 or skip
@@ -55,8 +55,10 @@ public:
 
     // Changes the state. Exit actions of the old state and entry actions of
     // the new one (spec 5.2, section 9.3) are recorded here, in one place;
-    // handlers do not repeat them. For Incident, confirmedIfStopped is
-    // movementConfirmed when it is entered stopped (note 19).
+    // cells do not repeat them. For Incident, confirmedIfStopped is
+    // movementConfirmed when it is entered stopped (note 19). Only for a
+    // change of STATE: into the same state it is refused as a program error
+    // (MachineProgramError) -- a change of movement is setMovement().
     void go(State to, Movement movement, StateReasons reasons, StateReason primary,
             bool confirmedIfStopped = false);
     void go(State to, Movement movement, StateReason reason) {
@@ -88,7 +90,7 @@ public:
     void arm(TimerType type, uint64_t delayUs);
     void cancel(TimerType type);
     void cancelAllTimers();
-    // Armed after this plan, as far as the handler can tell.
+    // Armed after this plan, as far as the cell can tell.
     bool isArmed(TimerType type) const;
 
     void enqueue(const OutboxItem& item);
@@ -115,6 +117,7 @@ private:
     void exitActions(State from);
     void enterActions(State to, State from, Entry entry, bool confirmedIfStopped);
     void armHeartbeatIfNeeded();
+    void refuseSameStateTransition(Movement movement);
     void overflow();
 
     StateMachine& m_;

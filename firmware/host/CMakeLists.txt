@@ -55,7 +55,7 @@ set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
 # Warnings of our own code are errors. A switch that misses an enumerator is
-# an error too: that is how handlers prove the matrix is complete
+# an error too: that is how keyOf() and the other exhaustive switches prove nothing is forgotten
 # (-Wswitch-enum; MSVC C4061 / C4062, off by default, enabled at level 4).
 if(MSVC)
     # C4702 (unreachable code) fires on the return after a complete switch.
@@ -71,22 +71,18 @@ add_library(core
     ${CORE_DIR}/src/Ctx.cpp
     ${CORE_DIR}/src/Rules.cpp
     ${CORE_DIR}/src/Names.cpp
-    ${CORE_DIR}/src/handlers/CheckHandlerBase.cpp
-    ${CORE_DIR}/src/handlers/CheckMovingHandler.cpp
-    ${CORE_DIR}/src/handlers/CheckStoppedHandler.cpp
-    ${CORE_DIR}/src/handlers/DepletedHandler.cpp
-    ${CORE_DIR}/src/handlers/GuardHandler.cpp
-    ${CORE_DIR}/src/handlers/IncidentHandlerBase.cpp
-    ${CORE_DIR}/src/handlers/IncidentMovingHandler.cpp
-    ${CORE_DIR}/src/handlers/IncidentStopped1MinHandler.cpp
-    ${CORE_DIR}/src/handlers/IncidentStoppedHandler.cpp
-    ${CORE_DIR}/src/handlers/InvalidPairHandler.cpp
-    ${CORE_DIR}/src/handlers/Select.cpp
-    ${CORE_DIR}/src/handlers/ServiceHandler.cpp
-    ${CORE_DIR}/src/handlers/SetupHandler.cpp
-    ${CORE_DIR}/src/handlers/TripHandlerBase.cpp
-    ${CORE_DIR}/src/handlers/TripMovingHandler.cpp
-    ${CORE_DIR}/src/handlers/TripStoppedHandler.cpp
+    ${CORE_DIR}/src/EventKey.cpp
+    ${CORE_DIR}/src/Column.cpp
+    ${CORE_DIR}/src/transitions/StateActions.cpp
+    ${CORE_DIR}/src/handlers/CellTable.cpp
+    ${CORE_DIR}/src/handlers/CommonCells.cpp
+    ${CORE_DIR}/src/handlers/SetupCells.cpp
+    ${CORE_DIR}/src/handlers/GuardCells.cpp
+    ${CORE_DIR}/src/handlers/CheckCells.cpp
+    ${CORE_DIR}/src/handlers/TripCells.cpp
+    ${CORE_DIR}/src/handlers/IncidentCells.cpp
+    ${CORE_DIR}/src/handlers/ServiceCells.cpp
+    ${CORE_DIR}/src/handlers/DepletedCells.cpp
     # Event loop and scheduler (event loop spec draft 6.1).
     ${CORE_DIR}/src/loop/ActivityRegistry.cpp
     ${CORE_DIR}/src/loop/ActivitySource.cpp
@@ -122,6 +118,9 @@ add_executable(ubisum_tests
     tests/test_rules.cpp
     tests/test_scenarios.cpp
     tests/test_invariants.cpp
+    # The table machine (table document, draft 3): kept behaviour and dispatch.
+    tests/test_movement.cpp
+    tests/test_dispatch.cpp
     # Event loop and scheduler tests (event loop spec section 15).
     tests/test_timertable.cpp
     tests/test_timerservice.cpp
@@ -141,8 +140,49 @@ add_executable(ubisum_tests
     tests/test_composition.cpp
 )
 target_include_directories(ubisum_tests PRIVATE fakes tests)
+# White-box tests of the dispatch (test_dispatch.cpp) see the core's private headers.
+target_include_directories(ubisum_tests PRIVATE ${CORE_DIR}/src)
 target_link_libraries(ubisum_tests PRIVATE core GTest::gtest_main Threads::Threads)
 target_compile_options(ubisum_tests PRIVATE ${UBISUM_WARNINGS})
 
 include(GoogleTest)
 gtest_discover_tests(ubisum_tests)
+
+# Build-time checks of the machine's tables (table document, draft 3, section
+# 5). Each target breaks a small table in one way and is never part of the
+# normal build; its test builds it and expects the build to fail WITH the
+# problem named in the compiler's message -- a failure for another reason does
+# not pass. TableCheck.Valid builds the unbroken table: the harness works.
+# The tests build in this build tree, so they take one lock and run one by one.
+set(UBISUM_TABLE_CHECKS
+    "Valid|"
+    "MissingRow|BAD_MISSING"
+    "DuplicateRow|BAD_DUPLICATE"
+    "EmptyCell|BAD_EMPTY"
+    "BadKey|BAD_KEY"
+)
+foreach(check IN LISTS UBISUM_TABLE_CHECKS)
+    string(REPLACE "|" ";" parts "${check}")
+    list(GET parts 0 problem)
+    list(LENGTH parts n)
+    set(define "")
+    if(n GREATER 1)
+        list(GET parts 1 define)
+    endif()
+    set(target table_check_${problem})
+    add_executable(${target} EXCLUDE_FROM_ALL tests/table_check/table_check.cpp)
+    target_include_directories(${target} PRIVATE ${CORE_DIR}/src)
+    target_compile_options(${target} PRIVATE ${UBISUM_WARNINGS})
+    if(define)
+        target_compile_definitions(${target} PRIVATE ${define})
+    endif()
+    add_test(NAME TableCheck.${problem}
+             COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target ${target} --config $<CONFIG>)
+    if(define)
+        set_tests_properties(TableCheck.${problem} PROPERTIES
+            PASS_REGULAR_EXPRESSION "Problem::${problem}"
+            RESOURCE_LOCK ubisum_build_tree)
+    else()
+        set_tests_properties(TableCheck.${problem} PROPERTIES RESOURCE_LOCK ubisum_build_tree)
+    endif()
+endforeach()

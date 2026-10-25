@@ -155,7 +155,7 @@ void checkInvariants(Rig& r, std::set<IncidentId>& open, size_t itemsSeen, int s
     ASSERT_EQ(r.auth.active, f.authOp);
 
     ASSERT_EQ(r.count(Counter::PlanOverflow), 0u);
-    ASSERT_EQ(r.count(Counter::InvalidPair), 0u);
+    ASSERT_EQ(r.count(Counter::MachineProgramError), 0u);
 }
 
 } // namespace

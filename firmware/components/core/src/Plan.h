@@ -10,9 +10,9 @@ namespace ubisum {
 
 // The transition plan (state machine spec, part II, section 18.4).
 //
-// A handler does not call services with side effects itself: it records them
+// A cell does not call services with side effects itself: it records them
 // here through Ctx. StateMachine::commit() then executes the plan in the one
-// order of spec 5.2, section 9.4, whatever order the handler recorded things
+// order of spec 5.2, section 9.4, whatever order the cell recorded things
 // in. Like a Unit of Work: changes are collected and flushed by one commit in
 // a fixed order. Fixed capacity, no heap; lives on the stack for one event.
 struct Plan {

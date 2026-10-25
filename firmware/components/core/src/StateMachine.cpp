@@ -2,7 +2,9 @@
 #include "Ctx.h"
 #include "Plan.h"
 #include "Rules.h"
-#include "handlers/IStateHandler.h"
+#include "Column.h"
+#include "EventKey.h"
+#include "handlers/CellTable.h"
 
 namespace ubisum {
 
@@ -134,17 +136,29 @@ void StateMachine::handle(const Event& e) {
     {
         ctx.ignore();
     }
-    // In Depleted everything but BatteryRecovered is ignored anyway; the one
-    // handler does that, so the key search check applies to Normal only.
+    // In Depleted everything but BatteryRecovered is ignored anyway; its
+    // column does that, so the key search check applies to Normal only.
     else if (pos_.powerMode == PowerMode::Normal && isStaleAuthResult(e))
     {
         ctx.ignore();
     }
     else
     {
-        handlers::select(pos_.state, pos_.movement, pos_.powerMode).handle(ctx, e);
+        dispatch(ctx, e);
     }
     commit(plan);
+}
+
+// The cell of the table for the position and the event (table document,
+// draft 3, sections 3 and 8). An invalid pair has no column: a bug.
+void StateMachine::dispatch(Ctx& ctx, const Event& e) {
+    const std::optional<Column> column = columnOf(pos_);
+    if (!column)
+    {
+        handlers::invalidPair(ctx, e);
+        return;
+    }
+    handlers::cellFor(*column, keyOf(e))(ctx, e);
 }
 
 // Executes the plan in the order of spec 5.2, section 9.4.
@@ -169,7 +183,7 @@ void StateMachine::commit(Plan& p) {
         }
     }
 
-    // 2. The decision in RAM was made by the handler.
+    // 2. The decision in RAM was made by the cell.
 
     // 3. Broken loops out of service before the snapshot: a reset in between
     //    is harmless (finding N4).
