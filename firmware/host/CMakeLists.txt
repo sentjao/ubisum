@@ -121,7 +121,6 @@ add_executable(ubisum_tests
     # The table machine (table document, draft 3): kept behaviour and dispatch.
     tests/unittests/test_movement.cpp
     tests/unittests/test_dispatch.cpp
-    tests/unittests/test_heartbeat.cpp
     # Event loop and scheduler tests (event loop spec section 15).
     tests/unittests/test_timertable.cpp
     tests/unittests/test_timerservice.cpp
@@ -138,7 +137,10 @@ add_executable(ubisum_tests
     tests/unittests/test_crashguard.cpp
     tests/unittests/test_policy.cpp
     tests/unittests/test_faultdetail.cpp
-    tests/unittests/test_composition.cpp
+    # Integration tests: the real core pieces wired together, only the
+    # outside world (flash, RTC, radio, clock) faked.
+    tests/integrationtests/test_heartbeat.cpp
+    tests/integrationtests/test_composition.cpp
 )
 target_include_directories(ubisum_tests PRIVATE fakes tests/unittests)
 # White-box tests of the dispatch (test_dispatch.cpp) see the core's private headers.
