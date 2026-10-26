@@ -18,9 +18,11 @@ namespace ubisum {
 // timeout was already recorded by registry.checkGuards (event loop spec
 // section 12.2, 12.3).
 //
-// The awake-time counts live in RAM here, not in flash: deep sleep is forbidden
-// in any position that has maxStateDurationUs, so a count never needs to
-// survive a sleep (decision F1). nextCheckTimeout() reports when a limit (or the
+// The awake-time counts live in RAM here, not in flash, and all of them start
+// at the entry into the current position in this wake-up (decision F1; A5b
+// finding N1). Deep sleep is forbidden in any position that has
+// maxStateDurationUs, so that count never needs to survive a sleep; the other
+// two limits are set only where the device sleeps and bound one wake-up there. nextCheckTimeout() reports when a limit (or the
 // 5 s grace after an operation timeout) will next be reached, so a quiet loop
 // still reaches the forced sleep (decision F15).
 class ForcedSleepPlanner : public ISleepPlanner {
@@ -36,8 +38,8 @@ public:
 
 private:
     GuardLimits limitsNow() const;
-    // Resets the per-wake / per-state / idle marks on the first call and on a
-    // position change; keeps them otherwise. Call once at the top of plan().
+    // Starts the counts over on the first call and on a position change; keeps
+    // them otherwise. Call once at the top of plan().
     void track(uint64_t nowUs);
     SleepPlan forcedPlan(uint64_t nowUs, ForcedCause cause) const;
 
@@ -51,9 +53,8 @@ private:
     State     lastState_    = State::Setup;
     Movement  lastMovement_ = Movement::Stopped;
     PowerMode lastPower_    = PowerMode::Normal;
-    uint64_t  wakeStartUs_  = 0;   // This wake-up began.
-    uint64_t  stateStartUs_ = 0;   // Current position entered.
-    std::optional<uint64_t> idleSinceUs_;  // Free (nothing busy) since; empty while busy.
+    uint64_t  stateStartUs_ = 0;   // Current position entered, in this wake-up.
+    std::optional<uint64_t> idleSinceUs_;  // Free in this position since; empty while busy.
 };
 
 } // namespace ubisum

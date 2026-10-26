@@ -40,7 +40,7 @@ struct ThreadedRig {
     ThreadTaskIdentity tasks;          // the test thread is the loop task
     SleepGate          gate{sync, tasks};
     HostWakeSignal     wake;
-    FakeClock          clock;
+    FakeLoopClock          clock;
     ActivityDeps       deps{reg, gate, wake, clock};
 };
 

@@ -81,7 +81,7 @@ TEST(SleepGateThreads, OperationAfterCloseWaitsUntilOpen) {
     ThreadTaskIdentity tasks;
     SleepGate        gate{sync, tasks};
     HostWakeSignal   wake;
-    FakeClock        clock;
+    FakeLoopClock        clock;
     ActivityDeps     deps{reg, gate, wake, clock};
     HostLock         srcLock;
     TestSource       src{deps, srcLock};
@@ -114,7 +114,7 @@ TEST(SleepGateThreads, OperationStartRingsTheWaitingLoop)
     ThreadTaskIdentity tasks;
     SleepGate          gate{sync, tasks};
     HostWakeSignal     wake{std::chrono::seconds(5)};
-    FakeClock          clock;
+    FakeLoopClock          clock;
     ActivityDeps       deps{reg, gate, wake, clock};
     HostLock           srcLock;
     TestSource         src{deps, srcLock};

@@ -1,116 +1,77 @@
 // The real pieces together, as app_main wires them (event loop spec 6, 11.7,
-// 15 "composition root"): EventLoop + PortSet + TimerService + both planners +
-// LastSleepCheck + a job owner. DISCHARGED on the charger, a battery check every
-// 5 minutes (decisions F9, I4, J1, J2, J4, J14).
-#include "core/loop/EventLoop.h"
-#include "core/loop/EventPorts.h"
-#include "core/loop/ForcedSleepPlanner.h"
-#include "core/loop/LastSleepCheck.h"
-#include "core/loop/RegularSleepPlanner.h"
-#include "core/loop/TimerService.h"
-#include "LoopFakes.h"
+// 15 "composition root"), now with the real StateMachine (part II, A5b):
+// AssemblyRig.h. DISCHARGED on the charger, a battery check every 5 minutes
+// (decisions F9, I4, J1, J2, J4, J14).
+#include "AssemblyRig.h"
 #include <gtest/gtest.h>
+#include <memory>
 
 using namespace ubisum;
 
 namespace {
 
-constexpr uint64_t kSec = 1'000'000;
+constexpr uint64_t kSec = kAsmSec;
 constexpr uint64_t kPeriod = 300 * kSec;
 
-class PowerService : public TestSource, public IServiceTimerSink {
-public:
-    PowerService(const ActivityDeps& deps, ILock& lock, IServiceTimers& timers)
-        : TestSource(deps, lock), timers_(timers)
+Assembly::Options onCharger() {
+    Assembly::Options o;
+    o.batteryPeriodUs = kPeriod;
+    o.externalPower = true;        // on the charger
+    o.armBatteryOnReset = true;    // the power service arms its job on the reset path
+    return o;
+}
+
+// A bound device ran its battery down: Guard, Depleted, asleep. Then it died
+// completely, and RTC memory went with it; NVS keeps Guard/Depleted.
+void dischargedAndDead(World& w) {
     {
+        Assembly a{w, Assembly::fresh(), {}};
+        a.toGuard();
+        a.post(Event::batteryReserve());
+        a.settle();
+        ASSERT_EQ(a.sm.powerMode(), PowerMode::Depleted);
     }
-    bool order = false;   // the order bit (spec 5.8 p.8)
-    int  measurements = 0;
-    void onServiceTimerDue(ServiceTimer) override { order = true; }
-    void serviceTask() {
-        if (!order) return;
-        order = false;
-        run(OperationKind::BatteryCheck, 10 * kSec, [&](OpToken) {
-            if (!timers_.consume(ServiceTimer::BatteryCheck)) return;
-            ++measurements;
-            timers_.arm(ServiceTimer::BatteryCheck, kPeriod);
-        });
-    }
-private:
-    IServiceTimers& timers_;
-};
-
-// One life of app_main. The RTC table is passed in: it survives a deep sleep,
-// RAM (everything here) does not.
-struct App {
-    ActivityRig r;
-    TimerTableData& data;
-    HostLock lock;
-    FakeAlarm alarm;
-    FakePortLock plock;
-    TypeSetPort tport{plock};
-    TimerService ts{TimerServiceDeps{data, lock, alarm, tport, r.wake, r.clock, r.faults, r.faults, r.tasks}};
-    TimerEventPort timerPort{tport};
-    PortSet ports;
-    FakeMachine machine;
-    FakePowerStatus power;
-    MachineConfig cfg;
-    ForcedSleepData fsd;
-    ForcedSleepState forcedState{fsd};
-    ForcedSleepPlanner forced{machine, power, r.reg, forcedState, cfg};
-    RegularSleepPlanner regular{ports, r.reg, machine, power, ts};
-    FakeWatchdog wd;
-    FakeBreadcrumb crumb;
-    FakeRadioPower radio;
-    EventLoop loop{EventLoopDeps{r.wake, ports, ts, machine, r.reg, forced, regular, r.clock,
-                                 wd, crumb, r.faults, radio, forcedState}};
-    LastSleepCheck last{r.gate, r.reg, ports, ts, r.clock};
-    HostLock powerLock;
-    PowerService power_{r.deps, powerLock, ts};
-
-    App(TimerTableData& rtc, uint64_t nowUs, bool resetPath) : data(rtc) {
-        r.clock.now = nowUs;
-        ports.add(timerPort);
-        machine.st = State::Guard;
-        machine.pw = PowerMode::Depleted;   // DISCHARGED: deep sleep allowed, sensor off
-        power.external = true;              // on the charger
-        ts.bindOwner(ServiceTimer::BatteryCheck, power_, power_);
-        if (resetPath) ts.clearOnResetPath();   // reset path: the table is empty (spec 6 step 7)
-        power_.start();                     // services first ...
-        if (resetPath) ts.arm(ServiceTimer::BatteryCheck, kPeriod);  // ... the power service arms its job
-        ts.start();                         // ... the timer service last (J10)
-    }
-};
+    w.clock.now += 3600 * kSec;
+    w.loseRtc();
+}
 
 }  // namespace
 
 TEST(Composition, DischargedOnChargerChecksEveryFiveMinutes) {
-    TimerTableData rtc;
+    World w;
+    dischargedAndDead(w);
+    const uint64_t t0 = w.clock.now;
 
-    // Charger connected at 0 % -> cold start (reset path). Nothing to do yet:
-    // deep sleep until the job.
+    // Charger connected at 0 % -> cold start (reset path). The machine stays
+    // Depleted with no timer; the only deadline is the battery job: deep
+    // sleep until it.
     {
-        App a{rtc, 0, /*resetPath*/ true};
-        SleepPlan p1 = a.loop.runUntilSleep();
-        ASSERT_EQ(p1.reason(), SleepReason::Regular);
-        EXPECT_EQ(*p1.wakeAtUs(), kPeriod);
-        EXPECT_TRUE(a.last.closeAndCheck(p1));     // asleep; RAM is gone
+        auto a = std::make_unique<Assembly>(w, Assembly::resetInfo(ResetReason::PowerOn), onCharger());
+        const std::optional<SleepPlan> p1 = a->settle();
+        a->expectPosition(State::Guard, Movement::Stopped);
+        EXPECT_EQ(a->sm.powerMode(), PowerMode::Depleted);
+        ASSERT_TRUE(p1.has_value());
+        ASSERT_EQ(p1->reason(), SleepReason::Regular);
+        EXPECT_EQ(*p1->wakeAtUs(), t0 + kPeriod);
+        EXPECT_TRUE(a->last.closeAndCheck(*p1));     // asleep; RAM is gone
     }
 
     // RTC wake at the deadline: start() lays the job out to its owner; the
     // expired, untaken entry blocks sleep and gives the wait its moment (J14);
     // the service task runs the job while the loop waits; the end of the
     // operation rings (J4); the next pass plans the sleep to the next period.
-    App a{rtc, kPeriod, /*resetPath*/ false};
-    EXPECT_TRUE(a.power_.order);
-    a.r.wake.onWait = [&] { a.power_.serviceTask(); };
-    SleepPlan p2 = a.loop.runUntilSleep();
-    EXPECT_EQ(a.power_.measurements, 1);
-    ASSERT_EQ(p2.reason(), SleepReason::Regular);
-    EXPECT_EQ(*p2.wakeAtUs(), 2 * kPeriod);
-    EXPECT_EQ(a.r.wake.waits.size(), 1u);          // one wait, no tick-rate spinning
-    EXPECT_TRUE(a.last.closeAndCheck(p2));
-    EXPECT_EQ(a.r.faults.records.size(), 0u);
+    w.clock.now = t0 + kPeriod;
+    auto a = std::make_unique<Assembly>(w, Assembly::deepSleepWake(), onCharger());
+    EXPECT_TRUE(a->battery.order);
+    const std::optional<SleepPlan> p2 = a->run(std::nullopt);
+    EXPECT_EQ(a->battery.measurements, 1);
+    ASSERT_TRUE(p2.has_value());
+    ASSERT_EQ(p2->reason(), SleepReason::Regular);
+    EXPECT_EQ(*p2->wakeAtUs(), t0 + 2 * kPeriod);
+    EXPECT_EQ(a->fakeWake.waits.size(), 1u);        // one wait, no tick-rate spinning
+    EXPECT_TRUE(a->last.closeAndCheck(*p2));
+    EXPECT_EQ(a->faults.records.size(), 0u);
+    EXPECT_EQ(a->sm.powerMode(), PowerMode::Depleted);
 }
 
 // J1: the job's alarm fires right after the plan; the service task comes after
@@ -118,12 +79,15 @@ TEST(Composition, DischargedOnChargerChecksEveryFiveMinutes) {
 // the sleep is planned for exactly that deadline, so it wakes at once: one extra
 // boot, nothing lost.
 TEST(Composition, JobAfterGateClosedIsNotLost) {
-    TimerTableData rtc;
-    App a{rtc, 0, true};
-    SleepPlan p = a.loop.runUntilSleep();
-    ASSERT_TRUE(a.last.closeAndCheck(p));          // gate closed, going to sleep
-    EXPECT_TRUE(a.r.gate.isClosed());
+    World w;
+    dischargedAndDead(w);
+    const uint64_t t0 = w.clock.now;
+    auto a = std::make_unique<Assembly>(w, Assembly::resetInfo(ResetReason::PowerOn), onCharger());
+    const std::optional<SleepPlan> p = a->settle();
+    ASSERT_TRUE(p.has_value());
+    ASSERT_TRUE(a->last.closeAndCheck(*p));          // gate closed, going to sleep
+    EXPECT_TRUE(a->gate.isClosed());
     // The entry is untouched in the table; after the reboot start() lays it out.
-    EXPECT_EQ(*a.ts.nextDeadline(), kPeriod);
-    EXPECT_EQ(*p.wakeAtUs(), kPeriod);
+    EXPECT_EQ(*a->ts.nextDeadline(), t0 + kPeriod);
+    EXPECT_EQ(*p->wakeAtUs(), t0 + kPeriod);
 }

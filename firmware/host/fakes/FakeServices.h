@@ -5,6 +5,7 @@
 #include <array>
 #include <cstdint>
 #include <cstdio>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -101,6 +102,11 @@ public:
                s.powerMode == PowerMode::Depleted ? " Depleted" : "",
                reasonsText(s.reasons).c_str(), s.incidentId, s.lastCmdSeq);
         if (fail) return false;
+        if (failNext > 0)
+        {
+            --failNext;
+            return false;
+        }
         stored = s;
         ++writes;
         return true;
@@ -110,6 +116,7 @@ public:
     std::optional<MachineSnapshot> stored;
     int  writes = 0;
     bool fail = false;
+    int  failNext = 0;  // The next N writes fail, then they succeed again.
 
 private:
     CallJournal& j_;
@@ -166,9 +173,16 @@ public:
         j_.add("sensor(%s,%s)", sensorModeName(m), sensorProfileName(p));
         mode = m;
         profile = p;
+        if (onSetMode)
+        {
+            onSetMode(m, p);
+        }
     }
     SensorMode    mode = SensorMode::Off;
     SensorProfile profile = SensorProfile::Guard;
+    // Optional: the sensor reacts to a new mode, e.g. posts a motion event to
+    // its port while the machine is still handling (assembly tests).
+    std::function<void(SensorMode, SensorProfile)> onSetMode;
 
 private:
     CallJournal& j_;

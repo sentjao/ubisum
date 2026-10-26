@@ -10,7 +10,7 @@ struct Fix {
     ActivityRig rig;
     ActivityRegistry& reg = rig.reg;
     FakeMachine machine;
-    FakePowerStatus power;
+    FakeExternalPower power;
     ForcedSleepData fsd;
     ForcedSleepState forced{fsd};
     MachineConfig cfg;
@@ -40,6 +40,47 @@ TEST(ForcedPlanner, AwakePerWakeWhileBusy) {
     busy.run(OperationKind::Session, /*guard*/ 1'000'000'000'000ULL, [&](OpToken) {  // far off
         EXPECT_FALSE(f.planner.plan(0).has_value());
         auto p = f.planner.plan(kMaxAwakePerWakeUs);
+        ASSERT_TRUE(p.has_value());
+        EXPECT_EQ(p->forcedCause(), ForcedCause::AwakePerWakeLimit);
+    });
+}
+
+// A5b finding N1: a trip with nothing busy is not idle time of the Guard
+// that follows it. The idle count starts at the entry into Guard.
+TEST(ForcedPlanner, IdleDoesNotCarryIntoANewPosition) {
+    Fix f;
+    f.machine.st = State::Trip;                       // no idle limit here
+    f.machine.mv = Movement::Moving;
+    EXPECT_FALSE(f.planner.plan(0).has_value());
+    EXPECT_FALSE(f.planner.plan(25'000'000).has_value());
+    f.machine.st = State::Guard;                      // Autosleep: Guard at 25 s
+    f.machine.mv = Movement::Stopped;
+    EXPECT_FALSE(f.planner.plan(25'000'000).has_value()) << "the trip counted as idle";
+    EXPECT_EQ(f.planner.nextCheckTimeout(25'000'000), 25'000'000 + kMaxIdleUs);
+    EXPECT_FALSE(f.planner.plan(25'000'000 + kMaxIdleUs - 1).has_value());
+    auto p = f.planner.plan(25'000'000 + kMaxIdleUs);
+    ASSERT_TRUE(p.has_value());
+    EXPECT_EQ(p->forcedCause(), ForcedCause::IdleLimit);
+}
+
+// The same for the per-wake ceiling: a 31-minute trip in one wake-up, then
+// Guard -- the ceiling counts from the entry into Guard, not from the boot.
+TEST(ForcedPlanner, PerWakeCeilingCountsFromTheEntryHere) {
+    Fix f;
+    f.machine.st = State::Trip;
+    f.machine.mv = Movement::Moving;
+    EXPECT_FALSE(f.planner.plan(0).has_value());
+    const uint64_t entered = 31ULL * 60 * 1'000'000;
+    EXPECT_FALSE(f.planner.plan(entered).has_value());
+    HostLock busyLock;
+    TestSource busy{f.rig.deps, busyLock};           // busy: the idle limit stays out of it
+    busy.start();
+    busy.run(OperationKind::Session, /*guard*/ 1'000'000'000'000ULL, [&](OpToken) {
+        f.machine.st = State::Guard;
+        f.machine.mv = Movement::Stopped;
+        EXPECT_FALSE(f.planner.plan(entered).has_value()) << "the trip counted against the ceiling";
+        EXPECT_FALSE(f.planner.plan(entered + kMaxAwakePerWakeUs - 1).has_value());
+        auto p = f.planner.plan(entered + kMaxAwakePerWakeUs);
         ASSERT_TRUE(p.has_value());
         EXPECT_EQ(p->forcedCause(), ForcedCause::AwakePerWakeLimit);
     });

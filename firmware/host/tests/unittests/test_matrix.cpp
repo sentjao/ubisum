@@ -1,9 +1,7 @@
 // Spec 5.2, section 12, test 1: every cell of the matrices 7.0-7.3.
 //
-// The expectations below are copied BY HAND from the matrix of the spec, not
-// from the code of the handlers (finding 24): otherwise an error of a handler
-// would get into the test as well. Each row is one event; the columns are the
-// ten allowed (State, Movement) pairs, as in the spec's matrix.
+// The expectations are the hand copy of the spec's matrix in MatrixSibylla.h,
+// shared with the pass through the real event loop (test_assembly.cpp).
 //
 // Events that carry a number (timers, key search results) are sent with the
 // current number when one exists. A timer that cannot be armed in the
@@ -11,6 +9,7 @@
 // table either way. The non-Ign cells of such events have their own tests in
 // test_rules.cpp (ParkingFix, MovementConfirm, key search in an incident).
 
+#include "MatrixSibylla.h"
 #include "Rig.h"
 #include <gtest/gtest.h>
 #include <iterator>
@@ -18,29 +17,9 @@
 #include <vector>
 
 using namespace ubisum;
+using namespace ubisum::sibylla;
 
 namespace {
-
-// The columns.
-enum class Col { Setup, Guard, CheckMoving, CheckStopped, TripMoving, TripStopped,
-                 IncMoving, IncStopped, IncStopped1Min, Service };
-constexpr int kCols = 10;
-
-const char* colName(Col c) {
-    switch (c) {
-        case Col::Setup:          return "Setup";
-        case Col::Guard:          return "Guard";
-        case Col::CheckMoving:    return "Check/Moving";
-        case Col::CheckStopped:   return "Check/Stopped";
-        case Col::TripMoving:     return "Trip/Moving";
-        case Col::TripStopped:    return "Trip/Stopped";
-        case Col::IncMoving:      return "Incident/Moving";
-        case Col::IncStopped:     return "Incident/Stopped";
-        case Col::IncStopped1Min: return "Incident/Stopped1Min";
-        case Col::Service:        return "Service";
-    }
-    return "?";
-}
 
 void reach(Rig& r, Col c) {
     switch (c) {
@@ -55,50 +34,6 @@ void reach(Rig& r, Col c) {
         case Col::IncStopped1Min: r.toIncidentStopped1Min(); break;
         case Col::Service:        r.toService(); break;
     }
-}
-
-// The rows: every event type, with Timer split by TimerType.
-enum class Ev {
-    BindingComplete, MotionStarted, MotionStopped, MovementAllowed, MovementUnverifiable,
-    TamperA, TamperB, BatteryLow, BatteryReserve, BatteryRecovered, OtaFinished,
-    CheckLimit, TripRecheck, Autosleep, ParkingFix, Heartbeat, Gnss, IncidentTx, Still,
-    MovementConfirm, OtaTimeout,
-    CmdStolen, CmdCloseIncident, CmdSetConfig, CmdOta, CmdPing,
-    ExternalPowerConnected, ExternalPowerDisconnected,
-};
-
-const char* evName(Ev e) {
-    switch (e) {
-        case Ev::BindingComplete:      return "BindingComplete";
-        case Ev::MotionStarted:        return "MotionStarted";
-        case Ev::MotionStopped:        return "MotionStopped";
-        case Ev::MovementAllowed:      return "MovementAllowed";
-        case Ev::MovementUnverifiable: return "MovementUnverifiable";
-        case Ev::TamperA:              return "TamperA";
-        case Ev::TamperB:              return "TamperB";
-        case Ev::BatteryLow:           return "BatteryLow";
-        case Ev::BatteryReserve:       return "BatteryReserve";
-        case Ev::BatteryRecovered:     return "BatteryRecovered";
-        case Ev::OtaFinished:          return "OtaFinished(Error)";
-        case Ev::CheckLimit:           return "Timer CheckLimit";
-        case Ev::TripRecheck:          return "Timer TripRecheck";
-        case Ev::Autosleep:            return "Timer Autosleep";
-        case Ev::ParkingFix:           return "Timer ParkingFix";
-        case Ev::Heartbeat:            return "Timer Heartbeat";
-        case Ev::Gnss:                 return "Timer Gnss";
-        case Ev::IncidentTx:           return "Timer IncidentTx";
-        case Ev::Still:                return "Timer Still";
-        case Ev::MovementConfirm:      return "Timer MovementConfirm";
-        case Ev::OtaTimeout:           return "Timer OtaTimeout";
-        case Ev::CmdStolen:            return "CmdStolen";
-        case Ev::CmdCloseIncident:     return "CmdCloseIncident";
-        case Ev::CmdSetConfig:         return "CmdSetConfig";
-        case Ev::CmdOta:               return "CmdOta";
-        case Ev::CmdPing:              return "CmdPing";
-        case Ev::ExternalPowerConnected:    return "ExternalPowerConnected";
-        case Ev::ExternalPowerDisconnected: return "ExternalPowerDisconnected";
-    }
-    return "?";
 }
 
 Event timerEvent(Rig& r, TimerType t) {
@@ -146,75 +81,6 @@ Event makeEvent(Rig& r, Ev e) {
     }
     return Event::bindingComplete();
 }
-
-// One cell.
-struct Cell {
-    enum Kind { Ign, Same, To, Depleted } kind;
-    State    state = State::Setup;
-    Movement movement = Movement::Stopped;
-};
-constexpr Cell I{Cell::Ign};       // Ign: counter, nothing changes.
-constexpr Cell Q{Cell::Same};      // "=": handled, the pair stays.
-constexpr Cell D{Cell::Depleted};  // -> Depleted, the pair stays.
-constexpr Cell to(State s, Movement m) { return Cell{Cell::To, s, m}; }
-
-constexpr Movement Mv = Movement::Moving;
-constexpr Movement St = Movement::Stopped;
-constexpr Movement S1 = Movement::Stopped1Min;
-constexpr State Gu = State::Guard;
-constexpr State Ch = State::Check;
-constexpr State Tr = State::Trip;
-constexpr State In = State::Incident;
-constexpr State Sv = State::Service;
-
-struct Row {
-    Ev   event;
-    Cell cells[kCols];
-};
-
-// Columns: Setup, Guard, Check/Moving, Check/Stopped, Trip/Moving,
-// Trip/Stopped, Incident/Moving, Incident/Stopped, Incident/Stopped1Min,
-// Service. Notes of spec 5.2, section 7.4 in brackets.
-const Row kMatrix[] = {
-    // 7.1 Events
-    {Ev::BindingComplete,      {to(Gu,St), I, I, I, I, I, I, I, I, I}},                                     // (1)
-    {Ev::MotionStarted,        {I, to(Ch,Mv), I, to(Ch,Mv), I, to(Ch,Mv), I, to(In,Mv), to(In,Mv), to(Ch,Mv)}}, // (2-6)
-    {Ev::MotionStopped,        {I, I, to(Ch,St), I, to(Tr,St), I, to(In,St), I, I, I}},                      // (3, 7, 8)
-    // Incident: no search runs in these starting positions, so the result is stale.
-    {Ev::MovementAllowed,      {I, I, to(Tr,Mv), to(Tr,St), I, I, I, I, I, I}},                              // (9)
-    {Ev::MovementUnverifiable, {I, I, to(In,Mv), to(In,St), I, I, I, I, I, I}},                              // (11)
-    {Ev::TamperA,              {I, to(In,St), to(In,Mv), to(In,St), to(In,Mv), to(In,St), Q, Q, Q, to(In,St)}}, // (12, 13, 6)
-    {Ev::TamperB,              {I, to(In,St), to(In,Mv), to(In,St), to(In,Mv), to(In,St), Q, Q, Q, to(In,St)}},
-    {Ev::BatteryLow,           {I, I, I, I, I, I, I, I, I, I}},                                              // (15)
-    {Ev::BatteryReserve,       {D, D, D, D, D, D, D, D, D, D}},                                              // (16)
-    {Ev::BatteryRecovered,     {I, I, I, I, I, I, I, I, I, I}},                                              // (17)
-    {Ev::OtaFinished,          {I, I, I, I, I, I, I, I, I, to(Gu,St)}},                                      // (18)
-
-    // 7.2 Timers
-    {Ev::CheckLimit,           {I, I, to(In,Mv), to(In,St), I, I, I, I, I, I}},                              // (19)
-    {Ev::TripRecheck,          {I, I, I, I, to(Ch,Mv), I, I, I, I, I}},                                      // (20)
-    {Ev::Autosleep,            {I, I, I, I, I, to(Gu,St), I, I, I, I}},                                      // (21)
-    {Ev::ParkingFix,           {I, I, I, I, I, I, I, I, I, I}},                                              // (22) not armed here
-    {Ev::Heartbeat,            {I, Q, Q, Q, Q, Q, Q, Q, Q, Q}},                                              // (23)
-    // Gnss runs on the move only; a stopped incident takes its point with
-    // step 0 of IncidentTx (decision 16.10).
-    {Ev::Gnss,                 {I, I, I, I, I, I, Q, I, I, I}},                                              // (24)
-    {Ev::IncidentTx,           {I, I, I, I, I, I, Q, Q, Q, I}},                                              // (24)
-    {Ev::Still,                {I, I, I, I, I, I, I, to(In,S1), I, I}},                                      // (8)
-    {Ev::MovementConfirm,      {I, I, I, I, I, I, I, I, I, I}},                                              // (32) not armed here
-    {Ev::OtaTimeout,           {I, I, I, I, I, I, I, I, I, to(Gu,St)}},                                      // (33)
-
-    // 7.3 Commands
-    {Ev::CmdStolen,            {I, to(In,St), to(In,Mv), to(In,St), to(In,Mv), to(In,St), Q, Q, Q, to(In,St)}}, // (25, 26, 6)
-    {Ev::CmdCloseIncident,     {I, Q, Q, Q, Q, Q, to(Ch,Mv), to(Gu,St), to(Gu,St), Q}},                      // (27, 28)
-    {Ev::CmdSetConfig,         {I, Q, Q, Q, Q, Q, Q, Q, Q, Q}},                                              // (29)
-    {Ev::CmdOta,               {I, to(Sv,St), Q, Q, Q, Q, Q, Q, Q, Q}},                                      // (30)
-    {Ev::CmdPing,              {I, Q, Q, Q, Q, Q, Q, Q, Q, Q}},
-
-    // External power: only wakes the loop; Ign everywhere (decision H1).
-    {Ev::ExternalPowerConnected,    {I, I, I, I, I, I, I, I, I, I}},
-    {Ev::ExternalPowerDisconnected, {I, I, I, I, I, I, I, I, I, I}},
-};
 
 std::string where(Col c, Ev e) { return std::string(colName(c)) + " + " + evName(e); }
 
@@ -366,20 +232,8 @@ TEST(Matrix, DepletedEverythingIgnored) {
 
 // 7.0 + note 17: BatteryRecovered leaves Depleted through the restore table.
 TEST(Matrix, DepletedRecovered) {
-    struct Expect { Col col; State s; Movement m; };
-    const Expect expected[] = {
-        {Col::Setup,          State::Setup,    St},
-        {Col::Guard,          State::Guard,    St},
-        {Col::CheckMoving,    State::Guard,    St},
-        {Col::CheckStopped,   State::Guard,    St},
-        {Col::TripMoving,     State::Guard,    St},
-        {Col::TripStopped,    State::Guard,    St},
-        {Col::IncMoving,      State::Incident, St},
-        {Col::IncStopped,     State::Incident, St},
-        {Col::IncStopped1Min, State::Incident, S1},
-        {Col::Service,        State::Guard,    St},
-    };
-    for (const Expect& x : expected) {
+    for (const RecoveredExpect& x : kRecovered)
+    {
         Rig r;
         reach(r, x.col);
         r.handle(Event::batteryReserve());

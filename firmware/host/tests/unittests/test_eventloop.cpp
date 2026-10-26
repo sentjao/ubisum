@@ -21,7 +21,7 @@ struct Fix {
     HostLock        regLock;
     ActivityRegistry reg{faults, faults, regLock};
     FakeSleepPlanner forced, regular;
-    FakeClock       clock;
+    FakeLoopClock       clock;
     FakeWatchdog    wd{&log};
     FakeBreadcrumb  crumb{&log};
     FakeRadioPower  radio{&log};

@@ -18,7 +18,7 @@ enum class SleepReason : uint8_t {
 enum class ForcedCause : uint8_t {
     None,
     IdleLimit,          // Awake with nothing busy for too long (maxIdleUs).
-    AwakePerWakeLimit,  // Awake too long this wake-up (maxAwakePerWakeUs).
+    AwakePerWakeLimit,  // Awake too long here in this wake-up (maxAwakePerWakeUs).
     StateDurationLimit, // In this position too long (maxStateDurationUs).
     OperationStuck,     // A service did not recover after its timeout.
 };

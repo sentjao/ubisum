@@ -9,7 +9,7 @@ struct Fix {
     FaultRecordData rec;
     Breadcrumb crumb;
     FakeCriticalSection cs;
-    FakeClock clock;
+    FakeLoopClock clock;
     FakeWakeSignal wake;
     FaultRecorder fr{rec, crumb, cs, clock, wake};
 };

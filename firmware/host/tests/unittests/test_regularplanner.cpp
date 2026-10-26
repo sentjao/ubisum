@@ -12,7 +12,7 @@ struct Fix {
     ActivityRig       rig;
     FakePorts         ports;
     FakeMachine       machine;
-    FakePowerStatus   power;
+    FakeExternalPower   power;
     FakeTimerSchedule timers;
     RegularSleepPlanner planner{ports, rig.reg, machine, power, timers};
 };

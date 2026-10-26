@@ -42,18 +42,15 @@
 #include <vector>
 
 namespace ubisum {
-// An inline namespace of its own: the state-machine fakes (FakeServices.h)
-// define a FakeClock and a FakePowerStatus of their own in namespace ubisum.
-// Two classes of one name in one namespace break the one-definition rule -- the
-// linker silently keeps one of them. Here the mangled names differ, while
-// `FakeClock` still reads the same in a test.
-inline namespace loop_fakes {
 
 using Log = std::vector<std::string>;
 
 // --- clock, alarm ---------------------------------------------------------
 
-class FakeClock : public IClock {
+// The loop's clock: atomic, for the multi-threaded tests. Not named FakeClock:
+// FakeServices.h has the machine's FakeClock, and a test of the whole
+// assembly includes both headers.
+class FakeLoopClock : public IClock {
 public:
     std::atomic<uint64_t> now{0};
     // Optional: called after each read with the read's number (1, 2, ...), so a
@@ -346,7 +343,14 @@ public:
     int beginCount = 0, endCount = 0;
     uint16_t lastEventType = 0;
     uint8_t  lastState = 0, lastMovement = 0, lastPower = 0;
+    // Optional: runs first, before the machine handles the event. A test may
+    // throw from it to cut the power at exactly this moment (assembly tests).
+    std::function<void(EventType, State, Movement, PowerMode)> onBegin;
     void beginHandling(EventType eventType, State state, Movement movement, PowerMode power) override {
+        if (onBegin)
+        {
+            onBegin(eventType, state, movement, power);
+        }
         ++beginCount;
         lastEventType = static_cast<uint16_t>(eventType);
         lastState = static_cast<uint8_t>(state);
@@ -413,7 +417,7 @@ private:
 
 // --- power status / timer schedule ---------------------------------------
 
-class FakePowerStatus : public IExternalPower {
+class FakeExternalPower : public IExternalPower {
 public:
     bool external = false;
     bool externalPower() const override { return external; }
@@ -460,7 +464,7 @@ struct ActivityRig {
     FakeTaskIdentity tasks;          // id 1 = the loop task (it builds the gate)
     SleepGate        gate{gateSync, tasks};
     FakeWakeSignal   wake;
-    FakeClock        clock;
+    FakeLoopClock        clock;
     ActivityDeps     deps{reg, gate, wake, clock};
 };
 
@@ -493,5 +497,4 @@ protected:
     void onCancelPendingOrder() override { ++cancelOrderCount; }
 };
 
-} // inline namespace loop_fakes
 } // namespace ubisum

@@ -141,6 +141,7 @@ add_executable(ubisum_tests
     # outside world (flash, RTC, radio, clock) faked.
     tests/integrationtests/test_heartbeat.cpp
     tests/integrationtests/test_composition.cpp
+    tests/integrationtests/test_assembly.cpp
 )
 target_include_directories(ubisum_tests PRIVATE fakes tests/unittests)
 # White-box tests of the dispatch (test_dispatch.cpp) see the core's private headers.

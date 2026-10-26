@@ -5,9 +5,9 @@
 
 namespace ubisum {
 
-// The loop's view of the state machine. The real StateMachine implements it
-// once part II lands with the new timer model; tests use a fake. Kept narrow:
-// the loop hands events in and reads the axes, nothing else.
+// The loop's view of the state machine, implemented by StateMachine (part II,
+// A5a); the loop's own unit tests use a fake. Kept narrow: the loop hands
+// events in and reads the axes, nothing else.
 class IMachine : Interface {
 public:
     virtual ~IMachine() = default;

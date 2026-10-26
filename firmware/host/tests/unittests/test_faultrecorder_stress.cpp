@@ -38,7 +38,7 @@ TEST(FaultRecorderStress, ConcurrentRecordsAreSerialized) {
     FaultRecordData      rec;
     Breadcrumb           crumb;
     MutexCriticalSection cs;
-    FakeClock            clock;
+    FakeLoopClock            clock;
     HostWakeSignal       wake;
     FaultRecorder        fr{rec, crumb, cs, clock, wake};
 
