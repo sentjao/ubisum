@@ -48,6 +48,11 @@ public:
     // Seconds since a key last answered; kKeySeenUnknown if not known.
     uint32_t keySeenAgoS() const;
 
+    // The fault record (spec change Ch3 10.4): anything to report at all, and
+    // a protection-degrading fault no report has carried yet.
+    bool hasOutstandingFaults() const;
+    bool hasNewDegradingFaults() const;
+
     // A message with the current axes, reasons and incident filled in.
     OutboxItem item(MessageType type) const;
 
@@ -118,6 +123,7 @@ private:
     void enterActions(State to, State from, Entry entry, bool confirmedIfStopped);
     void armHeartbeatOnEntry(State to, State from, Entry entry);
     void armHeartbeatAfterHello();
+    void armFaultReportOnEntry(State to, State from, Entry entry);
     void refuseSameStateTransition(Movement movement);
     void overflow();
 

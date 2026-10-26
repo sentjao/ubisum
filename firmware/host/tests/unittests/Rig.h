@@ -28,9 +28,10 @@ struct Rig {
     FakePowerStatus    power;
     FakeDiagnostics    diagnostics;
     FakeCommPolicy     policy;
+    FakeFaultBacklog   faults;
 
     Services services{clock, log, timers, snapshots, retained, outbox, sensor, auth, tamper,
-                      positioning, reply, ota, config, power, diagnostics, policy};
+                      positioning, reply, ota, config, power, diagnostics, policy, faults};
     StateMachine sm{services};
 
     // --- Start ---

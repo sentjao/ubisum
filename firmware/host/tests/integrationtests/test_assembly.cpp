@@ -260,6 +260,10 @@ bool arrive(Assembly& a, Ev e) {
         case Ev::CmdPing:              return cmd(EventType::CmdPing);
         case Ev::ExternalPowerConnected:    return post(Event::externalPowerConnected());
         case Ev::ExternalPowerDisconnected: return post(Event::externalPowerDisconnected());
+        case Ev::FaultRecorded:
+            a.recordFault(FaultKind::OperationTimeout, static_cast<uint16_t>(OperationKind::GnssFix));
+            return true;
+        case Ev::FaultReport:          return a.makeDue(TimerType::FaultReport);
     }
     return false;
 }

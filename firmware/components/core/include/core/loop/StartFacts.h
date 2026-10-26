@@ -24,6 +24,11 @@ enum class ResetReason : uint8_t {
     // that must stay complete, and the server treats unknown values as Other.
 };
 
+// A reset that a hang caused: the breadcrumb then says where (decision G7).
+constexpr bool isHangReset(ResetReason r) {
+    return r == ResetReason::Watchdog || r == ResetReason::Panic;
+}
+
 // Which hardware signalled the wake-up (a mask: several at once are possible).
 enum class WakeCause : uint32_t {
     Timer   = 1u << 0,

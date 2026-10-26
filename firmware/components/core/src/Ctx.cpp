@@ -29,6 +29,9 @@ uint64_t Ctx::heartbeatIntervalUs() const {
         CommContext{pos().state, pos().movement, st().incidentTxStep});
 }
 
+bool Ctx::hasOutstandingFaults() const { return m_.services_.faults.hasOutstandingRows(); }
+bool Ctx::hasNewDegradingFaults() const { return m_.services_.faults.hasNewDegradingRows(); }
+
 bool Ctx::canUpdate() const { return m_.services_.power.canUpdate(); }
 uint64_t Ctx::updateLimitUs(CmdSeq seq) const { return m_.services_.ota.updateLimitUs(seq); }
 bool Ctx::applyTrial(CmdSeq seq) { return m_.services_.config.applyTrial(seq); }
@@ -129,6 +132,7 @@ void Ctx::exitActions(State from) {
 void Ctx::enterActions(State to, State from, Entry entry, bool confirmedIfStopped) {
     transitions::entryActionFor(to)(*this, from, entry, confirmedIfStopped);
     armHeartbeatOnEntry(to, from, entry);
+    armFaultReportOnEntry(to, from, entry);
 }
 
 // HEARTBEAT has no "postponed" flag (table document, draft 3, section 9.1):
@@ -152,6 +156,22 @@ void Ctx::armHeartbeatOnEntry(State to, State from, Entry entry) {
         arm(TimerType::Heartbeat, 0);
     }
     // Check, Trip, Service: a postponed HEARTBEAT stays postponed.
+}
+
+// The fault report has no "postponed" flag either (spec change Ch3 10.2,
+// 10.3 rule 3): postponed means rows are waiting and FaultReport is not armed
+// -- its deadline came in Check, Trip or Service, where there is no radio. An
+// ordinary entry into Guard or Incident arms it for now; the report itself is
+// sent by the cell of Timer(FaultReport). A restore or a binding arms nothing:
+// the rows go along with the HELLO of the same transition.
+void Ctx::armFaultReportOnEntry(State to, State from, Entry entry) {
+    if (to != State::Guard && to != State::Incident)
+        return;
+    if (entry == Entry::Restore || from == State::Setup)
+        return;
+    if (isArmed(TimerType::FaultReport) || !hasOutstandingFaults())
+        return;
+    arm(TimerType::FaultReport, 0);
 }
 
 // A restore (the timer table was lost by a reset or cancelled in Depleted)

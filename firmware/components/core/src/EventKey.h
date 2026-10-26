@@ -28,6 +28,7 @@ enum class EventKey : uint8_t {
     CmdPing,
     ExternalPowerConnected,
     ExternalPowerDisconnected,
+    FaultRecorded,
     TimerCheckLimit,
     TimerTripRecheck,
     TimerAutosleep,
@@ -38,6 +39,7 @@ enum class EventKey : uint8_t {
     TimerStill,
     TimerMovementConfirm,
     TimerOtaTimeout,
+    TimerFaultReport,
     Count,  // The number of rows; never a real key.
 };
 

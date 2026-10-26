@@ -45,6 +45,7 @@ enum class Ev {
     MovementConfirm, OtaTimeout,
     CmdStolen, CmdCloseIncident, CmdSetConfig, CmdOta, CmdPing,
     ExternalPowerConnected, ExternalPowerDisconnected,
+    FaultRecorded, FaultReport,
 };
 
 inline const char* evName(Ev e) {
@@ -77,6 +78,8 @@ inline const char* evName(Ev e) {
         case Ev::CmdPing:              return "CmdPing";
         case Ev::ExternalPowerConnected:    return "ExternalPowerConnected";
         case Ev::ExternalPowerDisconnected: return "ExternalPowerDisconnected";
+        case Ev::FaultRecorded:        return "FaultRecorded";
+        case Ev::FaultReport:          return "Timer FaultReport";
     }
     return "?";
 }
@@ -148,6 +151,13 @@ inline constexpr Row kMatrix[] = {
     // External power: only wakes the loop; Ign everywhere (decision H1).
     {Ev::ExternalPowerConnected,    {I, I, I, I, I, I, I, I, I, I}},
     {Ev::ExternalPowerDisconnected, {I, I, I, I, I, I, I, I, I, I}},
+
+    // Fault report (spec change Ch3 10.3). FaultRecorded is handled in every
+    // column: it arms the report, and in Setup the rows wait for the binding
+    // HELLO -- handled, not Ign. FaultReport is not armed in any starting
+    // position (no fault yet), so its notice is stale: Ign.
+    {Ev::FaultRecorded,        {Q, Q, Q, Q, Q, Q, Q, Q, Q, Q}},                                              // Ch3 10.3 (1), 10.6
+    {Ev::FaultReport,          {I, I, I, I, I, I, I, I, I, I}},                                              // Ch3 10.3 (2) not armed here
 };
 
 // 7.0 + note 17: BatteryRecovered leaves Depleted through the restore table.

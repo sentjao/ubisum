@@ -32,6 +32,10 @@ enum class EventType : uint8_t {
     // They do not leave Depleted: only BatteryRecovered does, by the charge.
     ExternalPowerConnected,
     ExternalPowerDisconnected,
+    // A program fault was written to the fault record (spec change Ch3 10.3).
+    // The fault port is a flag: several faults merge into one event, and the
+    // cell asks the record what it holds (IFaultBacklog).
+    FaultRecorded,
     // New values go to the end only, and update kEventTypeCount below.
     // There is no factory reset command: the server must not be able to
     // disarm the device. A full wipe is a workshop operation on the board.
@@ -58,11 +62,12 @@ constexpr const char* eventName(EventType e) {
         case EventType::CmdPing:              return "CmdPing";
         case EventType::ExternalPowerConnected:    return "ExternalPowerConnected";
         case EventType::ExternalPowerDisconnected: return "ExternalPowerDisconnected";
+        case EventType::FaultRecorded:             return "FaultRecorded";
     }
     return "?";
 }
 
-inline constexpr size_t kEventTypeCount = static_cast<size_t>(EventType::ExternalPowerDisconnected) + 1;
+inline constexpr size_t kEventTypeCount = static_cast<size_t>(EventType::FaultRecorded) + 1;
 
 // See kStateReasonCount: a forgotten count update fails the build.
 static_assert(eventName(static_cast<EventType>(kEventTypeCount))[0] == '?',
@@ -97,6 +102,7 @@ public:
     static Event batteryRecovered() { return Event(EventType::BatteryRecovered); }
     static Event externalPowerConnected()    { return Event(EventType::ExternalPowerConnected); }
     static Event externalPowerDisconnected() { return Event(EventType::ExternalPowerDisconnected); }
+    static Event faultRecorded()             { return Event(EventType::FaultRecorded); }
 
     static Event movementAllowed(AuthOp op, KeyKind kind, KeyId keyId) {
         Event e(EventType::MovementAllowed);
@@ -150,6 +156,7 @@ public:
             case EventType::OtaFinished:
             case EventType::ExternalPowerConnected:
             case EventType::ExternalPowerDisconnected:
+            case EventType::FaultRecorded:
                 return false;
         }
         return false;

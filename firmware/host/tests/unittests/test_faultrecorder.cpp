@@ -2,6 +2,7 @@
 // (spec change Ch3 11 and 14; spec change log 4.11-4.13; A2b).
 #include "core/loop/Crc32.h"
 #include "core/loop/FaultRecorder.h"
+#include "core/loop/StartFacts.h"
 #include "LoopFakes.h"
 #include <gtest/gtest.h>
 
@@ -647,7 +648,7 @@ TEST(FaultRecorder, BreadcrumbOnlyForWatchdogOrPanic)
         Fix f;
         f.fr().beginHandling(static_cast<EventType>(5), static_cast<State>(1),
                              static_cast<Movement>(2), static_cast<PowerMode>(0));
-        const auto at = f.fr().takeBreadcrumb(ResetReason::Watchdog);
+        const auto at = f.fr().takeBreadcrumb(isHangReset(ResetReason::Watchdog));
         ASSERT_TRUE(at.has_value());
         EXPECT_EQ(at->eventType, 5);
         EXPECT_EQ(at->state, 1);
@@ -658,7 +659,7 @@ TEST(FaultRecorder, BreadcrumbOnlyForWatchdogOrPanic)
         Fix f;
         f.fr().beginHandling(static_cast<EventType>(5), static_cast<State>(1),
                              static_cast<Movement>(2), static_cast<PowerMode>(0));
-        EXPECT_FALSE(f.fr().takeBreadcrumb(ResetReason::DeepSleepWake).has_value());   // not a hang path
+        EXPECT_FALSE(f.fr().takeBreadcrumb(isHangReset(ResetReason::DeepSleepWake)).has_value());   // not a hang path
         EXPECT_FALSE(f.b.crumb.active);
     }
     {
@@ -666,6 +667,6 @@ TEST(FaultRecorder, BreadcrumbOnlyForWatchdogOrPanic)
         f.fr().beginHandling(static_cast<EventType>(5), static_cast<State>(1),
                              static_cast<Movement>(2), static_cast<PowerMode>(0));
         f.fr().endHandling();             // finished cleanly
-        EXPECT_FALSE(f.fr().takeBreadcrumb(ResetReason::Watchdog).has_value());   // not active
+        EXPECT_FALSE(f.fr().takeBreadcrumb(isHangReset(ResetReason::Watchdog)).has_value());   // not active
     }
 }

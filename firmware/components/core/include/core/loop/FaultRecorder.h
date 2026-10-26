@@ -1,4 +1,5 @@
 #pragma once
+#include "core/IFaultBacklog.h"
 #include "core/loop/CriticalSection.h"
 #include "core/loop/FaultKind.h"
 #include "core/loop/IBreadcrumb.h"
@@ -7,7 +8,6 @@
 #include "core/loop/IRecordLifeCounter.h"
 #include "core/loop/OperationKind.h"
 #include "core/loop/IWakeSignal.h"
-#include "core/loop/StartFacts.h"
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -128,7 +128,7 @@ struct BreadcrumbAtReset {
 // (decision Р3, F11, G7, G8, H6; spec change Ch3 11). record() and the health
 // counters may be called from any task; the breadcrumb only from the loop
 // task; initialize() once at start-up before any fault source runs.
-class FaultRecorder : public IFaultSink, public IHealthCounters, public IBreadcrumb {
+class FaultRecorder : public IFaultSink, public IHealthCounters, public IBreadcrumb, public IFaultBacklog {
 public:
     FaultRecorder(FaultRecordData& record, Breadcrumb& crumb, ICriticalSection& cs,
                   IWakeSignal& wake, IRecordLifeCounter& lives);
@@ -159,9 +159,12 @@ public:
     bool isPending() const { return pending_.load(std::memory_order_acquire); }
     void clearPending() { pending_.store(false, std::memory_order_release); }
 
-    // Reads the breadcrumb at start-up, only after a watchdog or panic reset,
-    // and clears it in any case (G7).
-    std::optional<BreadcrumbAtReset> takeBreadcrumb(ResetReason reason);
+    // Reads the breadcrumb at start-up, only after a hang -- a watchdog or a
+    // panic reset (isHangReset() in StartFacts.h) -- and clears it in any case
+    // (G7). The recorder takes the answer, not the reset reason: the machine
+    // and the loop each have a ResetReason of their own (finding N2, A2b-2),
+    // and this header is included next to both.
+    std::optional<BreadcrumbAtReset> takeBreadcrumb(bool hangReset);
 
     // The sending side, when it builds a report: freezes the live rows -- and
     // the live accumulators if no frozen set waits for its ack -- and copies
@@ -180,13 +183,13 @@ public:
     // overflow, live or frozen and unacknowledged (Ch3 11.5; 4.14). The health
     // counters alone do not start a report -- they travel along. The report
     // timer, the entry rule and the sessions that take the rows along ask this.
-    bool hasOutstandingRows() const;
+    bool hasOutstandingRows() const override;
 
     // A protection-degrading fault arrived that no report has carried yet: a
     // live degrading row or a live degrading overflow bit (Ch3 10.4, 11.5). A
     // frozen degrading row awaiting its ack does not count, so it cannot make
     // every later ordinary fault urgent.
-    bool hasNewDegradingRows() const;
+    bool hasNewDegradingRows() const override;
 
     // Format magics (I7). A2b: summary rows with ids, recordId, live and frozen
     // accumulators with their own id -- a new record magic. The breadcrumb's

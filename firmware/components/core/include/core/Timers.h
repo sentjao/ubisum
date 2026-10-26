@@ -18,6 +18,7 @@ enum class TimerType : uint8_t {
     Still,            // Incident stopped for a minute.
     MovementConfirm,  // Incident movement became long enough.
     OtaTimeout,       // Limit of a firmware update.
+    FaultReport,      // A fault report is due (spec change Ch3 10.3).
     // New values go to the end only, and update kTimerTypeCount below.
 };
 
@@ -33,11 +34,12 @@ constexpr const char* timerName(TimerType t) {
         case TimerType::Still:           return "Still";
         case TimerType::MovementConfirm: return "MovementConfirm";
         case TimerType::OtaTimeout:      return "OtaTimeout";
+        case TimerType::FaultReport:     return "FaultReport";
     }
     return "?";
 }
 
-inline constexpr size_t kTimerTypeCount = static_cast<size_t>(TimerType::OtaTimeout) + 1;
+inline constexpr size_t kTimerTypeCount = static_cast<size_t>(TimerType::FaultReport) + 1;
 
 // See kStateReasonCount: a forgotten count update fails the build.
 static_assert(timerName(static_cast<TimerType>(kTimerTypeCount))[0] == '?',

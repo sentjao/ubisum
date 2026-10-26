@@ -105,6 +105,12 @@ private:
             case 10: return Event::otaFinished(static_cast<OtaOutcome>(pick(5)));
             case 11: return Event::command(static_cast<EventType>(
                                 static_cast<int>(EventType::CmdStolen) + pick(5)), seq);
+            case 12:
+                // A fault: the record now holds something, sometimes urgent;
+                // sometimes the sending side has emptied it meanwhile.
+                r.faults.outstanding = pick(4) != 0;
+                r.faults.newDegrading = r.faults.outstanding && pick(3) == 0;
+                return Event::faultRecorded();
             default: return timerEvent(r);
         }
     }
@@ -158,7 +164,9 @@ void checkInvariants(Rig& r, std::set<IncidentId>& open, size_t itemsSeen, int s
         if (s.state == State::Guard) {
             for (size_t i = 0; i < kTimerTypeCount; ++i) {
                 const auto t = static_cast<TimerType>(i);
-                if (t == TimerType::Heartbeat || t == TimerType::ParkingFix) continue;
+                // FaultReport too (Ch3 16): a report due in Guard.
+                if (t == TimerType::Heartbeat || t == TimerType::ParkingFix || t == TimerType::FaultReport)
+                    continue;
                 ASSERT_FALSE(r.timers.armed(t)) << timerName(t) << " armed in Guard";
             }
         }

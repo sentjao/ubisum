@@ -16,6 +16,10 @@ enum class MessageType : uint8_t {
     Tamper,
     OtaReport,
     BatteryDead,
+    // "A fault report is due" -- without content. The sending side freezes
+    // the fault record's rows and builds the report when it sends (spec
+    // change Ch3 10.1, 11.3).
+    FaultReport,
 };
 
 // keySeenAgoS when the time of the last key is not known.

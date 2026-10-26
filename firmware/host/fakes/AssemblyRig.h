@@ -6,9 +6,11 @@
 // the radio and the services behind the machine's interfaces, the clock.
 //
 // Two lifetimes, as on the board:
-//   - World: what survives -- NVS (the snapshot) always; RTC memory (the
-//     timer table, the retained data, the forced-sleep mark) through a deep
-//     sleep but not a reset. The clock and the journal of the fakes go on too.
+//   - World: what survives -- NVS (the snapshot, the fault record's life
+//     counter) always; RTC memory (the timer table, the retained data, the
+//     forced-sleep mark) through a deep sleep but not a reset; the fault
+//     record (RTC-no-init) through a reset too. The clock and the journal of
+//     the fakes go on too.
 //   - Assembly: one life of app_main, from boot to sleep. RAM: the ports, the
 //     loop, the machine object. A deep sleep or a reset is a new Assembly on
 //     the same World.
@@ -31,6 +33,7 @@
 #include "core/StateMachine.h"
 #include "core/loop/EventLoop.h"
 #include "core/loop/EventPorts.h"
+#include "core/loop/FaultRecorder.h"
 #include "core/loop/ForcedSleepPlanner.h"
 #include "core/loop/ForcedSleepState.h"
 #include "core/loop/LastSleepCheck.h"
@@ -61,6 +64,11 @@ struct World {
     TimerTableData    rtc;
     FakeRetainedStore retained;
     ForcedSleepData   forcedSleep;
+    // RTC-no-init: the fault record survives a reset as well (decision F11);
+    // only a power loss wipes it (losePower). Its life counter is in NVS.
+    FaultRecordData       faultRecord;
+    Breadcrumb            faultCrumb;
+    FakeRecordLifeCounter faultLives;
     // What left the device, and the counters, kept across lives so that a
     // test sees the whole story.
     FakeOutbox        outbox{journal};
@@ -75,6 +83,34 @@ struct World {
         retained.lose();
         forcedSleep = ForcedSleepData{};
     }
+
+    // A power loss: all of RTC memory, the fault record included.
+    void losePower() {
+        loseRtc();
+        const FaultRecordData emptyRecord;   // Named: see losePower() in test_faultrecorder.cpp.
+        faultRecord = emptyRecord;
+        const Breadcrumb emptyCrumb;
+        faultCrumb = emptyCrumb;
+    }
+};
+
+// The fault port (event loop spec 9.1): a flag, last in the walk. Several
+// faults merge into one FaultRecorded; the machine asks the record what it
+// holds. A stand-in for the real port of item B.
+class FaultFlagPort : public IEventPort {
+public:
+    explicit FaultFlagPort(FaultRecorder& recorder) : recorder_(recorder) {}
+    std::optional<Event> take() override {
+        if (!recorder_.isPending())
+            return std::nullopt;
+        recorder_.clearPending();
+        return Event::faultRecorded();
+    }
+    bool nonEmpty() const override { return recorder_.isPending(); }
+    bool owns(EventType t) const override { return t == EventType::FaultRecorded; }
+
+private:
+    FaultRecorder& recorder_;
 };
 
 // The comm policy of FakeServices.h with a settable HEARTBEAT interval.
@@ -258,9 +294,11 @@ public:
         tasks_(o.threaded ? static_cast<ITaskIdentity&>(threadTasks_) : fakeTasks_),
         wake_(o.threaded ? static_cast<IWakeSignal&>(hostWake) : fakeWake)
     {
+        // The fault record first: every fault source starts after it.
+        recorder.initialize();
         for (IEventPort* p : std::initializer_list<IEventPort*>{
                  &binding, &motion, &key, &tamperA, &tamperB, &batteryLow, &batteryReserve,
-                 &batteryRecovered, &externalPower, &otaPort, &commands, &timerTap})
+                 &batteryRecovered, &externalPower, &otaPort, &commands, &timerTap, &faultPort})
         {
             ports.add(*p);
         }
@@ -388,7 +426,15 @@ public:
             case EventType::Timer:
                 ADD_FAILURE() << "timer events come from the timer service, not from a test";
                 return;
+            case EventType::FaultRecorded:
+                ADD_FAILURE() << "faults come from the fault record: use recordFault()";
+                return;
         }
+    }
+    // A service records a fault, as on the board: the record, the flag of
+    // the fault port, the doorbell.
+    void recordFault(FaultKind kind, uint16_t detail) {
+        recorder.record(kind, detail);
     }
     // A command with the next number, as the command processor sends it.
     CmdSeq command(EventType type) {
@@ -542,7 +588,13 @@ public:
                                                       EventType::CmdPing}};
     TimerEventPort timerPort{tport};
     TimerPortTap   timerTap{timerPort};
-    PortSet        ports;
+
+    // The fault record (the real one, over the World's RTC-no-init memory)
+    // and its flag port, last in the walk.
+    HostCriticalSection faultCs;
+    FaultRecorder       recorder{w.faultRecord, w.faultCrumb, faultCs, wake_, w.faultLives};
+    FaultFlagPort       faultPort{recorder};
+    PortSet             ports;
 
     // The services behind the machine.
     HostLock          authLock;
@@ -559,7 +611,7 @@ public:
     AssemblyPolicy    policy;
 
     Services services{w.clock, log, ts, w.nvs, w.retained, w.outbox, sensor, auth, tamper,
-                      positioning, reply, ota, config, power, w.diagnostics, policy};
+                      positioning, reply, ota, config, power, w.diagnostics, policy, recorder};
     StateMachine sm{services};
 
     // The loop around it.

@@ -97,6 +97,7 @@ TEST(Dispatch, KeyOfCoversEveryEventAndTimer) {
         {Event::command(EventType::CmdPing, 1),            EventKey::CmdPing},
         {Event::externalPowerConnected(),                  EventKey::ExternalPowerConnected},
         {Event::externalPowerDisconnected(),               EventKey::ExternalPowerDisconnected},
+        {Event::faultRecorded(),                           EventKey::FaultRecorded},
         {Event::timer(TimerType::CheckLimit),              EventKey::TimerCheckLimit},
         {Event::timer(TimerType::TripRecheck),             EventKey::TimerTripRecheck},
         {Event::timer(TimerType::Autosleep),               EventKey::TimerAutosleep},
@@ -107,6 +108,7 @@ TEST(Dispatch, KeyOfCoversEveryEventAndTimer) {
         {Event::timer(TimerType::Still),                   EventKey::TimerStill},
         {Event::timer(TimerType::MovementConfirm),         EventKey::TimerMovementConfirm},
         {Event::timer(TimerType::OtaTimeout),              EventKey::TimerOtaTimeout},
+        {Event::timer(TimerType::FaultReport),             EventKey::TimerFaultReport},
     };
     // One case per row: every key once, none left out, none shared.
     ASSERT_EQ(std::size(cases), kEventKeyCount);

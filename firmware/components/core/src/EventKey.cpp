@@ -16,6 +16,7 @@ EventKey timerKey(TimerType t) {
         case TimerType::Still:           return EventKey::TimerStill;
         case TimerType::MovementConfirm: return EventKey::TimerMovementConfirm;
         case TimerType::OtaTimeout:      return EventKey::TimerOtaTimeout;
+        case TimerType::FaultReport:     return EventKey::TimerFaultReport;
     }
     return EventKey::Count;  // Unreachable: the switch is complete.
 }
@@ -45,6 +46,7 @@ EventKey keyOf(const Event& e) {
         case EventType::CmdPing:                   return EventKey::CmdPing;
         case EventType::ExternalPowerConnected:    return EventKey::ExternalPowerConnected;
         case EventType::ExternalPowerDisconnected: return EventKey::ExternalPowerDisconnected;
+        case EventType::FaultRecorded:             return EventKey::FaultRecorded;
     }
     return EventKey::Count;  // Unreachable: the switch is complete.
 }

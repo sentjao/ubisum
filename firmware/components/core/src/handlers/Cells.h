@@ -28,6 +28,10 @@ void refuseOtaBusy(Ctx& c, const Event& e);           // OTA outside Guard.
 void sendHeartbeat(Ctx& c, const Event& e);           // Guard, Incident (draft 3, 9.1).
 void deferHeartbeat(Ctx& c, const Event& e);          // Check, Trip, Service: no radio.
 void startCheck(Ctx& c, const Event& e);              // Note 2: a start is a check.
+void noteFault(Ctx& c, const Event& e);               // Ch3 10.3 rule 1: arm the report.
+void keepFaultsForHello(Ctx& c, const Event& e);      // Setup: the binding HELLO takes them.
+void sendFaultReport(Ctx& c, const Event& e);         // Guard, Incident (Ch3 10.3 rule 2).
+void deferFaultReport(Ctx& c, const Event& e);        // Check, Trip, Service: no radio.
 
 // Not a cell: the position is broken and any cell would be a guess.
 void invalidPair(Ctx& c, const Event& e);

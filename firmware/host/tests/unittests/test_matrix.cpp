@@ -78,6 +78,8 @@ Event makeEvent(Rig& r, Ev e) {
         case Ev::CmdPing:              return Event::command(EventType::CmdPing, seq);
         case Ev::ExternalPowerConnected:    return Event::externalPowerConnected();
         case Ev::ExternalPowerDisconnected: return Event::externalPowerDisconnected();
+        case Ev::FaultRecorded:        return Event::faultRecorded();
+        case Ev::FaultReport:          return timerEvent(r, TimerType::FaultReport);
     }
     return Event::bindingComplete();
 }
@@ -88,7 +90,7 @@ std::string where(Col c, Ev e) { return std::string(colName(c)) + " + " + evName
 
 TEST(Matrix, NormalModeEveryCell) {
     // Every event of the table appears once.
-    ASSERT_EQ(std::size(kMatrix), 28u);
+    ASSERT_EQ(std::size(kMatrix), 30u);
 
     for (const Row& row : kMatrix) {
         for (int i = 0; i < kCols; ++i) {

@@ -269,6 +269,20 @@ constexpr CellRow kRows[] = {
         /* Service             */ ignore,
         /* Depleted            */ ignore,
     }},
+    // FaultRecorded -- spec change Ch3 10.3, rule 1; Setup waits for the binding HELLO.
+    {EventKey::FaultRecorded, {
+        /* Setup               */ keepFaultsForHello,
+        /* Guard               */ noteFault,
+        /* CheckMoving         */ noteFault,
+        /* CheckStopped        */ noteFault,
+        /* TripMoving          */ noteFault,
+        /* TripStopped         */ noteFault,
+        /* IncidentMoving      */ noteFault,
+        /* IncidentStopped     */ noteFault,
+        /* IncidentStopped1Min */ noteFault,
+        /* Service             */ noteFault,
+        /* Depleted            */ ignore,
+    }},
     // TimerCheckLimit -- Notes 10, 19.
     {EventKey::TimerCheckLimit, {
         /* Setup               */ ignore,
@@ -407,6 +421,20 @@ constexpr CellRow kRows[] = {
         /* IncidentStopped     */ ignore,
         /* IncidentStopped1Min */ ignore,
         /* Service             */ updateTimedOut,
+        /* Depleted            */ ignore,
+    }},
+    // TimerFaultReport -- spec change Ch3 10.3, rule 2.
+    {EventKey::TimerFaultReport, {
+        /* Setup               */ ignore,
+        /* Guard               */ sendFaultReport,
+        /* CheckMoving         */ deferFaultReport,
+        /* CheckStopped        */ deferFaultReport,
+        /* TripMoving          */ deferFaultReport,
+        /* TripStopped         */ deferFaultReport,
+        /* IncidentMoving      */ sendFaultReport,
+        /* IncidentStopped     */ sendFaultReport,
+        /* IncidentStopped1Min */ sendFaultReport,
+        /* Service             */ deferFaultReport,
         /* Depleted            */ ignore,
     }},
 };

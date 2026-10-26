@@ -181,6 +181,7 @@ bool operator==(const Event& a, const Event& b) {
         case EventType::BatteryRecovered:
         case EventType::ExternalPowerConnected:
         case EventType::ExternalPowerDisconnected:
+        case EventType::FaultRecorded:
             return true;
     }
     return false;
@@ -209,6 +210,7 @@ const char* messageName(MessageType t) {
         case MessageType::Tamper:         return "Tamper";
         case MessageType::OtaReport:      return "OtaReport";
         case MessageType::BatteryDead:    return "BatteryDead";
+        case MessageType::FaultReport:    return "FaultReport";
     }
     return "?";
 }

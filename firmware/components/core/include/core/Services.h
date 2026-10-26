@@ -4,6 +4,7 @@
 #include "core/ICommandReply.h"
 #include "core/IConfigStore.h"
 #include "core/IDiagnostics.h"
+#include "core/IFaultBacklog.h"
 #include "core/ILog.h"
 #include "core/IMotionSensor.h"
 #include "core/IMovementAuthorization.h"
@@ -37,6 +38,7 @@ struct Services {
     IPowerStatus&           power;
     IDiagnostics&           diagnostics;
     ICommPolicy&            policy;
+    IFaultBacklog&          faults;   // The two questions about the fault record (A2b).
 };
 
 } // namespace ubisum

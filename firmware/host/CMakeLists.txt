@@ -133,6 +133,7 @@ add_executable(ubisum_tests
     tests/unittests/test_regularplanner.cpp
     tests/unittests/test_eventloop.cpp
     tests/unittests/test_faultrecorder.cpp
+    tests/unittests/test_faultreportcells.cpp
     tests/unittests/test_faultrecorder_stress.cpp
     tests/unittests/test_crashguard.cpp
     tests/unittests/test_policy.cpp
@@ -142,6 +143,7 @@ add_executable(ubisum_tests
     tests/integrationtests/test_heartbeat.cpp
     tests/integrationtests/test_composition.cpp
     tests/integrationtests/test_assembly.cpp
+    tests/integrationtests/test_faultreport.cpp
 )
 target_include_directories(ubisum_tests PRIVATE fakes tests/unittests)
 # White-box tests of the dispatch (test_dispatch.cpp) see the core's private headers.

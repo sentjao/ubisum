@@ -18,6 +18,11 @@ struct MachineConfig {
     uint64_t parkingFixDelayUs    = minutesToUs(10);  // parkingFixDelayMin
     // maxAwakeMs(Service). TODO(bench): measure; placeholder.
     uint64_t maxAwakeServiceUs    = minutesToUs(15);
+    // Fault report (spec change Ch3 10.3): an ordinary fault waits this long
+    // so that a burst goes as one report; after a report the next one is not
+    // due before faultReportMinIntervalH.
+    uint64_t faultReportBatchDelayUs  = minutesToUs(60);
+    uint64_t faultReportMinIntervalUs = minutesToUs(24 * 60);  // faultReportMinIntervalH
 };
 
 // The Still timer: an incident stopped for a minute (spec 5.2, section 6).

@@ -243,6 +243,10 @@ const TimerRow kForcedTimers[] = {
     {TimerType::Still,           {I, I, I, I, I, I, I, to(In,S1), I, I}},                    // (8)
     {TimerType::MovementConfirm, {I, I, I, I, I, I, q(Effect::MovementConfirmed), I, I, I}}, // (32)
     {TimerType::OtaTimeout,      {I, I, I, I, I, I, I, I, I, to(Gu,St)}},                    // (33)
+    // Ch3 10.3 (2): with nothing in the fault record the report cell does
+    // nothing; where there is no radio it postpones. Handled either way. The
+    // report itself: FaultReport.* in test_faultreport.cpp.
+    {TimerType::FaultReport,     {I, Q, Q, Q, Q, Q, Q, Q, Q, Q}},
 };
 
 } // namespace

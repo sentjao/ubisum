@@ -224,16 +224,15 @@ void FaultRecorder::endHandling()
     crumb_.crc = crumbCrc(crumb_);
 }
 
-std::optional<BreadcrumbAtReset> FaultRecorder::takeBreadcrumb(ResetReason reason)
+std::optional<BreadcrumbAtReset> FaultRecorder::takeBreadcrumb(bool hangReset)
 {
     const bool crumbValid = crumb_.magic == kCrumbMagic && crumbCrc(crumb_) == crumb_.crc;
     if (!crumbValid)
         return std::nullopt;
 
     std::optional<BreadcrumbAtReset> at;
-    // The breadcrumb explains a hang, so it is read only for a watchdog or a
-    // panic reset (G7).
-    if (crumb_.active && (reason == ResetReason::Watchdog || reason == ResetReason::Panic))
+    // The breadcrumb explains a hang, so it is read only after one (G7).
+    if (crumb_.active && hangReset)
     {
         at = BreadcrumbAtReset{crumb_.eventType, crumb_.state, crumb_.movement, crumb_.power};
     }
