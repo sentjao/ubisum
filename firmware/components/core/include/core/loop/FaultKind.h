@@ -21,6 +21,7 @@ enum class FaultKind : uint8_t {
     SafeMode,          // Entered safe mode (fault loop).
     StaleTimerEntry,   // An owner was told and, while free, did not take its entry (J2, J3, L1).
     ContractViolation, // A contract broken and handled explicitly, without a reboot (I9).
+    ServiceDegraded,   // A hardware service gave up after its recovery ladder; detail: its OperationKind.
     // New values go to the end only, and update kFaultKindCount below.
 };
 
@@ -34,14 +35,36 @@ constexpr const char* faultName(FaultKind k) {
         case FaultKind::SafeMode:          return "SafeMode";
         case FaultKind::StaleTimerEntry:   return "StaleTimerEntry";
         case FaultKind::ContractViolation: return "ContractViolation";
+        case FaultKind::ServiceDegraded:   return "ServiceDegraded";
     }
     return "?";
 }
 
-inline constexpr size_t kFaultKindCount = static_cast<size_t>(FaultKind::ContractViolation) + 1;
+inline constexpr size_t kFaultKindCount = static_cast<size_t>(FaultKind::ServiceDegraded) + 1;
 
 static_assert(faultName(static_cast<FaultKind>(kFaultKindCount))[0] == '?',
               "kFaultKindCount is out of date");
+
+// "Protection is broken": a fault of these kinds makes the fault report urgent
+// (spec change Ch3 10.3, kProtectionDegradingFaults). A service that gave up
+// leaves the bike unguarded in that respect; safe mode means the device keeps
+// failing to run at all.
+constexpr bool isProtectionDegrading(FaultKind k) {
+    switch (k) {
+        case FaultKind::ServiceDegraded:
+        case FaultKind::SafeMode:
+            return true;
+        case FaultKind::SourceLimit:
+        case FaultKind::OperationTimeout:
+        case FaultKind::AwakeLimit:
+        case FaultKind::WatchdogReset:
+        case FaultKind::PanicReset:
+        case FaultKind::StaleTimerEntry:
+        case FaultKind::ContractViolation:
+            return false;
+    }
+    return false;
+}
 
 // Which contract a ContractViolation broke: the detail of that fault (spec 4,
 // verdicts on ОТКР-19). Only violations that are cheap to detect are listed.

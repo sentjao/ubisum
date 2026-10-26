@@ -1,9 +1,12 @@
-// Concurrency stress for FaultRecorder (decision H6, A2). Several threads call
-// record() (which writes the RTC struct + CRC inside the critical section) while
-// a "loop" thread writes and erases the breadcrumb and polls the pending flag.
-// We prove: no deadlock/assert under contention; the record CRC stays consistent
-// (takeReport still validates it); and every increment lands (sum of counts ==
-// total records) -- which would fail if the critical section didn't serialize.
+// Concurrency stress for FaultRecorder (decision H6, A2; A2b). Several threads
+// call record() (rows + CRC inside the critical section) while a "loop" thread
+// writes and erases the breadcrumb, and a "sending side" freezes reports and
+// acknowledges them. We prove: no deadlock or assert under contention; the
+// record's CRC stays consistent; and no fault is lost or counted twice -- every
+// fault ends up in exactly one acknowledged row, a row still in the table, or
+// the overflow count. That would fail if the critical section did not
+// serialize, or if a fault recorded between a freeze and its ack could vanish
+// (Ch3 11.3, scenario 3).
 #include "core/loop/FaultRecorder.h"
 #include "LoopFakes.h"
 #include <gtest/gtest.h>
@@ -12,6 +15,7 @@
 #include <cstdint>
 #include <mutex>
 #include <thread>
+#include <vector>
 
 using namespace ubisum;
 
@@ -22,68 +26,108 @@ namespace {
 // this matches the hardware semantics the code relies on.
 class MutexCriticalSection : public ICriticalSection {
 public:
-    void enter() override { m_.lock(); }
-    void exit() override { m_.unlock(); }
+    void enter() override
+    {
+        m_.lock();
+    }
+    void exit() override
+    {
+        m_.unlock();
+    }
+
 private:
     std::mutex m_;
 };
 
 }  // namespace
 
-TEST(FaultRecorderStress, ConcurrentRecordsAreSerialized) {
+TEST(FaultRecorderStress, ConcurrentRecordsFreezesAndAcksLoseNothing)
+{
     constexpr int kThreads = 4;
     constexpr int kPerThread = 10000;
-    constexpr int kTotal = kThreads * kPerThread;   // 40000 < 65535: counts never saturate
+    constexpr uint64_t kTotal = uint64_t{kThreads} * kPerThread;
 
-    FaultRecordData      rec;
-    Breadcrumb           crumb;
-    MutexCriticalSection cs;
-    FakeLoopClock            clock;
-    HostWakeSignal       wake;
-    FaultRecorder        fr{rec, crumb, cs, clock, wake};
+    FaultRecordData       rec;
+    Breadcrumb            crumb;
+    MutexCriticalSection  cs;
+    HostWakeSignal        wake;
+    FakeRecordLifeCounter lives;
+    FaultRecorder         fr{rec, crumb, cs, wake, lives};
+    fr.initialize();
 
     std::atomic<bool> stop{false};
+    uint64_t acknowledged = 0;   // Faults in rows the "server" acknowledged.
+    uint64_t overflowAcked = 0;  // Overflow counts the "server" acknowledged.
 
-    // The "loop" thread: write-ahead + erase the breadcrumb, poll the flag.
+    // The loop thread and the sending side: breadcrumb, flag, report, ack.
     std::thread loop([&] {
-        while (!stop.load(std::memory_order_acquire)) {
+        int pass = 0;
+        while (!stop.load(std::memory_order_acquire))
+        {
             fr.beginHandling(EventType::Timer, State::Guard, Movement::Moving, PowerMode::Normal);
             fr.endHandling();
-            if (fr.isPending()) {
-                fr.clearPending();   // racing the recorders' sets; harmless (fact lives in rec_)
+            if (fr.isPending())
+            {
+                fr.clearPending();   // racing the recorders' sets; harmless (the fact lives in the rows)
+            }
+            if (++pass % 8 == 0)
+            {
+                const FaultReportSnapshot s = fr.freezeForReport();
+                std::vector<uint32_t> ids;
+                for (uint8_t i = 0; i < s.rowCount; ++i)
+                {
+                    ids.push_back(s.rows[i].faultId);
+                    acknowledged += s.rows[i].count;
+                }
+                if (s.accumulatorsId != 0)
+                {
+                    ids.push_back(s.accumulatorsId);
+                    overflowAcked += s.accumulators.overflowCount;
+                }
+                fr.markReported(s.recordId, ids);
             }
         }
     });
 
-    // Several recorder threads hammering record() with assorted kinds.
+    // Few distinct details, so rows fill and overflow happens too.
     std::vector<std::thread> recorders;
-    for (int t = 0; t < kThreads; ++t) {
+    for (int t = 0; t < kThreads; ++t)
+    {
         recorders.emplace_back([&, t] {
-            const FaultKind kind = static_cast<FaultKind>(t % kFaultKindCount);
-            for (int i = 0; i < kPerThread; ++i) {
-                fr.record(kind, static_cast<uint16_t>(i));
+            for (int i = 0; i < kPerThread; ++i)
+            {
+                fr.record(FaultKind::OperationTimeout, static_cast<uint16_t>((t * 7 + i) % 20));
             }
         });
     }
-    for (auto& th : recorders) th.join();
+    for (auto& th : recorders)
+    {
+        th.join();
+    }
     stop.store(true, std::memory_order_release);
     loop.join();
 
-    // No lost increments: the critical section serialized every record().
-    uint64_t sum = 0;
-    for (size_t i = 0; i < kFaultKindCount; ++i) sum += rec.counts[i];
-    EXPECT_EQ(sum, static_cast<uint64_t>(kTotal));
-
-    // The record struct survived concurrency intact: magic + CRC validate, so
-    // takeReport produces a report rather than discarding it as garbage.
+    // The record survived concurrency intact: it is still the same life.
     EXPECT_EQ(rec.magic, FaultRecorder::kRecordMagic);
-    auto report = fr.takeReport(StartKind::DeepSleepWake, ResetReason::DeepSleepWake);
-    EXPECT_TRUE(report.hasReport);
+    EXPECT_EQ(rec.recordId, 1u) << "a corrupt CRC would have started an unknown life";
 
-    // The breadcrumb's own struct is intact (single-writer).
+    // Every fault is in exactly one place. Counts never saturate here: a row
+    // holds at most kTotal = 40000 < 65535.
+    uint64_t remaining = 0;
+    for (const FaultRow& row : rec.rows)
+    {
+        if (row.state != FaultRowState::Free)
+        {
+            remaining += row.count;
+        }
+    }
+    remaining += rec.live.overflowCount + rec.frozen.overflowCount;
+    EXPECT_EQ(acknowledged + overflowAcked + remaining, kTotal);
+
+    // The breadcrumb's own struct is intact (single writer).
     EXPECT_EQ(crumb.magic, FaultRecorder::kCrumbMagic);
 
-    // The flag mechanism still works after the storm.
+    // The flag still works after the storm.
     fr.clearPending();
     fr.record(FaultKind::SourceLimit, 0);
     EXPECT_TRUE(fr.isPending());

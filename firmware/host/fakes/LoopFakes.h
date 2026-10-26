@@ -22,6 +22,7 @@
 #include "core/loop/IPortLock.h"
 #include "core/loop/IPorts.h"
 #include "core/loop/IRadioPower.h"
+#include "core/loop/IRecordLifeCounter.h"
 #include "core/loop/ISleepPlanner.h"
 #include "core/loop/ITaskIdentity.h"
 #include "core/loop/ITimerSchedule.h"
@@ -157,6 +158,32 @@ public:
     int depth = 0, maxDepth = 0;
     void enter() override { ++depth; if (depth > maxDepth) maxDepth = depth; }
     void exit() override { --depth; }
+};
+
+// --- fault record life counter ----------------------------------------------
+
+// The NVS counter of the fault record's lives (decision 4.11): hands out
+// next, next + 1, ...; broken = the store cannot be read (decision 4.13).
+// insideSection, if set, says whether a critical section is open at the call:
+// the board's counter writes flash, which must never happen inside one.
+class FakeRecordLifeCounter : public IRecordLifeCounter {
+public:
+    uint32_t next = 1;
+    bool broken = false;
+    int calls = 0;
+    std::function<bool()> insideSection;
+    bool calledInsideSection = false;
+    std::optional<uint32_t> takeNext() override
+    {
+        ++calls;
+        if (insideSection && insideSection())
+        {
+            calledInsideSection = true;
+        }
+        if (broken)
+            return std::nullopt;
+        return next++;
+    }
 };
 
 // --- task identity --------------------------------------------------------

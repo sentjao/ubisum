@@ -1,175 +1,671 @@
+// FaultRecorder: summary rows with ids, the record's life, freeze and ack
+// (spec change Ch3 11 and 14; spec change log 4.11-4.13; A2b).
+#include "core/loop/Crc32.h"
 #include "core/loop/FaultRecorder.h"
 #include "LoopFakes.h"
 #include <gtest/gtest.h>
 
+#include <memory>
+#include <vector>
+
 using namespace ubisum;
 
 namespace {
-struct Fix {
-    FaultRecordData rec;
-    Breadcrumb crumb;
-    FakeCriticalSection cs;
-    FakeLoopClock clock;
-    FakeWakeSignal wake;
-    FaultRecorder fr{rec, crumb, cs, clock, wake};
+
+// The RTC memory and what the recorder needs, without the recorder itself, so
+// a test can build a second recorder over the same memory: that is what a
+// reset or a deep-sleep wake looks like to the code.
+struct Board {
+    FaultRecordData       rec;
+    Breadcrumb            crumb;
+    FakeCriticalSection   cs;
+    FakeWakeSignal        wake;
+    FakeRecordLifeCounter lives;
+
+    Board()
+    {
+        lives.next = 7;
+        lives.insideSection = [this] { return cs.depth > 0; };
+    }
 };
+
+struct Fix {
+    Board b;
+    std::unique_ptr<FaultRecorder> recorder;
+    FaultRecordData& rec = b.rec;
+
+    Fix()
+    {
+        boot();
+    }
+
+    // A start of app_main: a new recorder over the same RTC memory.
+    void boot()
+    {
+        recorder = std::make_unique<FaultRecorder>(b.rec, b.crumb, b.cs, b.wake, b.lives);
+        recorder->initialize();
+    }
+
+    FaultRecorder& fr()
+    {
+        return *recorder;
+    }
+};
+
+// A direct change of the RTC memory in a test, made valid again: the CRC the
+// recorder checks is computed the same way.
+void reseal(FaultRecordData& rec)
+{
+    rec.crc = crc32(&rec, offsetof(FaultRecordData, crc));
+}
+
+// A power loss: RTC memory gone. A named empty record, not a temporary:
+// assigning a value-initialized temporary of FaultRecordData trips an internal
+// compiler error in GCC 13 under -fsanitize=thread.
+void losePower(FaultRecordData& rec)
+{
+    const FaultRecordData empty;
+    rec = empty;
+}
+
+uint16_t op(OperationKind k)
+{
+    return static_cast<uint16_t>(k);
+}
+
+// Every id a report carries: its rows and, if any, its accumulators -- what
+// the server acknowledges after storing the report.
+std::vector<uint32_t> idsOf(const FaultReportSnapshot& s)
+{
+    std::vector<uint32_t> ids;
+    for (uint8_t i = 0; i < s.rowCount; ++i)
+    {
+        ids.push_back(s.rows[i].faultId);
+    }
+    if (s.accumulatorsId != 0)
+    {
+        ids.push_back(s.accumulatorsId);
+    }
+    return ids;
+}
+
+const FaultRow* rowOf(const FaultReportSnapshot& s, FaultKind kind, uint16_t detail)
+{
+    for (uint8_t i = 0; i < s.rowCount; ++i)
+    {
+        if (s.rows[i].kind == kind && s.rows[i].detail == detail)
+            return &s.rows[i];
+    }
+    return nullptr;
+}
+
+int rowsIn(const FaultRecordData& rec, FaultRowState state)
+{
+    int n = 0;
+    for (const FaultRow& row : rec.rows)
+    {
+        if (row.state == state)
+        {
+            ++n;
+        }
+    }
+    return n;
+}
+
+// Fills every row with a distinct ordinary fault.
+void fillTable(FaultRecorder& fr)
+{
+    for (uint16_t d = 0; d < kFaultRowCount; ++d)
+    {
+        fr.record(FaultKind::StaleTimerEntry, d);
+    }
+}
+
 }  // namespace
 
-TEST(FaultRecorder, RecordFirstAndSubsequent) {
-    Fix f;
-    f.clock.now = 42;
-    f.fr.record(FaultKind::StaleTimerEntry, 700);   // 16-bit detail (I8)
+// --- the record's life (spec change log 4.11-4.13) ---------------------------
 
-    EXPECT_EQ(f.rec.counts[static_cast<size_t>(FaultKind::StaleTimerEntry)], 1);
-    EXPECT_EQ(f.rec.firstKind, FaultKind::StaleTimerEntry);
-    EXPECT_EQ(f.rec.firstDetail, 700);
-    EXPECT_EQ(f.wake.ringCount, 1);   // the loop is rung after the section (I1)
-    EXPECT_TRUE(f.rec.hasUnreported);
-    EXPECT_TRUE(f.fr.isPending());
-    EXPECT_EQ(f.cs.maxDepth, 1);   // the field+CRC write was in a critical section
-    EXPECT_EQ(f.cs.depth, 0);      // balanced
-
-    f.fr.record(FaultKind::SourceLimit, 3);
-    EXPECT_EQ(f.rec.counts[static_cast<size_t>(FaultKind::SourceLimit)], 1);
-    EXPECT_EQ(f.rec.firstKind, FaultKind::StaleTimerEntry);  // first stays first
-
-    f.fr.clearPending();
-    EXPECT_FALSE(f.fr.isPending());
-}
-
-TEST(FaultRecorder, TakeReportInLifeVsReset) {
-    {
-        Fix f;
-        f.fr.record(FaultKind::OperationTimeout, 2);
-        auto r = f.fr.takeReport(StartKind::DeepSleepWake, ResetReason::DeepSleepWake);
-        EXPECT_TRUE(r.hasReport);
-        EXPECT_EQ(r.firstKind, FaultKind::OperationTimeout);
-        EXPECT_EQ(r.counts[static_cast<size_t>(FaultKind::OperationTimeout)], 1);
-        EXPECT_FALSE(r.dueNow);     // same life: machine schedules it in 1 h
-    }
-    {
-        Fix f;
-        f.fr.record(FaultKind::OperationTimeout, 2);
-        auto r = f.fr.takeReport(StartKind::ColdOrReset, ResetReason::PowerOn);
-        EXPECT_TRUE(r.hasReport);
-        EXPECT_TRUE(r.dueNow);      // reset path: send now
-    }
-}
-
-// A record with a valid magic but a stale CRC (garbage after a power loss, or a
-// cross-core panic mid-write) must be reset by record(), not incremented and
-// re-CRC'd into a clean-looking report (review-2 K8).
-TEST(FaultRecorder, GarbageWithGoodMagicBadCrcIsNotLaundered) {
-    Fix f;
-    f.rec.magic = FaultRecorder::kRecordMagic;                               // looks ours
-    f.rec.counts[static_cast<size_t>(FaultKind::StaleTimerEntry)] = 60000;     // impossible
-    f.rec.firstDetail = 200;
-    f.rec.hasUnreported = true;
-    f.rec.crc = 0;                                                           // does not match
-
-    f.fr.record(FaultKind::WatchdogReset, 9);   // the start-of-life CrashGuard write
-
-    EXPECT_EQ(f.rec.counts[static_cast<size_t>(FaultKind::StaleTimerEntry)], 0);
-    EXPECT_EQ(f.rec.counts[static_cast<size_t>(FaultKind::WatchdogReset)], 1);
-    EXPECT_EQ(f.rec.firstKind, FaultKind::WatchdogReset);
-    EXPECT_EQ(f.rec.firstDetail, 9);
-
-    auto r = f.fr.takeReport(StartKind::ColdOrReset, ResetReason::Watchdog);
-    EXPECT_TRUE(r.hasReport);
-    EXPECT_EQ(r.counts[static_cast<size_t>(FaultKind::StaleTimerEntry)], 0);
-    EXPECT_EQ(r.counts[static_cast<size_t>(FaultKind::WatchdogReset)], 1);
-}
-
-// After the report is sent the counters zero, hasUnreported clears, and
-// lastReportUs is stamped (spec 12.6; review-2 K9).
-TEST(FaultRecorder, MarkReportedClearsUnreportedAndStampsTime) {
-    Fix f;
-    f.fr.record(FaultKind::OperationTimeout, 2);
-    f.fr.record(FaultKind::SourceLimit, 1);
-    EXPECT_TRUE(f.rec.hasUnreported);
-
-    f.fr.markReported(123456);
-    EXPECT_FALSE(f.rec.hasUnreported);
-    EXPECT_EQ(f.rec.lastReportUs, 123456u);
-    for (size_t i = 0; i < kFaultKindCount; ++i) EXPECT_EQ(f.rec.counts[i], 0) << "count " << i;
-
-    auto r = f.fr.takeReport(StartKind::DeepSleepWake, ResetReason::DeepSleepWake);
-    EXPECT_FALSE(r.hasReport);   // the record is still valid, just nothing outstanding
-}
-
-TEST(FaultRecorder, BreadcrumbOnlyForWatchdogOrPanic) {
-    {
-        Fix f;
-        f.fr.beginHandling(static_cast<EventType>(5), static_cast<State>(1),
-                           static_cast<Movement>(2), static_cast<PowerMode>(0));
-        auto r = f.fr.takeReport(StartKind::ColdOrReset, ResetReason::Watchdog);
-        EXPECT_TRUE(r.hasBreadcrumb);
-        EXPECT_EQ(r.crumbEventType, 5);
-        EXPECT_EQ(r.crumbState, 1);
-        EXPECT_EQ(r.crumbMovement, 2);
-        EXPECT_FALSE(f.crumb.active);   // cleared after reading
-    }
-    {
-        Fix f;
-        f.fr.beginHandling(static_cast<EventType>(5), static_cast<State>(1),
-                           static_cast<Movement>(2), static_cast<PowerMode>(0));
-        auto r = f.fr.takeReport(StartKind::DeepSleepWake, ResetReason::DeepSleepWake);
-        EXPECT_FALSE(r.hasBreadcrumb);  // not a hang path
-    }
-    {
-        Fix f;
-        f.fr.beginHandling(static_cast<EventType>(5), static_cast<State>(1),
-                           static_cast<Movement>(2), static_cast<PowerMode>(0));
-        f.fr.endHandling();             // finished cleanly
-        auto r = f.fr.takeReport(StartKind::ColdOrReset, ResetReason::Watchdog);
-        EXPECT_FALSE(r.hasBreadcrumb);  // not active
-    }
-}
-
-// The magic is the format version (I7): a record written in another format reads
-// as empty -- "same size, other meaning" must not be trusted.
-TEST(FaultRecorder, ForeignFormatMagicReadsAsEmpty) {
-    Fix f;
-    f.fr.record(FaultKind::OperationTimeout, 2);
-    f.rec.magic = 0x55B1C0DEu;                       // the previous format's magic
-    auto r = f.fr.takeReport(StartKind::ColdOrReset, ResetReason::PowerOn);
-    EXPECT_FALSE(r.hasReport);
-}
-
-// Review-3: the report says WHICH operations timed out, not only the first --
-// a board whose motion bus hangs every day shows as MotionRead x N.
-TEST(FaultRecorder, TimeoutsAreCountedPerOperationKind)
+TEST(FaultRecorder, EmptyRecordStartsALifeFromTheCounterOutsideTheSection)
 {
     Fix f;
-    f.fr.record(FaultKind::OperationTimeout, static_cast<uint16_t>(OperationKind::CellScan));
+    EXPECT_EQ(f.b.lives.calls, 1);
+    EXPECT_FALSE(f.b.lives.calledInsideSection) << "the board's counter writes flash";
+    EXPECT_EQ(f.rec.recordId, 7u);
+    EXPECT_EQ(f.rec.magic, FaultRecorder::kRecordMagic);
+    EXPECT_FALSE(f.fr().hasOutstandingRows());
+}
+
+TEST(FaultRecorder, ValidRecordKeepsItsLifeWithoutTouchingTheCounter)
+{
+    Fix f;
+    f.fr().record(FaultKind::OperationTimeout, op(OperationKind::GnssFix));
+    f.boot();   // a reset or a deep-sleep wake: RTC kept
+    EXPECT_EQ(f.b.lives.calls, 1);
+    EXPECT_EQ(f.rec.recordId, 7u);
+    EXPECT_TRUE(f.fr().hasOutstandingRows());
+}
+
+TEST(FaultRecorder, RecordLifeRenewedAfterPowerLoss)
+{
+    Fix f;
+    f.fr().record(FaultKind::OperationTimeout, op(OperationKind::GnssFix));
+    losePower(f.rec);
+    f.boot();
+    EXPECT_EQ(f.b.lives.calls, 2);
+    EXPECT_EQ(f.rec.recordId, 8u);
+    EXPECT_FALSE(f.fr().hasOutstandingRows());
+    f.fr().record(FaultKind::OperationTimeout, op(OperationKind::GnssFix));
+    EXPECT_EQ(f.rec.rows[0].faultId, 1u) << "ids start over -- recordId tells the lives apart";
+}
+
+TEST(FaultRecorder, BrokenLifeCounterGivesAnUnknownLifeAndStillRecords)
+{
+    Board b;
+    b.lives.broken = true;
+    FaultRecorder fr{b.rec, b.crumb, b.cs, b.wake, b.lives};
+    fr.initialize();
+    EXPECT_EQ(b.rec.recordId, kUnknownRecordId);
+    fr.record(FaultKind::SafeMode, 0);
+    EXPECT_TRUE(fr.hasOutstandingRows());
+}
+
+// The magic is the format version (I7): a record written in another format is
+// not this one, whatever it holds.
+TEST(FaultRecorder, ForeignFormatMagicStartsANewLife)
+{
+    Fix f;
+    f.fr().record(FaultKind::OperationTimeout, 2);
+    f.rec.magic = 0x55B1C0E7u;   // the previous format's magic
+    reseal(f.rec);
+    f.boot();
+    EXPECT_EQ(f.rec.recordId, 8u);
+    EXPECT_FALSE(f.fr().hasOutstandingRows());
+}
+
+// A record with a valid magic but a stale CRC, found after initialize() (open
+// question 4): it is not incremented and re-CRC'd into a clean-looking report
+// (review-2 K8), and its new life is an unknown one.
+TEST(FaultRecorder, CorruptRecordInLifeIsNotLaunderedAndRestartsAsUnknownLife)
+{
+    Fix f;
+    f.fr().record(FaultKind::StaleTimerEntry, 700);
+    f.rec.rows[0].count = 60000;   // garbage, CRC not updated
+    f.fr().record(FaultKind::WatchdogReset, 9);
+
+    EXPECT_EQ(f.rec.recordId, kUnknownRecordId);
+    EXPECT_EQ(f.rec.rows[0].kind, FaultKind::WatchdogReset);
+    EXPECT_EQ(f.rec.rows[0].count, 1);
+    EXPECT_EQ(rowsIn(f.rec, FaultRowState::Live), 1);
+    EXPECT_EQ(f.b.lives.calls, 1) << "never the flash counter inside the section";
+}
+
+// --- rows -------------------------------------------------------------------
+
+TEST(FaultRecorder, RecordRingsTheLoopAfterTheSection)
+{
+    Fix f;
+    f.fr().record(FaultKind::StaleTimerEntry, 700);   // 16-bit detail (I8)
+    EXPECT_EQ(f.b.wake.ringCount, 1);
+    EXPECT_TRUE(f.fr().isPending());
+    EXPECT_EQ(f.b.cs.depth, 0);   // balanced
+    f.fr().clearPending();
+    EXPECT_FALSE(f.fr().isPending());
+}
+
+TEST(FaultRecorder, SameKindAndDetailCountInOneRow)
+{
+    Fix f;
     for (int i = 0; i < 6; ++i)
     {
-        f.fr.record(FaultKind::OperationTimeout, static_cast<uint16_t>(OperationKind::MotionRead));
+        f.fr().record(FaultKind::OperationTimeout, op(OperationKind::MotionRead));
     }
-    auto r = f.fr.takeReport(StartKind::DeepSleepWake, ResetReason::DeepSleepWake);
-    EXPECT_EQ(r.firstDetail, static_cast<uint16_t>(OperationKind::CellScan));   // first stays first
-    EXPECT_EQ(r.timeoutCounts[static_cast<size_t>(OperationKind::CellScan)], 1);
-    EXPECT_EQ(r.timeoutCounts[static_cast<size_t>(OperationKind::MotionRead)], 6);
-    EXPECT_EQ(r.counts[static_cast<size_t>(FaultKind::OperationTimeout)], 7);
+    f.fr().record(FaultKind::OperationTimeout, op(OperationKind::CellScan));
+    const auto s = f.fr().freezeForReport();
+    ASSERT_EQ(s.rowCount, 2);
+    const FaultRow* motion = rowOf(s, FaultKind::OperationTimeout, op(OperationKind::MotionRead));
+    const FaultRow* cell = rowOf(s, FaultKind::OperationTimeout, op(OperationKind::CellScan));
+    ASSERT_NE(motion, nullptr);
+    ASSERT_NE(cell, nullptr);
+    EXPECT_EQ(motion->count, 6);
+    EXPECT_EQ(cell->count, 1);
+    EXPECT_EQ(motion->faultId, 1u);
+    EXPECT_EQ(cell->faultId, 2u);
+    EXPECT_EQ(s.recordId, 7u);
 }
 
-// The health counters: no doorbell (nothing broke), the maximum lateness in
-// milliseconds, saturated; zeroed with the report.
-TEST(FaultRecorder, HealthCountersTravelWithTheReportAndAreZeroedAfter)
+TEST(FaultRecorder, CountSaturates)
 {
     Fix f;
-    f.fr.noteGuardLateness(1'500'000);
-    f.fr.noteGuardLateness(400'000);
-    f.fr.noteGuardLateness(400'000'000);          // 400 s: saturates at 65 535 ms
-    f.fr.noteRipenedUnnotified();
-    f.fr.noteRipenedUnnotified();
-    EXPECT_EQ(f.wake.ringCount, 0);
-    EXPECT_FALSE(f.fr.isPending());
-    auto r = f.fr.takeReport(StartKind::DeepSleepWake, ResetReason::DeepSleepWake);
-    EXPECT_EQ(r.maxGuardLateMs, 0xFFFF);
-    EXPECT_EQ(r.ripenedUnnotified, 2);
-    f.fr.markReported(100);
-    EXPECT_EQ(f.rec.maxGuardLateMs, 0);
-    EXPECT_EQ(f.rec.ripenedUnnotified, 0);
-    EXPECT_EQ(f.rec.timeoutCounts[0], 0);
+    f.fr().record(FaultKind::OperationTimeout, 1);
+    f.rec.rows[0].count = 0xFFFE;
+    reseal(f.rec);
+    f.fr().record(FaultKind::OperationTimeout, 1);
+    f.fr().record(FaultKind::OperationTimeout, 1);
+    EXPECT_EQ(f.rec.rows[0].count, 0xFFFF);
+}
+
+// Ch3 1: the old record kept the detail of the first fault only. A service that
+// gave up after an earlier ordinary fault keeps its identity.
+TEST(FaultRecorder, ServiceDegradedAfterEarlierOrdinaryFaultRetainsServiceIdentity)
+{
+    Fix f;
+    f.fr().record(FaultKind::OperationTimeout, op(OperationKind::GnssFix));
+    f.fr().record(FaultKind::ServiceDegraded, op(OperationKind::MotionRead));
+    const auto s = f.fr().freezeForReport();
+    EXPECT_NE(rowOf(s, FaultKind::ServiceDegraded, op(OperationKind::MotionRead)), nullptr);
+    EXPECT_NE(rowOf(s, FaultKind::OperationTimeout, op(OperationKind::GnssFix)), nullptr);
+}
+
+TEST(FaultRecorder, IdAllocationSurvivesEmptyTableAndRestart)
+{
+    Fix f;
+    f.fr().record(FaultKind::OperationTimeout, 1);
+    f.fr().record(FaultKind::OperationTimeout, 2);
+    const auto s = f.fr().freezeForReport();
+    f.fr().markReported(f.rec.recordId, idsOf(s));
+    EXPECT_FALSE(f.fr().hasOutstandingRows());   // the table is empty
+
+    f.boot();
+    f.fr().record(FaultKind::OperationTimeout, 1);   // same kind + detail as id 1
+    const auto s2 = f.fr().freezeForReport();
+    ASSERT_EQ(s2.rowCount, 1);
+    EXPECT_EQ(s2.rows[0].faultId, 3u) << "an id is never reused within a life";
+}
+
+TEST(FaultRecorder, IdWrapCannotReuseIdentity)
+{
+    Fix f;
+    f.rec.nextFaultId = 0xFFFFFFFEu;
+    reseal(f.rec);
+    f.fr().record(FaultKind::OperationTimeout, 1);   // takes the last id
+    f.fr().record(FaultKind::OperationTimeout, 2);   // none left: overflow
+    EXPECT_EQ(f.rec.rows[0].faultId, 0xFFFFFFFEu);
+    EXPECT_EQ(rowsIn(f.rec, FaultRowState::Live), 1);
+    EXPECT_EQ(f.rec.live.overflowCount, 1);
+    EXPECT_EQ(f.rec.nextFaultId, 0xFFFFFFFFu) << "never wraps to an id already used";
+}
+
+// --- freeze and ack ----------------------------------------------------------
+
+// Scenario 3: a fault during the session must not vanish with the ack of the
+// report that did not carry it -- another fault, and a repeat of the same one.
+TEST(FaultRecorder, FaultDuringSessionSurvivesAck)
+{
+    Fix f;
+    f.fr().record(FaultKind::OperationTimeout, op(OperationKind::PmuRead));
+    const auto s = f.fr().freezeForReport();   // the session starts
+
+    f.fr().record(FaultKind::OperationTimeout, op(OperationKind::ModemAttach));   // another
+    f.fr().record(FaultKind::OperationTimeout, op(OperationKind::PmuRead));       // the same again
+
+    f.fr().markReported(s.recordId, idsOf(s));   // the server's ack
+    ASSERT_TRUE(f.fr().hasOutstandingRows());
+    const auto next = f.fr().freezeForReport();
+    ASSERT_EQ(next.rowCount, 2);
+    const FaultRow* pmu = rowOf(next, FaultKind::OperationTimeout, op(OperationKind::PmuRead));
+    ASSERT_NE(pmu, nullptr);
+    EXPECT_EQ(pmu->count, 1);
+    EXPECT_NE(pmu->faultId, s.rows[0].faultId) << "a new row, not the acknowledged one";
+    EXPECT_NE(rowOf(next, FaultKind::OperationTimeout, op(OperationKind::ModemAttach)), nullptr);
+}
+
+// The freeze and the copy are one step (Ch3 11.3): a fault right after the
+// freeze is a new live row, not part of the snapshot and not lost.
+TEST(FaultRecorder, RecordBetweenSnapshotAndFreezeCannotDisappear)
+{
+    Fix f;
+    f.fr().record(FaultKind::OperationTimeout, 1);
+    const auto s = f.fr().freezeForReport();
+    f.fr().record(FaultKind::OperationTimeout, 1);   // right after
+    ASSERT_EQ(s.rowCount, 1);
+    EXPECT_EQ(s.rows[0].count, 1);
+    EXPECT_EQ(rowsIn(f.rec, FaultRowState::Frozen), 1);
+    EXPECT_EQ(rowsIn(f.rec, FaultRowState::Live), 1);
+    f.fr().markReported(s.recordId, idsOf(s));
+    EXPECT_EQ(rowsIn(f.rec, FaultRowState::Live), 1);
+}
+
+// Scenario 4: no ack -- the same rows go again, with the same ids, so the server
+// can count them once.
+TEST(FaultRecorder, UnackedRowsResentWithSameIds)
+{
+    Fix f;
+    f.fr().record(FaultKind::OperationTimeout, op(OperationKind::PmuRead));
+    f.fr().record(FaultKind::OperationTimeout, op(OperationKind::PmuRead));
+    const auto first = f.fr().freezeForReport();
+    f.fr().record(FaultKind::SourceLimit, 3);   // a new one meanwhile
+    const auto second = f.fr().freezeForReport();
+
+    ASSERT_EQ(second.rowCount, 2);
+    const FaultRow* pmu = rowOf(second, FaultKind::OperationTimeout, op(OperationKind::PmuRead));
+    ASSERT_NE(pmu, nullptr);
+    EXPECT_EQ(pmu->faultId, first.rows[0].faultId);
+    EXPECT_EQ(pmu->count, 2) << "a frozen row is resent unchanged";
+}
+
+TEST(FaultRecorder, ResetAfterFreezeResendsIdenticalRows)
+{
+    Fix f;
+    f.fr().record(FaultKind::OperationTimeout, op(OperationKind::ModemAttach));
+    const auto before = f.fr().freezeForReport();
+    f.boot();   // a watchdog reset in the middle of the session
+    const auto after = f.fr().freezeForReport();
+    ASSERT_EQ(after.rowCount, 1);
+    EXPECT_EQ(after.recordId, before.recordId);
+    EXPECT_EQ(after.rows[0].faultId, before.rows[0].faultId);
+    EXPECT_EQ(after.rows[0].count, before.rows[0].count);
+}
+
+TEST(FaultRecorder, OldRecordAckCannotRemoveCurrentRows)
+{
+    Fix f;
+    f.fr().record(FaultKind::OperationTimeout, 1);
+    const auto old = f.fr().freezeForReport();   // life 7
+    losePower(f.rec);
+    f.boot();                                     // life 8
+    f.fr().record(FaultKind::OperationTimeout, 1);
+    const auto now = f.fr().freezeForReport();
+    ASSERT_EQ(now.rows[0].faultId, old.rows[0].faultId) << "same id, other life";
+
+    f.fr().markReported(old.recordId, idsOf(old));   // a late ack of life 7
+    EXPECT_TRUE(f.fr().hasOutstandingRows());
+    EXPECT_EQ(rowsIn(f.rec, FaultRowState::Frozen), 1);
+}
+
+TEST(FaultRecorder, PartialAndDuplicateAcksAreIdempotent)
+{
+    Fix f;
+    f.fr().record(FaultKind::OperationTimeout, 1);
+    f.fr().record(FaultKind::OperationTimeout, 2);
+    f.fr().record(FaultKind::OperationTimeout, 3);
+    const auto s = f.fr().freezeForReport();
+    const uint32_t first[] = {s.rows[0].faultId};
+    f.fr().markReported(s.recordId, first);
+    f.fr().markReported(s.recordId, first);           // a repeat
+    const uint32_t unknown[] = {12345u};
+    f.fr().markReported(s.recordId, unknown);         // an id it never had
+    EXPECT_EQ(rowsIn(f.rec, FaultRowState::Frozen), 2);
+
+    f.fr().markReported(s.recordId, idsOf(s));        // all, the first again among them
+    EXPECT_FALSE(f.fr().hasOutstandingRows());
+}
+
+TEST(FaultRecorder, AckLeavesALiveRowWithTheSameIdAlone)
+{
+    Fix f;
+    f.fr().record(FaultKind::OperationTimeout, 1);   // id 1, live
+    const uint32_t ids[] = {1u};
+    f.fr().markReported(f.rec.recordId, ids);        // never sent: not acknowledged
+    EXPECT_EQ(rowsIn(f.rec, FaultRowState::Live), 1);
+}
+
+// --- urgency (Ch3 10.4) -----------------------------------------------------
+
+TEST(FaultRecorder, OnlyDegradingKindsAreUrgent)
+{
+    Fix f;
+    f.fr().record(FaultKind::OperationTimeout, op(OperationKind::GnssFix));
+    EXPECT_TRUE(f.fr().hasOutstandingRows());
+    EXPECT_FALSE(f.fr().hasNewDegradingRows());
+    f.fr().record(FaultKind::SafeMode, 0);
+    EXPECT_TRUE(f.fr().hasNewDegradingRows());
+}
+
+// Scenario 6: a degrading row sent and waiting for its ack does not make a
+// later ordinary fault urgent.
+TEST(FaultRecorder, SentUnackedDegradingRowDoesNotMakeOrdinaryFaultUrgent)
+{
+    Fix f;
+    f.fr().record(FaultKind::ServiceDegraded, op(OperationKind::MotionRead));
+    f.fr().freezeForReport();   // sent, no ack
+    EXPECT_FALSE(f.fr().hasNewDegradingRows());
+    f.fr().record(FaultKind::OperationTimeout, op(OperationKind::GnssFix));
+    EXPECT_FALSE(f.fr().hasNewDegradingRows());
+    EXPECT_TRUE(f.fr().hasOutstandingRows());
+}
+
+TEST(FaultRecorder, NewDegradingOccurrenceWhilePreviousRowAwaitsAckIsUrgent)
+{
+    Fix f;
+    f.fr().record(FaultKind::ServiceDegraded, op(OperationKind::MotionRead));
+    f.fr().freezeForReport();   // sent, no ack
+    f.fr().record(FaultKind::ServiceDegraded, op(OperationKind::MotionRead));   // again
+    EXPECT_TRUE(f.fr().hasNewDegradingRows());
+    EXPECT_EQ(rowsIn(f.rec, FaultRowState::Frozen), 1);
+    EXPECT_EQ(rowsIn(f.rec, FaultRowState::Live), 1);
+}
+
+// --- overflow (Ch3 11.6) ----------------------------------------------------
+
+TEST(FaultRecorder, TableFullCountsOverflow)
+{
+    Fix f;
+    fillTable(f.fr());
+    f.fr().record(FaultKind::OperationTimeout, op(OperationKind::GnssFix));
+    f.fr().record(FaultKind::OperationTimeout, op(OperationKind::CellScan));
+    EXPECT_EQ(f.rec.live.overflowCount, 2);
+    EXPECT_EQ(f.rec.live.overflowDegraded, 0u);
+    EXPECT_FALSE(f.fr().hasNewDegradingRows());
+
+    const auto s = f.fr().freezeForReport();
+    EXPECT_EQ(s.rowCount, kFaultRowCount);
+    EXPECT_EQ(s.accumulators.overflowCount, 2) << "the server sees how many were lost";
+}
+
+TEST(FaultRecorder, TableFullWhileOverflowRowAwaitsAck)
+{
+    Fix f;
+    fillTable(f.fr());
+    f.fr().record(FaultKind::OperationTimeout, 1);   // overflow
+    const auto s = f.fr().freezeForReport();        // all frozen, overflow frozen
+    f.fr().record(FaultKind::OperationTimeout, 2);   // still full: overflow again
+    EXPECT_EQ(f.rec.live.overflowCount, 1);
+    EXPECT_EQ(f.rec.frozen.overflowCount, 1);
+    EXPECT_TRUE(f.fr().hasOutstandingRows());
+
+    f.fr().markReported(s.recordId, idsOf(s));
+    EXPECT_EQ(rowsIn(f.rec, FaultRowState::Free), static_cast<int>(kFaultRowCount));
+    EXPECT_EQ(f.rec.live.overflowCount, 1) << "the overflow after the freeze is still to send";
+    EXPECT_TRUE(f.fr().hasOutstandingRows());
+    f.fr().record(FaultKind::OperationTimeout, 3);   // rows free again
+    EXPECT_EQ(rowsIn(f.rec, FaultRowState::Live), 1);
+}
+
+TEST(FaultRecorder, DegradingFaultWhileFullRetainsUrgencyAndIdentity)
+{
+    Fix f;
+    fillTable(f.fr());
+    const uint32_t newestOrdinary = f.rec.nextFaultId - 1;
+    f.fr().record(FaultKind::ServiceDegraded, op(OperationKind::MotionRead));
+
+    // It took over the newest live ordinary row; that row's faults are counted.
+    EXPECT_EQ(f.rec.live.overflowCount, 1);
+    bool evictedGone = true;
+    for (const FaultRow& row : f.rec.rows)
+    {
+        if (row.faultId == newestOrdinary)
+        {
+            evictedGone = false;
+        }
+    }
+    EXPECT_TRUE(evictedGone);
+    EXPECT_TRUE(f.fr().hasNewDegradingRows());
+    const auto s = f.fr().freezeForReport();
+    EXPECT_NE(rowOf(s, FaultKind::ServiceDegraded, op(OperationKind::MotionRead)), nullptr);
+}
+
+// The newest live row is itself degrading: it must not be taken over -- only
+// an ordinary row may give its place (Ch3 11.6).
+TEST(FaultRecorder, DegradingFaultNeverTakesOverAnotherDegradingRow)
+{
+    Fix f;
+    for (uint16_t d = 0; d < kFaultRowCount - 1; ++d)
+    {
+        f.fr().record(FaultKind::StaleTimerEntry, d);
+    }
+    f.fr().record(FaultKind::ServiceDegraded, op(OperationKind::MotionRead));   // the newest row
+    f.fr().record(FaultKind::ServiceDegraded, op(OperationKind::PmuRead));      // table full
+
+    const auto s = f.fr().freezeForReport();
+    EXPECT_NE(rowOf(s, FaultKind::ServiceDegraded, op(OperationKind::MotionRead)), nullptr);
+    EXPECT_NE(rowOf(s, FaultKind::ServiceDegraded, op(OperationKind::PmuRead)), nullptr);
+    EXPECT_EQ(s.accumulators.overflowCount, 1) << "one ordinary row gave its place";
+    EXPECT_EQ(s.accumulators.overflowDegraded, 0u);
+}
+
+TEST(FaultRecorder, DegradingFaultWhileFullOfFrozenRowsSetsItsOverflowBit)
+{
+    Fix f;
+    fillTable(f.fr());
+    f.fr().freezeForReport();   // every row frozen: nothing may be taken over
+    f.fr().record(FaultKind::ServiceDegraded, op(OperationKind::PmuRead));
+    f.fr().record(FaultKind::SafeMode, 0);
+    EXPECT_EQ(f.rec.live.overflowCount, 2);
+    EXPECT_EQ(f.rec.live.overflowDegraded,
+              (1u << op(OperationKind::PmuRead)) | kOtherDegradingOverflowBit);
+    EXPECT_TRUE(f.fr().hasNewDegradingRows());
+    EXPECT_TRUE(f.fr().hasOutstandingRows());
+}
+
+// --- health accumulators (Ch3 11.7) ------------------------------------------
+
+TEST(FaultRecorder, HealthCountersDoNotRingAndSaturate)
+{
+    Fix f;
+    f.fr().noteGuardLateness(1'500'000);
+    f.fr().noteGuardLateness(400'000);
+    f.fr().noteGuardLateness(400'000'000);   // 400 s: saturates at 65 535 ms
+    f.fr().noteRipenedUnnotified();
+    f.fr().noteRipenedUnnotified();
+    EXPECT_EQ(f.b.wake.ringCount, 0);
+    EXPECT_FALSE(f.fr().isPending());
+    EXPECT_FALSE(f.fr().hasOutstandingRows()) << "they do not start a report";
+    const auto s = f.fr().freezeForReport();
+    EXPECT_EQ(s.accumulators.maxGuardLateMs, 0xFFFF);
+    EXPECT_EQ(s.accumulators.ripenedUnnotified, 2);
+}
+
+TEST(FaultRecorder, HealthValueMeasuredDuringSessionSurvivesAck)
+{
+    Fix f;
+    f.fr().noteRipenedUnnotified();
+    f.fr().noteGuardLateness(2'000'000);
+    const auto s = f.fr().freezeForReport();
+    f.fr().noteRipenedUnnotified();          // during the session
+    f.fr().noteGuardLateness(700'000);
+    f.fr().markReported(s.recordId, idsOf(s));
+    EXPECT_EQ(f.rec.frozen.ripenedUnnotified, 0);
+    EXPECT_EQ(f.rec.live.ripenedUnnotified, 1);
+    EXPECT_EQ(f.rec.live.maxGuardLateMs, 700);
+}
+
+// Spec change log 4.14, scenario 1: an unacknowledged set goes again unchanged
+// with the same id; the values measured meanwhile wait for the next report.
+// Adding them in would make the server count the old part twice.
+TEST(FaultRecorder, UnackedAccumulatorsResentUnchangedWithTheirId)
+{
+    Fix f;
+    fillTable(f.fr());
+    for (int i = 0; i < 5; ++i)
+    {
+        f.fr().record(FaultKind::OperationTimeout, 1);   // 5 lost to overflow
+    }
+    const auto a = f.fr().freezeForReport();   // report A, ack lost
+    ASSERT_NE(a.accumulatorsId, 0u);
+    EXPECT_EQ(a.accumulators.overflowCount, 5);
+
+    for (int i = 0; i < 3; ++i)
+    {
+        f.fr().record(FaultKind::OperationTimeout, 2);   // 3 more lost
+    }
+    const auto b = f.fr().freezeForReport();   // report B
+    EXPECT_EQ(b.accumulatorsId, a.accumulatorsId);
+    EXPECT_EQ(b.accumulators.overflowCount, 5) << "not 8: the server already holds 5";
+    EXPECT_EQ(f.rec.live.overflowCount, 3);
+
+    f.fr().markReported(b.recordId, idsOf(b));   // acknowledged at last
+    const auto c = f.fr().freezeForReport();
+    EXPECT_NE(c.accumulatorsId, a.accumulatorsId) << "a new set, a new id";
+    EXPECT_EQ(c.accumulators.overflowCount, 3);
+}
+
+// Scenario 2: a late ack of an older report names other ids and cannot clear
+// a set the server may not have.
+TEST(FaultRecorder, AckWithoutTheAccumulatorsIdLeavesThemFrozen)
+{
+    Fix f;
+    f.fr().record(FaultKind::OperationTimeout, 1);
+    const auto rowsOnly = f.fr().freezeForReport();   // no accumulators yet
+    EXPECT_EQ(rowsOnly.accumulatorsId, 0u);
+    f.fr().noteRipenedUnnotified();
+    const auto withSet = f.fr().freezeForReport();
+    ASSERT_NE(withSet.accumulatorsId, 0u);
+
+    f.fr().markReported(rowsOnly.recordId, idsOf(rowsOnly));   // the late ack
+    EXPECT_EQ(f.rec.frozenId, withSet.accumulatorsId);
+    EXPECT_EQ(f.rec.frozen.ripenedUnnotified, 1);
+}
+
+TEST(FaultRecorder, NothingMeasuredMeansNoAccumulatorsInTheReport)
+{
+    Fix f;
+    f.fr().record(FaultKind::OperationTimeout, 1);
+    const auto s = f.fr().freezeForReport();
+    EXPECT_EQ(s.accumulatorsId, 0u);
+    EXPECT_EQ(f.rec.nextFaultId, 2u) << "no id spent on an empty set";
+}
+
+TEST(FaultRecorder, UnacknowledgedFrozenOverflowIsStillOutstanding)
+{
+    Fix f;
+    fillTable(f.fr());
+    f.fr().record(FaultKind::OperationTimeout, 1);   // overflow
+    const auto s = f.fr().freezeForReport();
+    std::vector<uint32_t> allRows;
+    for (uint8_t i = 0; i < s.rowCount; ++i)
+    {
+        allRows.push_back(s.rows[i].faultId);
+    }
+    f.fr().markReported(s.recordId, allRows);   // rows acknowledged, the set not
+    EXPECT_EQ(rowsIn(f.rec, FaultRowState::Free), static_cast<int>(kFaultRowCount));
+    EXPECT_TRUE(f.fr().hasOutstandingRows()) << "the lost-faults count still has to reach the server";
+}
+
+TEST(FaultRecorder, FrozenHealthCountersAloneDoNotStartAReport)
+{
+    Fix f;
+    f.fr().noteRipenedUnnotified();
+    f.fr().freezeForReport();   // the set is frozen, no ack
+    EXPECT_FALSE(f.fr().hasOutstandingRows());
+}
+
+// --- breadcrumb (G7) ---------------------------------------------------------
+
+TEST(FaultRecorder, BreadcrumbOnlyForWatchdogOrPanic)
+{
+    {
+        Fix f;
+        f.fr().beginHandling(static_cast<EventType>(5), static_cast<State>(1),
+                             static_cast<Movement>(2), static_cast<PowerMode>(0));
+        const auto at = f.fr().takeBreadcrumb(ResetReason::Watchdog);
+        ASSERT_TRUE(at.has_value());
+        EXPECT_EQ(at->eventType, 5);
+        EXPECT_EQ(at->state, 1);
+        EXPECT_EQ(at->movement, 2);
+        EXPECT_FALSE(f.b.crumb.active);   // cleared after reading
+    }
+    {
+        Fix f;
+        f.fr().beginHandling(static_cast<EventType>(5), static_cast<State>(1),
+                             static_cast<Movement>(2), static_cast<PowerMode>(0));
+        EXPECT_FALSE(f.fr().takeBreadcrumb(ResetReason::DeepSleepWake).has_value());   // not a hang path
+        EXPECT_FALSE(f.b.crumb.active);
+    }
+    {
+        Fix f;
+        f.fr().beginHandling(static_cast<EventType>(5), static_cast<State>(1),
+                             static_cast<Movement>(2), static_cast<PowerMode>(0));
+        f.fr().endHandling();             // finished cleanly
+        EXPECT_FALSE(f.fr().takeBreadcrumb(ResetReason::Watchdog).has_value());   // not active
+    }
 }

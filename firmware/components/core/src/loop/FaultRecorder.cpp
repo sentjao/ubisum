@@ -4,58 +4,175 @@
 namespace ubisum {
 
 namespace {
-constexpr size_t kRecordCrcLen = offsetof(FaultRecordData, crc);
-constexpr size_t kCrumbCrcLen  = offsetof(Breadcrumb, crc);
+constexpr size_t   kRecordCrcLen  = offsetof(FaultRecordData, crc);
+constexpr size_t   kCrumbCrcLen   = offsetof(Breadcrumb, crc);
+constexpr uint32_t kLastFaultId   = 0xFFFFFFFFu;  // Not handed out: nextFaultId stops here.
+constexpr uint16_t kCountSaturated = 0xFFFF;
+
+uint16_t addSaturated(uint16_t a, uint16_t b)
+{
+    const uint32_t sum = uint32_t{a} + b;
+    return sum > kCountSaturated ? kCountSaturated : static_cast<uint16_t>(sum);
+}
+
+uint32_t degradingOverflowBit(FaultKind kind, uint16_t detail)
+{
+    if (kind == FaultKind::ServiceDegraded && detail < kOperationKindCount)
+    {
+        return 1u << detail;
+    }
+    return kOtherDegradingOverflowBit;
+}
 }  // namespace
 
-FaultRecorder::FaultRecorder(FaultRecordData& record, Breadcrumb& crumb,
-                             ICriticalSection& cs, IClock& clock, IWakeSignal& wake)
-    : rec_(record), crumb_(crumb), cs_(cs), clock_(clock), wake_(wake) {}
+FaultRecorder::FaultRecorder(FaultRecordData& record, Breadcrumb& crumb, ICriticalSection& cs,
+                             IWakeSignal& wake, IRecordLifeCounter& lives)
+    : rec_(record), crumb_(crumb), cs_(cs), wake_(wake), lives_(lives) {}
 
-uint32_t FaultRecorder::recordCrc(const FaultRecordData& d) {
+uint32_t FaultRecorder::recordCrc(const FaultRecordData& d)
+{
     return crc32(&d, kRecordCrcLen);
 }
 
-uint32_t FaultRecorder::crumbCrc(const Breadcrumb& c) {
+uint32_t FaultRecorder::crumbCrc(const Breadcrumb& c)
+{
     return crc32(&c, kCrumbCrcLen);
 }
 
-// Treats the record as empty if its magic or CRC does not match (garbage after
-// a power loss), without clearing it inside record(): record() must stay fast.
-void FaultRecorder::ensureRecordValid() {
-    if (rec_.magic != kRecordMagic || recordCrc(rec_) != rec_.crc) {
-        rec_ = FaultRecordData{};
-        rec_.magic = kRecordMagic;
-        rec_.crc = recordCrc(rec_);
+bool FaultRecorder::isRecordValid() const
+{
+    return rec_.magic == kRecordMagic && recordCrc(rec_) == rec_.crc;
+}
+
+void FaultRecorder::startLife(uint32_t recordId)
+{
+    rec_ = FaultRecordData{};
+    rec_.magic = kRecordMagic;
+    rec_.recordId = recordId;
+    rec_.crc = recordCrc(rec_);
+}
+
+void FaultRecorder::initialize()
+{
+    {
+        CriticalGuard g(cs_);
+        if (isRecordValid())
+            return;
+    }
+    // Empty after a power loss, or corrupt: a new life. The counter writes
+    // flash, so it is asked outside the section; nothing records yet, because
+    // every fault source starts after this (decision 4.11).
+    const uint32_t recordId = lives_.takeNext().value_or(kUnknownRecordId);
+    CriticalGuard g(cs_);
+    startLife(recordId);
+}
+
+void FaultRecorder::restartCorruptRecord()
+{
+    // A bad CRC here means the record was damaged after initialize() without a
+    // reset. The flash counter cannot be asked inside the section, so the new
+    // life is an unknown one: its rows must never pass for rows of the life the
+    // server already knows (open question 4 of the spec change log).
+    startLife(kUnknownRecordId);
+}
+
+FaultRow* FaultRecorder::findLiveRow(FaultKind kind, uint16_t detail)
+{
+    for (FaultRow& row : rec_.rows)
+    {
+        if (row.state == FaultRowState::Live && row.kind == kind && row.detail == detail)
+            return &row;
+    }
+    return nullptr;
+}
+
+FaultRow* FaultRecorder::findFreeRow()
+{
+    for (FaultRow& row : rec_.rows)
+    {
+        if (row.state == FaultRowState::Free)
+            return &row;
+    }
+    return nullptr;
+}
+
+FaultRow* FaultRecorder::findNewestLiveOrdinaryRow()
+{
+    FaultRow* newest = nullptr;
+    for (FaultRow& row : rec_.rows)
+    {
+        if (row.state != FaultRowState::Live || isProtectionDegrading(row.kind))
+            continue;
+        if (newest == nullptr || row.faultId > newest->faultId)
+        {
+            newest = &row;
+        }
+    }
+    return newest;
+}
+
+void FaultRecorder::fillNewRow(FaultRow& row, FaultKind kind, uint16_t detail)
+{
+    row = FaultRow{};
+    row.faultId = rec_.nextFaultId++;
+    row.kind = kind;
+    row.state = FaultRowState::Live;
+    row.detail = detail;
+    row.count = 1;
+}
+
+void FaultRecorder::countOverflow(FaultKind kind, uint16_t detail, uint16_t faults)
+{
+    rec_.live.overflowCount = addSaturated(rec_.live.overflowCount, faults);
+    if (isProtectionDegrading(kind))
+    {
+        rec_.live.overflowDegraded |= degradingOverflowBit(kind, detail);
     }
 }
 
-void FaultRecorder::record(FaultKind kind, uint16_t detail) {
-    const uint64_t now = clock_.nowMonotonicUs();
+void FaultRecorder::record(FaultKind kind, uint16_t detail)
+{
     {
         CriticalGuard g(cs_);
         // Validate magic AND CRC before trusting the record: a record with good
-        // magic but a bad CRC (garbage after a power loss, or a cross-core panic
-        // mid-write) must be reset, not incremented and re-CRC'd into a clean-
-        // looking report (review-2 K8). Also covers the first write of a life.
-        ensureRecordValid();
-        const size_t i = static_cast<size_t>(kind);
-        if (rec_.counts[i] != 0xFFFF) ++rec_.counts[i];
-        if (kind == FaultKind::OperationTimeout && detail < kOperationKindCount)
+        // magic but a bad CRC must not be incremented and re-CRC'd into a
+        // clean-looking report (review-2 K8).
+        if (!isRecordValid())
         {
-            uint16_t& n = rec_.timeoutCounts[detail];
-            if (n != 0xFFFF)
-            {
-                ++n;
-            }
+            restartCorruptRecord();
         }
-        if (!rec_.hasUnreported) {
-            rec_.firstKind = kind;
-            rec_.firstDetail = detail;
-            rec_.firstUs = now;
-            rec_.hasUnreported = true;
+
+        // The same kind + detail not yet in a report: one more of it. A frozen
+        // row never grows -- a fault during a session must not vanish with the
+        // ack of a report that did not carry it (Ch3 11.2).
+        FaultRow* row = findLiveRow(kind, detail);
+        if (row != nullptr)
+        {
+            row->count = addSaturated(row->count, 1);
         }
-        rec_.crc = recordCrc(rec_);  // Field and CRC in the same section (G7).
+        else if (rec_.nextFaultId == kLastFaultId)
+        {
+            // 2^32 rows in one life cannot happen; if it ever does, no id is
+            // reused: the fault is counted as overflow.
+            countOverflow(kind, detail, 1);
+        }
+        else if (FaultRow* free = findFreeRow())
+        {
+            fillNewRow(*free, kind, detail);
+        }
+        else if (FaultRow* victim = isProtectionDegrading(kind) ? findNewestLiveOrdinaryRow() : nullptr)
+        {
+            // A degrading fault gets a row at any cost: the newest live ordinary
+            // row goes to the overflow count -- it is not at the server yet, so
+            // nothing the server holds is lost (Ch3 11.6).
+            countOverflow(victim->kind, victim->detail, victim->count);
+            fillNewRow(*victim, kind, detail);
+        }
+        else
+        {
+            countOverflow(kind, detail, 1);
+        }
+        rec_.crc = recordCrc(rec_);  // Rows and CRC in the same section (G7).
     }
     // No mutex, no lock: a plain atomic after leaving the section (H6), then
     // the doorbell (I1).
@@ -66,12 +183,15 @@ void FaultRecorder::record(FaultKind kind, uint16_t detail) {
 void FaultRecorder::noteGuardLateness(uint64_t lateUs)
 {
     const uint64_t ms = lateUs / 1000;
-    const uint16_t lateMs = ms > 0xFFFF ? uint16_t{0xFFFF} : static_cast<uint16_t>(ms);
+    const uint16_t lateMs = ms > kCountSaturated ? kCountSaturated : static_cast<uint16_t>(ms);
     CriticalGuard g(cs_);
-    ensureRecordValid();
-    if (lateMs > rec_.maxGuardLateMs)
+    if (!isRecordValid())
     {
-        rec_.maxGuardLateMs = lateMs;
+        restartCorruptRecord();
+    }
+    if (lateMs > rec_.live.maxGuardLateMs)
+    {
+        rec_.live.maxGuardLateMs = lateMs;
     }
     rec_.crc = recordCrc(rec_);
 }
@@ -79,15 +199,16 @@ void FaultRecorder::noteGuardLateness(uint64_t lateUs)
 void FaultRecorder::noteRipenedUnnotified()
 {
     CriticalGuard g(cs_);
-    ensureRecordValid();
-    if (rec_.ripenedUnnotified != 0xFFFF)
+    if (!isRecordValid())
     {
-        ++rec_.ripenedUnnotified;
+        restartCorruptRecord();
     }
+    rec_.live.ripenedUnnotified = addSaturated(rec_.live.ripenedUnnotified, 1);
     rec_.crc = recordCrc(rec_);
 }
 
-void FaultRecorder::beginHandling(EventType eventType, State state, Movement movement, PowerMode power) {
+void FaultRecorder::beginHandling(EventType eventType, State state, Movement movement, PowerMode power)
+{
     crumb_.magic = kCrumbMagic;
     crumb_.eventType = static_cast<uint16_t>(eventType);
     crumb_.state = static_cast<uint8_t>(state);
@@ -97,70 +218,141 @@ void FaultRecorder::beginHandling(EventType eventType, State state, Movement mov
     crumb_.crc = crumbCrc(crumb_);
 }
 
-void FaultRecorder::endHandling() {
+void FaultRecorder::endHandling()
+{
     crumb_.active = false;
     crumb_.crc = crumbCrc(crumb_);
 }
 
-StartupFaultReport FaultRecorder::takeReport(StartKind kind, ResetReason reason) {
-    StartupFaultReport r;
-
-    const bool recordValid = rec_.magic == kRecordMagic && recordCrc(rec_) == rec_.crc;
-    if (recordValid && rec_.hasUnreported) {
-        r.hasReport = true;
-        r.firstKind = rec_.firstKind;
-        r.firstDetail = rec_.firstDetail;
-        for (size_t i = 0; i < kFaultKindCount; ++i) r.counts[i] = rec_.counts[i];
-    }
-    if (recordValid)
-    {
-        // The health counters travel with any report, a fault or not.
-        for (size_t i = 0; i < kOperationKindCount; ++i)
-        {
-            r.timeoutCounts[i] = rec_.timeoutCounts[i];
-        }
-        r.maxGuardLateMs    = rec_.maxGuardLateMs;
-        r.ripenedUnnotified = rec_.ripenedUnnotified;
-    }
-
-    // The breadcrumb explains a hang, so it is read only for a watchdog or
-    // panic reset, then cleared (G7).
+std::optional<BreadcrumbAtReset> FaultRecorder::takeBreadcrumb(ResetReason reason)
+{
     const bool crumbValid = crumb_.magic == kCrumbMagic && crumbCrc(crumb_) == crumb_.crc;
-    if (crumbValid && crumb_.active &&
-        (reason == ResetReason::Watchdog || reason == ResetReason::Panic)) {
-        r.hasBreadcrumb = true;
-        r.crumbEventType = crumb_.eventType;
-        r.crumbState = crumb_.state;
-        r.crumbMovement = crumb_.movement;
-        r.crumbPower = crumb_.power;
-    }
-    if (crumbValid) {
-        crumb_.active = false;
-        crumb_.crc = crumbCrc(crumb_);
-    }
+    if (!crumbValid)
+        return std::nullopt;
 
-    // On a reset path the stored moments belong to a previous life and are not
-    // read: an unreported report is due now, alongside the HELLO session. In
-    // the same life it is due 1 h after the first fault (G8) -- that timing is
-    // the machine's T_FAULT_REPORT; here we only say which path applies.
-    ensureRecordValid();
-    r.dueNow = (kind == StartKind::ColdOrReset) && r.hasReport;
-    return r;
+    std::optional<BreadcrumbAtReset> at;
+    // The breadcrumb explains a hang, so it is read only for a watchdog or a
+    // panic reset (G7).
+    if (crumb_.active && (reason == ResetReason::Watchdog || reason == ResetReason::Panic))
+    {
+        at = BreadcrumbAtReset{crumb_.eventType, crumb_.state, crumb_.movement, crumb_.power};
+    }
+    crumb_.active = false;
+    crumb_.crc = crumbCrc(crumb_);
+    return at;
 }
 
-void FaultRecorder::markReported(uint64_t nowUs) {
+FaultReportSnapshot FaultRecorder::freezeForReport()
+{
+    FaultReportSnapshot snap;
     CriticalGuard g(cs_);
-    ensureRecordValid();
-    for (size_t i = 0; i < kFaultKindCount; ++i) rec_.counts[i] = 0;
-    for (size_t i = 0; i < kOperationKindCount; ++i)
+    if (!isRecordValid())
     {
-        rec_.timeoutCounts[i] = 0;
+        restartCorruptRecord();
     }
-    rec_.maxGuardLateMs    = 0;
-    rec_.ripenedUnnotified = 0;
-    rec_.hasUnreported = false;
-    rec_.lastReportUs = nowUs;
-    rec_.crc = recordCrc(rec_);  // Field and CRC in the same section (G7).
+
+    // One step under one section (Ch3 11.3): freeze, then copy. A fault that
+    // comes after this section gets a new live row and waits for the next
+    // report; none can land between the freeze and the copy.
+    for (FaultRow& row : rec_.rows)
+    {
+        if (row.state == FaultRowState::Live)
+        {
+            row.state = FaultRowState::Frozen;
+        }
+    }
+
+    freezeAccumulators();
+
+    snap.recordId = rec_.recordId;
+    for (const FaultRow& row : rec_.rows)
+    {
+        if (row.state == FaultRowState::Frozen)
+        {
+            snap.rows[snap.rowCount++] = row;
+        }
+    }
+    snap.accumulatorsId = rec_.frozenId;
+    snap.accumulators = rec_.frozen;
+    rec_.crc = recordCrc(rec_);
+    return snap;
+}
+
+void FaultRecorder::freezeAccumulators()
+{
+    // A frozen set still waits for its ack: it goes again unchanged, and the
+    // live values wait for the next report. Adding them in would make the
+    // server count the old part twice (spec change log 4.14).
+    if (rec_.frozenId != 0)
+        return;
+    const FaultAccumulators& l = rec_.live;
+    const bool empty = l.overflowDegraded == 0 && l.overflowCount == 0 &&
+                       l.maxGuardLateMs == 0 && l.ripenedUnnotified == 0;
+    if (empty)
+        return;
+    // No id left (2^32 in one life cannot happen): the values stay live.
+    if (rec_.nextFaultId == kLastFaultId)
+        return;
+    rec_.frozen = l;
+    rec_.frozenId = rec_.nextFaultId++;
+    rec_.live = FaultAccumulators{};
+}
+
+void FaultRecorder::markReported(uint32_t recordId, std::span<const uint32_t> faultIds)
+{
+    CriticalGuard g(cs_);
+    if (!isRecordValid())
+        return;
+    // An ack for another life: its ids mean other rows (Ch3 11.4).
+    if (recordId != rec_.recordId)
+        return;
+
+    for (const uint32_t id : faultIds)
+    {
+        for (FaultRow& row : rec_.rows)
+        {
+            // Only a frozen row can be acknowledged: a live one was never sent.
+            if (row.state == FaultRowState::Frozen && row.faultId == id)
+            {
+                row = FaultRow{};
+            }
+        }
+        if (rec_.frozenId != 0 && rec_.frozenId == id)
+        {
+            rec_.frozen = FaultAccumulators{};
+            rec_.frozenId = 0;
+        }
+    }
+    rec_.crc = recordCrc(rec_);
+}
+
+bool FaultRecorder::hasOutstandingRows() const
+{
+    CriticalGuard g(cs_);
+    if (!isRecordValid())
+        return false;
+    for (const FaultRow& row : rec_.rows)
+    {
+        if (row.state != FaultRowState::Free)
+            return true;
+    }
+    const bool liveOverflow = rec_.live.overflowCount != 0 || rec_.live.overflowDegraded != 0;
+    const bool frozenOverflow = rec_.frozenId != 0 &&
+                                (rec_.frozen.overflowCount != 0 || rec_.frozen.overflowDegraded != 0);
+    return liveOverflow || frozenOverflow;
+}
+
+bool FaultRecorder::hasNewDegradingRows() const
+{
+    CriticalGuard g(cs_);
+    if (!isRecordValid())
+        return false;
+    for (const FaultRow& row : rec_.rows)
+    {
+        if (row.state == FaultRowState::Live && isProtectionDegrading(row.kind))
+            return true;
+    }
+    return rec_.live.overflowDegraded != 0;
 }
 
 } // namespace ubisum

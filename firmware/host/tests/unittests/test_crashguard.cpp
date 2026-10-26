@@ -9,9 +9,9 @@ struct Fix {
     FaultRecordData rec;
     Breadcrumb crumb;
     FakeCriticalSection cs;
-    FakeLoopClock clock;
     FakeWakeSignal wake;
-    FaultRecorder fr{rec, crumb, cs, clock, wake};
+    FakeRecordLifeCounter lives;
+    FaultRecorder fr{rec, crumb, cs, wake, lives};
     CrashGuardData cgd{CrashGuard::kFormatMagic};
     ForcedSleepData fsd;
     ForcedSleepState forced{fsd};
@@ -26,7 +26,8 @@ TEST(CrashGuard, PanicCountsAsFault) {
     Fix f;
     EXPECT_FALSE(f.cg.onStart(f.facts(ResetReason::Panic)));
     EXPECT_EQ(f.cg.faultsInRow(), 1);
-    EXPECT_EQ(f.rec.counts[static_cast<size_t>(FaultKind::PanicReset)], 1);
+    EXPECT_EQ(f.rec.rows[0].kind, FaultKind::PanicReset);
+    EXPECT_EQ(f.rec.rows[0].count, 1);
 }
 
 TEST(CrashGuard, ThreeInARowEnterSafeMode) {
