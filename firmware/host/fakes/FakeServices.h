@@ -182,7 +182,8 @@ public:
         j_.add("cancelCheck(%u)", op);
         if (active == op) active = 0;
     }
-    bool isKeySearchActive() const override { return active != 0; }
+    // For tests: a search the machine started and has not cancelled.
+    bool isSearching() const { return active != 0; }
     AuthOp active = 0;
 
 private:

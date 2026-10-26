@@ -98,7 +98,7 @@ TEST(Scenario, TamperThenStolen) {
     EXPECT_EQ(r.sm.reasons(), both);
     // A key does not close it any more.
     r.motionStarted();
-    EXPECT_FALSE(r.auth.isKeySearchActive());
+    EXPECT_FALSE(r.auth.isSearching());
 }
 
 // 19.7: a repeated command number is dropped by the command processor, before
@@ -118,7 +118,7 @@ TEST(Scenario, DroppedTokenPickedUp) {
     r.toIncidentStopped1Min();
     r.motionStarted();
     r.expectPosition(State::Incident, Movement::Moving);
-    ASSERT_TRUE(r.auth.isKeySearchActive());
+    ASSERT_TRUE(r.auth.isSearching());
     r.keyFound();
     r.expectPosition(State::Trip, Movement::Moving);
     EXPECT_FALSE(r.timers.armed(TimerType::Gnss));
@@ -233,7 +233,7 @@ TEST(Scenario, ResetMidIncident) {
     EXPECT_EQ(r.outbox.last(MessageType::Hello)->state, State::Incident);
     r.motionStarted();  // The sensor waits for a start: almost at once.
     r.expectPosition(State::Incident, Movement::Moving);
-    EXPECT_TRUE(r.auth.isKeySearchActive());
+    EXPECT_TRUE(r.auth.isSearching());
 }
 
 // HLD: movement in a basement without network - the machine does not care;

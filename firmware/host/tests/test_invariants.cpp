@@ -49,7 +49,7 @@ private:
         const State st = r.sm.state();
         const bool deepSleepAllowed =
             r.sm.powerMode() == PowerMode::Depleted || st == State::Guard ||
-            (st == State::Incident && r.sm.movement() == Movement::Stopped1Min && !r.auth.isKeySearchActive());
+            (st == State::Incident && r.sm.movement() == Movement::Stopped1Min && !r.auth.isSearching());
         if (k < 6 && deepSleepAllowed) {
             r.deepSleepWake();
             return "deepSleepWake";

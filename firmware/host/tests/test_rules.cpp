@@ -490,7 +490,7 @@ TEST(Close, KeyOnStartClosesNoKey) {
     Rig r;
     r.toIncidentStopped1Min();
     r.motionStarted();
-    ASSERT_TRUE(r.auth.isKeySearchActive());
+    ASSERT_TRUE(r.auth.isSearching());
     r.keyFound(KeyKind::Phone, 3);
     r.expectPosition(State::Trip, Movement::Moving);
     EXPECT_EQ(r.sm.reasons(), StateReasons::of(StateReason::Phone));
@@ -519,7 +519,7 @@ TEST(Close, NoSearchAfterStolen) {
     r.toIncidentStopped();
     r.command(EventType::CmdStolen);
     r.motionStarted();
-    EXPECT_FALSE(r.auth.isKeySearchActive());
+    EXPECT_FALSE(r.auth.isSearching());
     EXPECT_EQ(r.sm.fields().authOp, 0u);
 }
 
@@ -527,7 +527,7 @@ TEST(Close, NoSearchWhileStopped) {
     Rig r;
     r.toIncidentStopped1Min();
     EXPECT_FALSE(r.journal.has("requestCheck(2)"));
-    EXPECT_FALSE(r.auth.isKeySearchActive());
+    EXPECT_FALSE(r.auth.isSearching());
 }
 
 TEST(Close, SearchLimitOnTheMoveNoNewSearch) {
@@ -535,11 +535,11 @@ TEST(Close, SearchLimitOnTheMoveNoNewSearch) {
     r.toIncidentStopped();
     r.motionStarted();
     r.fire(TimerType::CheckLimit);
-    EXPECT_FALSE(r.auth.isKeySearchActive());
+    EXPECT_FALSE(r.auth.isSearching());
     EXPECT_EQ(r.count(Counter::KeySearchStopped), 1u);
     r.expectPosition(State::Incident, Movement::Moving);
     r.advance(60);
-    EXPECT_FALSE(r.auth.isKeySearchActive());  // Until the next start.
+    EXPECT_FALSE(r.auth.isSearching());  // Until the next start.
 }
 
 TEST(Close, UnverifiableStopsSearch) {
@@ -547,7 +547,7 @@ TEST(Close, UnverifiableStopsSearch) {
     r.toIncidentStopped();
     r.motionStarted();
     r.unverifiable();
-    EXPECT_FALSE(r.auth.isKeySearchActive());
+    EXPECT_FALSE(r.auth.isSearching());
     EXPECT_EQ(r.sm.state(), State::Incident);
 }
 
@@ -569,7 +569,7 @@ TEST(Close, OwnerClosesMovingToCheckThenNewIncident) {
     const IncidentId first = r.sm.fields().incidentId;
     r.command(EventType::CmdCloseIncident);
     r.expectPosition(State::Check, Movement::Moving);
-    ASSERT_TRUE(r.auth.isKeySearchActive());
+    ASSERT_TRUE(r.auth.isSearching());
     r.fire(TimerType::CheckLimit);
     EXPECT_EQ(r.sm.state(), State::Incident);
     EXPECT_EQ(r.sm.reasons(), StateReasons::of(StateReason::NoKey));
@@ -828,7 +828,7 @@ TEST(Depleted, RecoveredIncidentSameNumberOneHello) {
     EXPECT_TRUE(r.outbox.last(MessageType::Hello)->charging);
     EXPECT_TRUE(r.timers.armed(TimerType::Heartbeat));
     r.motionStarted();
-    EXPECT_FALSE(r.auth.isKeySearchActive());  // Stolen.
+    EXPECT_FALSE(r.auth.isSearching());  // Stolen.
 }
 
 TEST(Depleted, ThroughBrownoutsInsteadOfReserve) {
@@ -1091,11 +1091,11 @@ TEST(Close, KeyFoundInStoppedIncident) {
     Rig r;
     r.toIncidentStopped1Min();
     r.motionStarted();
-    ASSERT_TRUE(r.auth.isKeySearchActive());
+    ASSERT_TRUE(r.auth.isSearching());
     r.advance(5);
     r.motionStopped();
     r.expectPosition(State::Incident, Movement::Stopped);
-    ASSERT_TRUE(r.auth.isKeySearchActive());  // The stop does not interrupt it.
+    ASSERT_TRUE(r.auth.isSearching());  // The stop does not interrupt it.
     r.keyFound();
     r.expectPosition(State::Trip, Movement::Stopped);
     EXPECT_TRUE(r.timers.armed(TimerType::Autosleep));
