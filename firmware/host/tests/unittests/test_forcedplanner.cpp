@@ -31,7 +31,7 @@ TEST(ForcedPlanner, IdleLimitInGuard) {
     EXPECT_FALSE(p->motion());
 }
 
-TEST(ForcedPlanner, AwakePerWakeWhileBusy) {
+TEST(ForcedPlanner, AwakeInPositionWhileBusy) {
     Fix f;
     f.machine.st = State::Guard;
     HostLock busyLock;
@@ -39,9 +39,9 @@ TEST(ForcedPlanner, AwakePerWakeWhileBusy) {
     busy.start();
     busy.run(OperationKind::Session, /*guard*/ 1'000'000'000'000ULL, [&](OpToken) {  // far off
         EXPECT_FALSE(f.planner.plan(0).has_value());
-        auto p = f.planner.plan(kMaxAwakePerWakeUs);
+        auto p = f.planner.plan(kMaxAwakeInPositionUs);
         ASSERT_TRUE(p.has_value());
-        EXPECT_EQ(p->forcedCause(), ForcedCause::AwakePerWakeLimit);
+        EXPECT_EQ(p->forcedCause(), ForcedCause::AwakeInPositionLimit);
     });
 }
 
@@ -63,9 +63,9 @@ TEST(ForcedPlanner, IdleDoesNotCarryIntoANewPosition) {
     EXPECT_EQ(p->forcedCause(), ForcedCause::IdleLimit);
 }
 
-// The same for the per-wake ceiling: a 31-minute trip in one wake-up, then
-// Guard -- the ceiling counts from the entry into Guard, not from the boot.
-TEST(ForcedPlanner, PerWakeCeilingCountsFromTheEntryHere) {
+// The same for the ceiling in the position: a 31-minute trip in one wake-up,
+// then Guard -- the ceiling counts from the entry into Guard, not from the boot.
+TEST(ForcedPlanner, InPositionCeilingCountsFromTheEntryHere) {
     Fix f;
     f.machine.st = State::Trip;
     f.machine.mv = Movement::Moving;
@@ -79,11 +79,43 @@ TEST(ForcedPlanner, PerWakeCeilingCountsFromTheEntryHere) {
         f.machine.st = State::Guard;
         f.machine.mv = Movement::Stopped;
         EXPECT_FALSE(f.planner.plan(entered).has_value()) << "the trip counted against the ceiling";
-        EXPECT_FALSE(f.planner.plan(entered + kMaxAwakePerWakeUs - 1).has_value());
-        auto p = f.planner.plan(entered + kMaxAwakePerWakeUs);
+        EXPECT_FALSE(f.planner.plan(entered + kMaxAwakeInPositionUs - 1).has_value());
+        auto p = f.planner.plan(entered + kMaxAwakeInPositionUs);
         ASSERT_TRUE(p.has_value());
-        EXPECT_EQ(p->forcedCause(), ForcedCause::AwakePerWakeLimit);
+        EXPECT_EQ(p->forcedCause(), ForcedCause::AwakeInPositionLimit);
     });
+}
+
+// A2b review, R5-1: Setup on the charger has no limits (decision G5); taken
+// off it, the sleeping limits apply -- counted from that moment, not from the
+// entry into Setup. Otherwise five minutes on the charger are "idle" at once.
+TEST(ForcedPlanner, SetupOffTheChargerCountsFromThatMoment)
+{
+    Fix f;
+    f.machine.st = State::Setup;
+    f.power.external = true;
+    EXPECT_FALSE(f.planner.plan(0).has_value());
+    const uint64_t unplugged = 5ULL * 60 * 1'000'000;
+    EXPECT_FALSE(f.planner.plan(unplugged).has_value()) << "no limits on the charger";
+    f.power.external = false;
+    EXPECT_FALSE(f.planner.plan(unplugged).has_value()) << "the charger time counted as idle";
+    EXPECT_FALSE(f.planner.plan(unplugged + kMaxIdleUs - 1).has_value());
+    auto p = f.planner.plan(unplugged + kMaxIdleUs);
+    ASSERT_TRUE(p.has_value());
+    EXPECT_EQ(p->forcedCause(), ForcedCause::IdleLimit);
+}
+
+// The charger changes no limit in Guard: it starts nothing over.
+TEST(ForcedPlanner, ChargerInGuardStartsNothingOver)
+{
+    Fix f;
+    f.machine.st = State::Guard;
+    EXPECT_FALSE(f.planner.plan(0).has_value());
+    f.power.external = true;
+    EXPECT_FALSE(f.planner.plan(kMaxIdleUs - 1).has_value());
+    auto p = f.planner.plan(kMaxIdleUs);
+    ASSERT_TRUE(p.has_value()) << "plugging the charger restarted the idle count";
+    EXPECT_EQ(p->forcedCause(), ForcedCause::IdleLimit);
 }
 
 TEST(ForcedPlanner, StateDurationInCheck) {

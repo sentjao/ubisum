@@ -5,6 +5,7 @@
 #include "core/loop/IBreadcrumb.h"
 #include "core/loop/IFaultSink.h"
 #include "core/loop/IHealthCounters.h"
+#include "core/loop/IRandomSource.h"
 #include "core/loop/IRecordLifeCounter.h"
 #include "core/loop/OperationKind.h"
 #include "core/loop/IWakeSignal.h"
@@ -50,40 +51,52 @@ struct FaultRow {
     uint8_t       reserved[2] = {};  // Explicit: no hidden padding inside the CRC.
 };
 
-// Values that are not rows: the overflow (faults that found no row) and the
+// Counts that are not rows: the overflow (faults that found no row) and the
 // health counters (nothing broke, the server needs them to tell a weak board
 // from our bug). The record keeps two sets: "live" collects, "frozen" is what
 // a report carried and waits for the ack (Ch3 11.3, 11.7). The frozen set is
 // handled like a row (spec change log 4.14): it gets a faultId when it is
 // frozen, never changes until the server acknowledges that id, and goes again
 // unchanged with the same id -- so the server counts it once, and a late ack
-// of an older report cannot clear it.
+// of an older report cannot clear it. Counts may wait for the ack; which
+// services gave up may not -- that is the degraded mask, kept apart (R6-1).
 struct FaultAccumulators {
-    // A protection-degrading fault that found no row: one bit per OperationKind
-    // of a ServiceDegraded, bit 31 for any other degrading kind (SafeMode), so
-    // the server still learns which services gave up (Ch3 11.6).
-    uint32_t overflowDegraded  = 0;
     uint16_t overflowCount     = 0;   // Faults that found no row, saturated.
     uint16_t maxGuardLateMs    = 0;   // The latest guard warning after a deadline (P8), saturated.
     uint16_t ripenedUnnotified = 0;   // Alarm found an entry ripened, not laid out (P3), saturated.
     uint8_t  reserved[2] = {};
 };
 
+// The degraded mask: a protection-degrading fault that found no row sets one
+// bit per OperationKind of a ServiceDegraded, bit 31 for any other degrading
+// kind (SafeMode), so the server still learns which services gave up (Ch3
+// 11.6). It is a set, not a count: sending a bit again is harmless, so it does
+// not wait behind an unacknowledged report (A2b review, R6-1).
 inline constexpr uint32_t kOtherDegradingOverflowBit = 1u << 31;
-static_assert(kOperationKindCount < 31, "overflowDegraded: one bit per OperationKind, bit 31 reserved");
+static_assert(kOperationKindCount < 31, "degraded mask: one bit per OperationKind, bit 31 reserved");
 
-// recordId when the life counter could not be read (decision 4.13): the rows
-// are still recorded and reported, the server sees that the life is unknown.
-inline constexpr uint32_t kUnknownRecordId = 0;
+// recordId: lives numbered by the counter in NVS stay below this bit; an
+// UNKNOWN life -- the counter could not be read (decision 4.13), or the record
+// went bad in the middle of a life -- takes a random number with this bit set
+// (A2b review, R6-2). Two unknown lives can then not share ids, and the server
+// sees a board whose flash or memory fails.
+inline constexpr uint32_t kUnknownLifeBit = 1u << 31;
+
+constexpr bool isUnknownLife(uint32_t recordId) {
+    return (recordId & kUnknownLifeBit) != 0;
+}
 
 struct FaultRecordData {
     uint32_t          magic       = 0;
-    uint32_t          recordId    = kUnknownRecordId;  // The life of this record (IRecordLifeCounter).
-    uint32_t          nextFaultId = 1;                 // faultId of the next new row; 0 is never used.
+    uint32_t          recordId    = 0;   // The life of this record (IRecordLifeCounter, or unknown).
+    uint32_t          nextFaultId = 1;   // faultId of the next new row; 0 is never used.
     FaultRow          rows[kFaultRowCount] = {};
     FaultAccumulators live;
     FaultAccumulators frozen;
-    uint32_t          frozenId = 0;   // faultId of the frozen set; 0: no frozen set.
+    uint32_t          frozenId = 0;          // faultId of the frozen set; 0: no frozen set.
+    uint32_t          newDegradedMask = 0;   // Bits no report has carried yet.
+    uint32_t          sentDegradedMask = 0;  // Bits sent and not acknowledged.
+    uint32_t          sentDegradedId = 0;    // faultId of the sent mask; new each time it grows.
     uint32_t          crc = 0;
 };
 
@@ -101,21 +114,23 @@ struct Breadcrumb {
 // must cover every field before it (review-2 K13). A change here is a format
 // change and must be made deliberately.
 static_assert(sizeof(FaultRow) == 12, "FaultRow RTC layout changed: change kRecordMagic too");
-static_assert(sizeof(FaultAccumulators) == 12, "FaultAccumulators RTC layout changed: change kRecordMagic too");
-static_assert(sizeof(FaultRecordData) == 236, "FaultRecordData RTC layout changed: change kRecordMagic too");
+static_assert(sizeof(FaultAccumulators) == 8, "FaultAccumulators RTC layout changed: change kRecordMagic too");
+static_assert(sizeof(FaultRecordData) == 240, "FaultRecordData RTC layout changed: change kRecordMagic too");
 static_assert(offsetof(FaultRecordData, rows) == 12, "No hidden padding inside the CRC: change kRecordMagic too");
-static_assert(offsetof(FaultRecordData, crc) == 232, "CRC must cover all fields before it: change kRecordMagic too");
+static_assert(offsetof(FaultRecordData, crc) == 236, "CRC must cover all fields before it: change kRecordMagic too");
 static_assert(sizeof(Breadcrumb) == 16, "Breadcrumb RTC layout changed");
 
 // What a report carries, copied out in one step under the recorder's critical
 // section (Ch3 11.3): every frozen row -- the new ones and those still waiting
 // for an ack -- and the frozen accumulators. Encoding and sending happen after.
 struct FaultReportSnapshot {
-    uint32_t          recordId = kUnknownRecordId;
+    uint32_t          recordId = 0;
     uint8_t           rowCount = 0;
     FaultRow          rows[kFaultRowCount] = {};  // The first rowCount are used.
     uint32_t          accumulatorsId = 0;         // 0: the report carries no accumulators.
     FaultAccumulators accumulators;
+    uint32_t          degradedMaskId = 0;         // 0: no service gave up without a row.
+    uint32_t          degradedMask = 0;           // Every such service not yet acknowledged.
 };
 
 // Where the loop was when a watchdog or a panic reset the device (G7).
@@ -131,12 +146,13 @@ struct BreadcrumbAtReset {
 class FaultRecorder : public IFaultSink, public IHealthCounters, public IBreadcrumb, public IFaultBacklog {
 public:
     FaultRecorder(FaultRecordData& record, Breadcrumb& crumb, ICriticalSection& cs,
-                  IWakeSignal& wake, IRecordLifeCounter& lives);
+                  IWakeSignal& wake, IRecordLifeCounter& lives, IRandomSource& random);
 
     // At the top of app_main, before CrashGuard and every other fault source.
     // A valid record keeps its life (reset, deep sleep); an empty or corrupt
-    // one starts a new life with the next number from the life counter. The
-    // counter writes flash, so it is never called inside the critical section.
+    // one starts a new life with the next number from the life counter -- or
+    // an unknown life if the counter fails. The counter writes flash, so it is
+    // never called inside the critical section.
     void initialize();
 
     // Writes a fault, fast and without waiting. The row+CRC change is inside
@@ -154,8 +170,8 @@ public:
     void beginHandling(EventType eventType, State state, Movement movement, PowerMode power) override;
     void endHandling() override;
 
-    // The fault port's flag: set by record(). FaultRecorded joins the ports'
-    // walk when part II adds that EventType (spec 18).
+    // The fault port's flag: set by record(); the fault port turns it into
+    // FaultRecorded (A2b-2).
     bool isPending() const { return pending_.load(std::memory_order_acquire); }
     void clearPending() { pending_.store(false, std::memory_order_release); }
 
@@ -166,35 +182,38 @@ public:
     // and this header is included next to both.
     std::optional<BreadcrumbAtReset> takeBreadcrumb(bool hangReset);
 
-    // The sending side, when it builds a report: freezes the live rows -- and
-    // the live accumulators if no frozen set waits for its ack -- and copies
-    // everything frozen out (Ch3 11.3; 4.14). Frozen means "taken into a
-    // report", not "delivered": after a reset in the middle of a session the
-    // same rows and the same set go again, unchanged.
+    // The sending side, when it builds a report: freezes the live rows, the
+    // live counts if no frozen set waits for its ack, and adds the new
+    // degraded bits to the sent mask; then copies everything out (Ch3 11.3;
+    // 4.14; R6-1). Frozen means "taken into a report", not "delivered": after
+    // a reset in the middle of a session the same rows and the same set go
+    // again, unchanged.
     FaultReportSnapshot freezeForReport();
 
     // The server's ack (faultAck { recordId, faultIds[] }): removes the frozen
-    // rows it names, and the frozen accumulators if it names their id. An ack
-    // for another life and ids it does not know are ignored, so repeats and
-    // partial acks are harmless (Ch3 11.4; 4.14).
+    // rows it names, the frozen counts if it names their id, the sent degraded
+    // mask if it names its latest id. An ack for another life and ids it does
+    // not know are ignored, so repeats and partial acks are harmless (Ch3
+    // 11.4; 4.14; R6-1).
     void markReported(uint32_t recordId, std::span<const uint32_t> faultIds);
 
-    // There is something to report: any row, frozen ones included, or an
-    // overflow, live or frozen and unacknowledged (Ch3 11.5; 4.14). The health
+    // There is something to report: any row, frozen ones included, an
+    // overflow count, live or frozen and unacknowledged, or a degraded bit,
+    // new or sent and unacknowledged (Ch3 11.5; 4.14; R6-1). The health
     // counters alone do not start a report -- they travel along. The report
     // timer, the entry rule and the sessions that take the rows along ask this.
     bool hasOutstandingRows() const override;
 
     // A protection-degrading fault arrived that no report has carried yet: a
-    // live degrading row or a live degrading overflow bit (Ch3 10.4, 11.5). A
-    // frozen degrading row awaiting its ack does not count, so it cannot make
-    // every later ordinary fault urgent.
+    // live degrading row or a new degraded bit (Ch3 10.4, 11.5). A frozen
+    // degrading row or a sent bit awaiting its ack does not count, so it cannot
+    // make every later ordinary fault urgent.
     bool hasNewDegradingRows() const override;
 
     // Format magics (I7). A2b: summary rows with ids, recordId, live and frozen
-    // accumulators with their own id -- a new record magic. The breadcrumb's
-    // format did not change.
-    static constexpr uint32_t kRecordMagic = 0x55B1C0F2u;
+    // counts with their own id, the degraded mask apart (A2b review) -- a new
+    // record magic. The breadcrumb's format did not change.
+    static constexpr uint32_t kRecordMagic = 0x55B1C0F3u;
     static constexpr uint32_t kCrumbMagic  = 0x55B1CB05u;
 
 private:
@@ -202,9 +221,11 @@ private:
     static uint32_t crumbCrc(const Breadcrumb& c);
     bool isRecordValid() const;
     void startLife(uint32_t recordId);
+    // A random number with kUnknownLifeBit set (R6-2).
+    uint32_t unknownLifeId();
     // The record went bad after initialize() without a reset (open question 4
     // of the spec change log): starts over as an unknown life, so its rows can
-    // never be mistaken for rows of the life the server already knows.
+    // never be mistaken for rows of another life.
     void restartCorruptRecord();
 
     FaultRow* findLiveRow(FaultKind kind, uint16_t detail);
@@ -214,15 +235,19 @@ private:
     FaultRow* findNewestLiveOrdinaryRow();
     void fillNewRow(FaultRow& row, FaultKind kind, uint16_t detail);
     void countOverflow(FaultKind kind, uint16_t detail, uint16_t faults);
-    // Moves the live accumulators into the frozen set under a new id, if no
-    // frozen set waits for its ack and there is anything to move.
+    // Moves the live counts into the frozen set under a new id, if no frozen
+    // set waits for its ack and there is anything to move.
     void freezeAccumulators();
+    // Adds the new degraded bits to the sent mask; a mask that grew gets a new
+    // id, so a late ack of the smaller one cannot clear it (R6-1).
+    void sendNewDegradedBits();
 
     FaultRecordData&    rec_;
     Breadcrumb&         crumb_;
     ICriticalSection&   cs_;
     IWakeSignal&        wake_;
     IRecordLifeCounter& lives_;
+    IRandomSource&      random_;
     std::atomic<bool>   pending_{false};
 };
 

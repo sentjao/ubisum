@@ -26,8 +26,8 @@ uint32_t degradingOverflowBit(FaultKind kind, uint16_t detail)
 }  // namespace
 
 FaultRecorder::FaultRecorder(FaultRecordData& record, Breadcrumb& crumb, ICriticalSection& cs,
-                             IWakeSignal& wake, IRecordLifeCounter& lives)
-    : rec_(record), crumb_(crumb), cs_(cs), wake_(wake), lives_(lives) {}
+                             IWakeSignal& wake, IRecordLifeCounter& lives, IRandomSource& random)
+    : rec_(record), crumb_(crumb), cs_(cs), wake_(wake), lives_(lives), random_(random) {}
 
 uint32_t FaultRecorder::recordCrc(const FaultRecordData& d)
 {
@@ -52,6 +52,11 @@ void FaultRecorder::startLife(uint32_t recordId)
     rec_.crc = recordCrc(rec_);
 }
 
+uint32_t FaultRecorder::unknownLifeId()
+{
+    return kUnknownLifeBit | random_.next32();
+}
+
 void FaultRecorder::initialize()
 {
     {
@@ -61,19 +66,29 @@ void FaultRecorder::initialize()
     }
     // Empty after a power loss, or corrupt: a new life. The counter writes
     // flash, so it is asked outside the section; nothing records yet, because
-    // every fault source starts after this (decision 4.11).
-    const uint32_t recordId = lives_.takeNext().value_or(kUnknownRecordId);
+    // every fault source starts after this (decision 4.11). A counter that
+    // fails, or one that ran into the unknown-life range, gives an unknown
+    // life (4.13, R6-2).
+    const std::optional<uint32_t> counted = lives_.takeNext();
     CriticalGuard g(cs_);
-    startLife(recordId);
+    if (counted && *counted != 0 && !isUnknownLife(*counted))
+    {
+        startLife(*counted);
+    }
+    else
+    {
+        startLife(unknownLifeId());
+    }
 }
 
 void FaultRecorder::restartCorruptRecord()
 {
     // A bad CRC here means the record was damaged after initialize() without a
     // reset. The flash counter cannot be asked inside the section, so the new
-    // life is an unknown one: its rows must never pass for rows of the life the
-    // server already knows (open question 4 of the spec change log).
-    startLife(kUnknownRecordId);
+    // life is an unknown one with a random number: its rows can never pass
+    // for rows of another life, nor be removed by another life's late ack
+    // (open question 4 of the spec change log; A2b review, R6-2).
+    startLife(unknownLifeId());
 }
 
 FaultRow* FaultRecorder::findLiveRow(FaultKind kind, uint16_t detail)
@@ -126,7 +141,7 @@ void FaultRecorder::countOverflow(FaultKind kind, uint16_t detail, uint16_t faul
     rec_.live.overflowCount = addSaturated(rec_.live.overflowCount, faults);
     if (isProtectionDegrading(kind))
     {
-        rec_.live.overflowDegraded |= degradingOverflowBit(kind, detail);
+        rec_.newDegradedMask |= degradingOverflowBit(kind, detail);
     }
 }
 
@@ -262,6 +277,7 @@ FaultReportSnapshot FaultRecorder::freezeForReport()
     }
 
     freezeAccumulators();
+    sendNewDegradedBits();
 
     snap.recordId = rec_.recordId;
     for (const FaultRow& row : rec_.rows)
@@ -273,6 +289,8 @@ FaultReportSnapshot FaultRecorder::freezeForReport()
     }
     snap.accumulatorsId = rec_.frozenId;
     snap.accumulators = rec_.frozen;
+    snap.degradedMaskId = rec_.sentDegradedId;
+    snap.degradedMask = rec_.sentDegradedMask;
     rec_.crc = recordCrc(rec_);
     return snap;
 }
@@ -285,8 +303,7 @@ void FaultRecorder::freezeAccumulators()
     if (rec_.frozenId != 0)
         return;
     const FaultAccumulators& l = rec_.live;
-    const bool empty = l.overflowDegraded == 0 && l.overflowCount == 0 &&
-                       l.maxGuardLateMs == 0 && l.ripenedUnnotified == 0;
+    const bool empty = l.overflowCount == 0 && l.maxGuardLateMs == 0 && l.ripenedUnnotified == 0;
     if (empty)
         return;
     // No id left (2^32 in one life cannot happen): the values stay live.
@@ -295,6 +312,27 @@ void FaultRecorder::freezeAccumulators()
     rec_.frozen = l;
     rec_.frozenId = rec_.nextFaultId++;
     rec_.live = FaultAccumulators{};
+}
+
+void FaultRecorder::sendNewDegradedBits()
+{
+    // Which services gave up is a set: sending a bit again is harmless, so the
+    // new bits never wait behind an unacknowledged report -- they join the
+    // sent mask now, and no longer count as "new" (A2b review, R6-1). Only a
+    // mask that grew needs a new id: the server then acknowledges the mask
+    // that holds every bit, and a late ack of a smaller one cannot clear it.
+    if (rec_.newDegradedMask == 0)
+        return;
+    const uint32_t merged = rec_.sentDegradedMask | rec_.newDegradedMask;
+    if (merged != rec_.sentDegradedMask)
+    {
+        // No id left (2^32 in one life cannot happen): the bits stay new.
+        if (rec_.nextFaultId == kLastFaultId)
+            return;
+        rec_.sentDegradedMask = merged;
+        rec_.sentDegradedId = rec_.nextFaultId++;
+    }
+    rec_.newDegradedMask = 0;
 }
 
 void FaultRecorder::markReported(uint32_t recordId, std::span<const uint32_t> faultIds)
@@ -321,6 +359,11 @@ void FaultRecorder::markReported(uint32_t recordId, std::span<const uint32_t> fa
             rec_.frozen = FaultAccumulators{};
             rec_.frozenId = 0;
         }
+        if (rec_.sentDegradedId != 0 && rec_.sentDegradedId == id)
+        {
+            rec_.sentDegradedMask = 0;
+            rec_.sentDegradedId = 0;
+        }
     }
     rec_.crc = recordCrc(rec_);
 }
@@ -335,10 +378,10 @@ bool FaultRecorder::hasOutstandingRows() const
         if (row.state != FaultRowState::Free)
             return true;
     }
-    const bool liveOverflow = rec_.live.overflowCount != 0 || rec_.live.overflowDegraded != 0;
-    const bool frozenOverflow = rec_.frozenId != 0 &&
-                                (rec_.frozen.overflowCount != 0 || rec_.frozen.overflowDegraded != 0);
-    return liveOverflow || frozenOverflow;
+    const bool countedOverflow = rec_.live.overflowCount != 0 ||
+                                 (rec_.frozenId != 0 && rec_.frozen.overflowCount != 0);
+    const bool degradedBits = rec_.newDegradedMask != 0 || rec_.sentDegradedId != 0;
+    return countedOverflow || degradedBits;
 }
 
 bool FaultRecorder::hasNewDegradingRows() const
@@ -351,7 +394,7 @@ bool FaultRecorder::hasNewDegradingRows() const
         if (row.state == FaultRowState::Live && isProtectionDegrading(row.kind))
             return true;
     }
-    return rec_.live.overflowDegraded != 0;
+    return rec_.newDegradedMask != 0;
 }
 
 } // namespace ubisum

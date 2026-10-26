@@ -16,12 +16,19 @@ namespace ubisum
         const State s = machine_.state();
         const Movement m = machine_.movement();
         const PowerMode p = machine_.powerMode();
+        const GuardLimits limits = limitsNow();
 
         // A new position -- the first look in this wake-up, or a change of any
         // axis: every count starts over (decision F1; A5b finding N1). Nothing
         // measured in the previous position carries into this one: a trip with
         // no operation running is not "idle" in the Guard that follows it.
-        if (!started_ || s != lastState_ || m != lastMovement_ || p != lastPower_)
+        // The same when the limits that apply change within the position:
+        // Setup on external power has none, off it the sleeping ones -- time
+        // spent on the charger is not idle under limits that did not apply
+        // then (A2b review, R5-1). In Guard the charger changes no limit, so
+        // it starts nothing over.
+        const bool positionChanged = s != lastState_ || m != lastMovement_ || p != lastPower_;
+        if (!started_ || positionChanged || limits != lastLimits_)
         {
             started_ = true;
             stateStartUs_ = nowUs;
@@ -30,6 +37,7 @@ namespace ubisum
         lastState_ = s;
         lastMovement_ = m;
         lastPower_ = p;
+        lastLimits_ = limits;
 
         // Idle = awake in this position with nothing busy. The mark resets the
         // moment anything is busy, so maxIdleUs measures only an uninterrupted
@@ -65,9 +73,9 @@ namespace ubisum
 
         // Layer 3: the awake limits of the current position.
         const GuardLimits lim = limitsNow();
-        if (lim.maxAwakePerWakeUs && nowUs - stateStartUs_ >= *lim.maxAwakePerWakeUs)
+        if (lim.maxAwakeInPositionUs && nowUs - stateStartUs_ >= *lim.maxAwakeInPositionUs)
         {
-            return forcedPlan(nowUs, ForcedCause::AwakePerWakeLimit);
+            return forcedPlan(nowUs, ForcedCause::AwakeInPositionLimit);
         }
         if (lim.maxStateDurationUs && nowUs - stateStartUs_ >= *lim.maxStateDurationUs)
         {
@@ -88,7 +96,12 @@ namespace ubisum
         assert(started_);
         std::optional<uint64_t> earliest;
         const auto consider = [&](uint64_t t)
-        { if (!earliest || t < *earliest) earliest = t; };
+        {
+            if (!earliest || t < *earliest)
+            {
+                earliest = t;
+            }
+        };
 
         // The next moment to look at a busy operation: its guard deadline (where
         // checkGuards starts recovery), or -- once warned -- the grace point after
@@ -96,15 +109,23 @@ namespace ubisum
         // a warned, now-past deadline out, so the loop does not spin at tick rate
         // through the 5 s window (decision F15; review-2 K10).
         if (const auto g = registry_.nextGuardCheck())
+        {
             consider(*g);
+        }
 
         const GuardLimits lim = limitsNow();
-        if (lim.maxAwakePerWakeUs)
-            consider(stateStartUs_ + *lim.maxAwakePerWakeUs);
+        if (lim.maxAwakeInPositionUs)
+        {
+            consider(stateStartUs_ + *lim.maxAwakeInPositionUs);
+        }
         if (lim.maxStateDurationUs)
+        {
             consider(stateStartUs_ + *lim.maxStateDurationUs);
+        }
         if (lim.maxIdleUs && idleSinceUs_)
+        {
             consider(*idleSinceUs_ + *lim.maxIdleUs);
+        }
 
         return earliest;
     }

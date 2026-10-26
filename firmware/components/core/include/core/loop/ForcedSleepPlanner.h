@@ -38,8 +38,9 @@ public:
 
 private:
     GuardLimits limitsNow() const;
-    // Starts the counts over on the first call and on a position change; keeps
-    // them otherwise. Call once at the top of plan().
+    // Starts the counts over on the first call, on a position change and on a
+    // change of the limits that apply; keeps them otherwise. Call once at the
+    // top of plan().
     void track(uint64_t nowUs);
     SleepPlan forcedPlan(uint64_t nowUs, ForcedCause cause) const;
 
@@ -53,6 +54,7 @@ private:
     State     lastState_    = State::Setup;
     Movement  lastMovement_ = Movement::Stopped;
     PowerMode lastPower_    = PowerMode::Normal;
+    GuardLimits lastLimits_;               // The limits the counts run against.
     uint64_t  stateStartUs_ = 0;   // Current position entered, in this wake-up.
     std::optional<uint64_t> idleSinceUs_;  // Free in this position since; empty while busy.
 };

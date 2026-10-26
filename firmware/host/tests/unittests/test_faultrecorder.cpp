@@ -6,6 +6,7 @@
 #include "LoopFakes.h"
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <memory>
 #include <vector>
 
@@ -22,6 +23,7 @@ struct Board {
     FakeCriticalSection   cs;
     FakeWakeSignal        wake;
     FakeRecordLifeCounter lives;
+    FakeRandomSource      random;
 
     Board()
     {
@@ -43,7 +45,7 @@ struct Fix {
     // A start of app_main: a new recorder over the same RTC memory.
     void boot()
     {
-        recorder = std::make_unique<FaultRecorder>(b.rec, b.crumb, b.cs, b.wake, b.lives);
+        recorder = std::make_unique<FaultRecorder>(b.rec, b.crumb, b.cs, b.wake, b.lives, b.random);
         recorder->initialize();
     }
 
@@ -86,6 +88,10 @@ std::vector<uint32_t> idsOf(const FaultReportSnapshot& s)
     if (s.accumulatorsId != 0)
     {
         ids.push_back(s.accumulatorsId);
+    }
+    if (s.degradedMaskId != 0)
+    {
+        ids.push_back(s.degradedMaskId);
     }
     return ids;
 }
@@ -163,9 +169,9 @@ TEST(FaultRecorder, BrokenLifeCounterGivesAnUnknownLifeAndStillRecords)
 {
     Board b;
     b.lives.broken = true;
-    FaultRecorder fr{b.rec, b.crumb, b.cs, b.wake, b.lives};
+    FaultRecorder fr{b.rec, b.crumb, b.cs, b.wake, b.lives, b.random};
     fr.initialize();
-    EXPECT_EQ(b.rec.recordId, kUnknownRecordId);
+    EXPECT_TRUE(isUnknownLife(b.rec.recordId)) << std::hex << b.rec.recordId;
     fr.record(FaultKind::SafeMode, 0);
     EXPECT_TRUE(fr.hasOutstandingRows());
 }
@@ -193,7 +199,7 @@ TEST(FaultRecorder, CorruptRecordInLifeIsNotLaunderedAndRestartsAsUnknownLife)
     f.rec.rows[0].count = 60000;   // garbage, CRC not updated
     f.fr().record(FaultKind::WatchdogReset, 9);
 
-    EXPECT_EQ(f.rec.recordId, kUnknownRecordId);
+    EXPECT_TRUE(isUnknownLife(f.rec.recordId)) << std::hex << f.rec.recordId;
     EXPECT_EQ(f.rec.rows[0].kind, FaultKind::WatchdogReset);
     EXPECT_EQ(f.rec.rows[0].count, 1);
     EXPECT_EQ(rowsIn(f.rec, FaultRowState::Live), 1);
@@ -445,7 +451,7 @@ TEST(FaultRecorder, TableFullCountsOverflow)
     f.fr().record(FaultKind::OperationTimeout, op(OperationKind::GnssFix));
     f.fr().record(FaultKind::OperationTimeout, op(OperationKind::CellScan));
     EXPECT_EQ(f.rec.live.overflowCount, 2);
-    EXPECT_EQ(f.rec.live.overflowDegraded, 0u);
+    EXPECT_EQ(f.rec.newDegradedMask, 0u);
     EXPECT_FALSE(f.fr().hasNewDegradingRows());
 
     const auto s = f.fr().freezeForReport();
@@ -511,7 +517,7 @@ TEST(FaultRecorder, DegradingFaultNeverTakesOverAnotherDegradingRow)
     EXPECT_NE(rowOf(s, FaultKind::ServiceDegraded, op(OperationKind::MotionRead)), nullptr);
     EXPECT_NE(rowOf(s, FaultKind::ServiceDegraded, op(OperationKind::PmuRead)), nullptr);
     EXPECT_EQ(s.accumulators.overflowCount, 1) << "one ordinary row gave its place";
-    EXPECT_EQ(s.accumulators.overflowDegraded, 0u);
+    EXPECT_EQ(s.degradedMask, 0u);
 }
 
 TEST(FaultRecorder, DegradingFaultWhileFullOfFrozenRowsSetsItsOverflowBit)
@@ -522,10 +528,145 @@ TEST(FaultRecorder, DegradingFaultWhileFullOfFrozenRowsSetsItsOverflowBit)
     f.fr().record(FaultKind::ServiceDegraded, op(OperationKind::PmuRead));
     f.fr().record(FaultKind::SafeMode, 0);
     EXPECT_EQ(f.rec.live.overflowCount, 2);
-    EXPECT_EQ(f.rec.live.overflowDegraded,
-              (1u << op(OperationKind::PmuRead)) | kOtherDegradingOverflowBit);
+    EXPECT_EQ(f.rec.newDegradedMask, (1u << op(OperationKind::PmuRead)) | kOtherDegradingOverflowBit);
     EXPECT_TRUE(f.fr().hasNewDegradingRows());
     EXPECT_TRUE(f.fr().hasOutstandingRows());
+}
+
+// --- the degraded mask (A2b review, R6-1) ------------------------------------
+
+// The reviewer's sequence: every row frozen, the counts awaiting their ack;
+// a service gives up. Its bit goes in the very next report, and once frozen
+// it is no longer "new" -- no storm of urgent sessions.
+TEST(FaultRecorder, NewDegradedBitIsNotHeldBackByUnackedCounts)
+{
+    Fix f;
+    fillTable(f.fr());
+    f.fr().record(FaultKind::OperationTimeout, 1);    // overflow: a count
+    const auto a = f.fr().freezeForReport();          // report A, ack lost
+    ASSERT_NE(a.accumulatorsId, 0u);
+    EXPECT_EQ(a.degradedMaskId, 0u);
+
+    f.fr().record(FaultKind::ServiceDegraded, op(OperationKind::PmuRead));
+    ASSERT_TRUE(f.fr().hasNewDegradingRows());
+    const auto b = f.fr().freezeForReport();          // the urgent report
+    EXPECT_EQ(b.accumulatorsId, a.accumulatorsId) << "the counts still wait for their ack";
+    EXPECT_EQ(b.degradedMask, 1u << op(OperationKind::PmuRead)) << "the new service is in this report";
+    EXPECT_NE(b.degradedMaskId, 0u);
+    EXPECT_FALSE(f.fr().hasNewDegradingRows()) << "sent: not urgent any more";
+
+    f.fr().record(FaultKind::OperationTimeout, 2);    // an ordinary fault later
+    EXPECT_FALSE(f.fr().hasNewDegradingRows());
+}
+
+TEST(FaultRecorder, SentDegradedMaskGoesAgainUntilAcknowledged)
+{
+    Fix f;
+    fillTable(f.fr());
+    f.fr().freezeForReport();
+    f.fr().record(FaultKind::ServiceDegraded, op(OperationKind::PmuRead));
+    const auto first = f.fr().freezeForReport();
+    const auto again = f.fr().freezeForReport();      // no ack in between
+    EXPECT_EQ(again.degradedMask, first.degradedMask);
+    EXPECT_EQ(again.degradedMaskId, first.degradedMaskId) << "unchanged: the same id";
+    EXPECT_TRUE(f.fr().hasOutstandingRows());
+
+    f.fr().markReported(again.recordId, idsOf(again));
+    EXPECT_EQ(f.rec.sentDegradedMask, 0u);
+    EXPECT_FALSE(f.fr().hasOutstandingRows());
+}
+
+// The mask grew: a new id. A late ack of the smaller mask cannot clear the
+// bigger one -- the server may not have it.
+TEST(FaultRecorder, LateAckOfASmallerDegradedMaskDoesNotClearIt)
+{
+    Fix f;
+    fillTable(f.fr());
+    f.fr().freezeForReport();
+    f.fr().record(FaultKind::ServiceDegraded, op(OperationKind::PmuRead));
+    const auto small = f.fr().freezeForReport();
+    f.fr().record(FaultKind::ServiceDegraded, op(OperationKind::MotionRead));
+    const auto big = f.fr().freezeForReport();
+    ASSERT_NE(big.degradedMaskId, small.degradedMaskId);
+    EXPECT_EQ(big.degradedMask, (1u << op(OperationKind::PmuRead)) | (1u << op(OperationKind::MotionRead)));
+
+    const uint32_t lateAck[] = {small.degradedMaskId};
+    f.fr().markReported(small.recordId, lateAck);
+    EXPECT_EQ(f.rec.sentDegradedMask, big.degradedMask);
+
+    const uint32_t ack[] = {big.degradedMaskId};
+    f.fr().markReported(big.recordId, ack);
+    EXPECT_EQ(f.rec.sentDegradedMask, 0u);
+}
+
+// Rows and counts acknowledged, the mask not (its id was missing from the
+// ack): there is still something to report -- the report timer must not end
+// the series with a service the server may not know about.
+TEST(FaultRecorder, UnacknowledgedDegradedMaskAloneIsOutstanding)
+{
+    Fix f;
+    fillTable(f.fr());
+    f.fr().freezeForReport();
+    f.fr().record(FaultKind::ServiceDegraded, op(OperationKind::PmuRead));
+    const auto s = f.fr().freezeForReport();
+    std::vector<uint32_t> allButMask = idsOf(s);
+    allButMask.erase(std::remove(allButMask.begin(), allButMask.end(), s.degradedMaskId), allButMask.end());
+    f.fr().markReported(s.recordId, allButMask);
+    ASSERT_EQ(rowsIn(f.rec, FaultRowState::Free), static_cast<int>(kFaultRowCount));
+    ASSERT_EQ(f.rec.frozenId, 0u);
+    EXPECT_TRUE(f.fr().hasOutstandingRows());
+}
+
+// A bit already sent and not acknowledged: the same failure again is not new.
+TEST(FaultRecorder, RepeatedDegradedBitKeepsTheMaskAndItsId)
+{
+    Fix f;
+    fillTable(f.fr());
+    f.fr().freezeForReport();
+    f.fr().record(FaultKind::ServiceDegraded, op(OperationKind::PmuRead));
+    const auto first = f.fr().freezeForReport();
+    f.fr().record(FaultKind::ServiceDegraded, op(OperationKind::PmuRead));
+    EXPECT_TRUE(f.fr().hasNewDegradingRows()) << "a new occurrence is urgent once";
+    const auto second = f.fr().freezeForReport();
+    EXPECT_EQ(second.degradedMaskId, first.degradedMaskId) << "the mask did not grow";
+    EXPECT_FALSE(f.fr().hasNewDegradingRows());
+}
+
+// --- unknown lives (A2b review, R6-2) ----------------------------------------
+
+// The reviewer's sequence: two unknown lives in one run; a late ack of the
+// first must not remove a row of the second.
+TEST(FaultRecorder, TwoUnknownLivesDoNotShareIds)
+{
+    Board b;
+    b.lives.broken = true;
+    FaultRecorder fr{b.rec, b.crumb, b.cs, b.wake, b.lives, b.random};
+    fr.initialize();
+    fr.record(FaultKind::OperationTimeout, 1);
+    const auto a = fr.freezeForReport();            // life X, row 1; the ack is late
+
+    b.rec.rows[0].count = 60000;                     // the record goes bad, no reset
+    fr.record(FaultKind::ServiceDegraded, op(OperationKind::PmuRead));
+    const auto bSnap = fr.freezeForReport();        // life Y, row 1
+    ASSERT_TRUE(isUnknownLife(a.recordId));
+    ASSERT_TRUE(isUnknownLife(bSnap.recordId));
+    ASSERT_NE(a.recordId, bSnap.recordId);
+    ASSERT_EQ(a.rows[0].faultId, bSnap.rows[0].faultId) << "the same id in both lives";
+
+    fr.markReported(a.recordId, idsOf(a));          // the late ack of life X
+    EXPECT_TRUE(fr.hasOutstandingRows()) << "life Y's row survived";
+    EXPECT_EQ(rowsIn(b.rec, FaultRowState::Frozen), 1);
+}
+
+TEST(FaultRecorder, CountedLivesNeverLookUnknown)
+{
+    Fix f;
+    EXPECT_FALSE(isUnknownLife(f.rec.recordId));
+    f.b.lives.next = kUnknownLifeBit;                // a counter run into the unknown range
+    losePower(f.rec);
+    f.boot();
+    EXPECT_TRUE(isUnknownLife(f.rec.recordId)) << "taken as unknown, not as a counted life";
+    EXPECT_NE(f.rec.recordId, kUnknownLifeBit) << "a random number, not the counter's value";
 }
 
 // --- health accumulators (Ch3 11.7) ------------------------------------------

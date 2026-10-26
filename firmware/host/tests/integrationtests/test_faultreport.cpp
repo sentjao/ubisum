@@ -17,9 +17,9 @@ namespace {
 
 constexpr uint64_t kBatchS = MachineConfig{}.faultReportBatchDelayUs / kAsmSec;
 
-std::unique_ptr<Assembly> boot(World& w, StartInfo info = Assembly::fresh())
+std::unique_ptr<Assembly> boot(World& w, StartInfo info = Assembly::fresh(), Assembly::Options o = {})
 {
-    return std::make_unique<Assembly>(w, info, Assembly::Options{});
+    return std::make_unique<Assembly>(w, info, o);
 }
 
 uint16_t op(OperationKind k)
@@ -224,4 +224,70 @@ TEST(FaultReport, PowerLossStartsANewRecordLife)
     auto b = boot(w, Assembly::resetInfo(ResetReason::PowerOn));
     EXPECT_NE(w.faultRecord.recordId, firstLife);
     EXPECT_FALSE(b->recorder.hasOutstandingRows());
+}
+
+// A fault the loop records (here through the same sink the registry, the
+// timer service and the loop use) reaches the real record and the machine,
+// as on the board (A2b review, M5).
+TEST(FaultReport, LoopFaultReachesTheRecordAndArmsTheReport)
+{
+    World w;
+    auto a = boot(w);
+    a->toGuard();
+    a->faults.record(FaultKind::StaleTimerEntry, 3);
+    a->settle();
+    EXPECT_TRUE(a->recorder.hasOutstandingRows());
+    EXPECT_TRUE(a->ts.isArmed(TimerType::FaultReport));
+}
+
+// A2b review, R5-1: a new device lies in Setup on the charger (no limits,
+// decision G5); taken off it, it sleeps the ordinary way -- no false
+// AwakeLimit, no forced sleep, nothing in the fault record.
+TEST(FaultReport, SetupOffTheChargerSleepsWithoutAFault)
+{
+    World w;
+    Assembly::Options o;
+    o.externalPower = true;
+    auto a = boot(w, Assembly::fresh(), o);
+    EXPECT_FALSE(a->advance(5 * 60).has_value()) << "Setup on the charger stays awake";
+
+    a->external.external = false;
+    a->post(Event::externalPowerDisconnected());
+    const std::optional<SleepPlan> p = a->settle();
+    ASSERT_TRUE(p.has_value());
+    EXPECT_EQ(p->reason(), SleepReason::Regular);
+    EXPECT_EQ(a->faults.count(FaultKind::AwakeLimit), 0);
+    EXPECT_FALSE(a->recorder.hasOutstandingRows());
+    EXPECT_EQ(a->radio.forceOffCount, 0);
+}
+
+// A2b review, R6-1, through the loop: the table is full of rows sent without
+// an ack; a service gives up -- one urgent report, which names it; ordinary
+// faults after it start no further urgent sessions.
+TEST(FaultReport, UrgentOverflowIsReportedOnceAndNamed)
+{
+    World w;
+    auto a = boot(w);
+    a->toGuard();
+    for (uint16_t d = 0; d < kFaultRowCount; ++d)
+    {
+        a->recordFault(FaultKind::StaleTimerEntry, d);
+    }
+    a->recordFault(FaultKind::OperationTimeout, op(OperationKind::GnssFix));   // overflow
+    a->settle();
+    a->recorder.freezeForReport();                                              // sent, ack lost
+
+    a->recordFault(FaultKind::ServiceDegraded, op(OperationKind::PmuRead));
+    a->settle();
+    ASSERT_EQ(a->countOf(MessageType::FaultReport), 1);
+    const FaultReportSnapshot urgent = a->recorder.freezeForReport();           // the sending side
+    EXPECT_EQ(urgent.degradedMask, 1u << op(OperationKind::PmuRead));
+
+    for (int i = 0; i < 3; ++i)
+    {
+        a->advance(60);
+        a->recordFault(FaultKind::OperationTimeout, op(OperationKind::CellScan));
+        a->settle();
+    }
+    EXPECT_EQ(a->countOf(MessageType::FaultReport), 1) << "a storm of urgent sessions";
 }

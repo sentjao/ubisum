@@ -342,6 +342,26 @@ TEST(TimerService, ForeignFormatReadsAsEmpty) {
     EXPECT_EQ(f.data.formatVersion, kTimerTableFormat);
 }
 
+// A2b review, M2: format 2 is the table before TimerType::FaultReport. Its
+// first service entry (BatteryCheck) sat where FaultReport sits now; read
+// shifted, an old battery job would fire as a fault report. Format 2 must read
+// as empty, like any foreign format.
+TEST(TimerService, FormatTwoBeforeTheFaultReportTimerReadsAsEmpty)
+{
+    Fix f;
+    f.data.entries[entryId(TimerType::FaultReport)] = TimerEntry{100 * kSec, true};  // old BatteryCheck
+    f.data.formatVersion = 2;
+    ActivityRig r;
+    HostLock lock; FakeAlarm alarm; FakePortLock plock; TypeSetPort port{plock};
+    TimerService ts{TimerServiceDeps{f.data, lock, alarm, port, r.wake, r.clock, r.faults, r.faults, r.tasks}};
+    HostLock ownerLock;
+    JobOwner owner{r.deps, ownerLock, ts};
+    ts.bindOwner(ServiceTimer::BatteryCheck, owner, owner);
+    ts.start();
+    EXPECT_FALSE(ts.isArmed(TimerType::FaultReport));
+    EXPECT_EQ(f.data.formatVersion, kTimerTableFormat);
+}
+
 TEST(TimerService, ResetPathClearsTheTable) {
     Fix f;
     f.ts.arm(TimerType::Heartbeat, 100 * kSec);

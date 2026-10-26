@@ -32,11 +32,12 @@ inline constexpr uint64_t kMinSleepUs = secondsToUs(1);
 inline constexpr uint64_t kExpiryToleranceUs = 50'000;  // 50 ms
 
 // Awake limits per position (decision F1, F6). Idle: awake with nothing busy.
-// Awake-per-wake: the ceiling for one wake-up, busy or not. The idle limit is
+// Awake-in-position: the ceiling for one stay in a position within a wake-up,
+// busy or not (A5b finding N1; renamed after the A2b review). The idle limit is
 // well above an honest gap (milliseconds between an event and the next
 // operation, plus a wait no closer than kMinSleepUs).
-inline constexpr uint64_t kMaxIdleUs         = secondsToUs(20);
-inline constexpr uint64_t kMaxAwakePerWakeUs = minutesToUs(30);
+inline constexpr uint64_t kMaxIdleUs            = secondsToUs(20);
+inline constexpr uint64_t kMaxAwakeInPositionUs = minutesToUs(30);
 inline constexpr uint64_t kCheckStateDurationUs = secondsToUs(60);  // Check (F1).
 
 // After a service operation overruns its guard the loop asks it to recover;

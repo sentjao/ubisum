@@ -52,7 +52,8 @@ TEST(FaultRecorderStress, ConcurrentRecordsFreezesAndAcksLoseNothing)
     MutexCriticalSection  cs;
     HostWakeSignal        wake;
     FakeRecordLifeCounter lives;
-    FaultRecorder         fr{rec, crumb, cs, wake, lives};
+    FakeRandomSource      random;
+    FaultRecorder         fr{rec, crumb, cs, wake, lives, random};
     fr.initialize();
 
     std::atomic<bool> stop{false};

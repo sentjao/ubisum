@@ -11,7 +11,8 @@ struct Fix {
     FakeCriticalSection cs;
     FakeWakeSignal wake;
     FakeRecordLifeCounter lives;
-    FaultRecorder fr{rec, crumb, cs, wake, lives};
+    FakeRandomSource random;
+    FaultRecorder fr{rec, crumb, cs, wake, lives, random};
     CrashGuardData cgd{CrashGuard::kFormatMagic};
     ForcedSleepData fsd;
     ForcedSleepState forced{fsd};

@@ -11,14 +11,14 @@ TEST(GuardLimits, GuardIsSleeping) {
     auto g = guardLimitsFor(State::Guard, Movement::Stopped, PowerMode::Normal, false, kSvc);
     ASSERT_TRUE(g.maxIdleUs.has_value());
     EXPECT_EQ(*g.maxIdleUs, kMaxIdleUs);
-    EXPECT_EQ(*g.maxAwakePerWakeUs, kMaxAwakePerWakeUs);
+    EXPECT_EQ(*g.maxAwakeInPositionUs, kMaxAwakeInPositionUs);
     EXPECT_FALSE(g.maxStateDurationUs.has_value());
 }
 
 TEST(GuardLimits, CheckHasStateDurationOnly) {
     auto g = guardLimitsFor(State::Check, Movement::Moving, PowerMode::Normal, false, kSvc);
     EXPECT_FALSE(g.maxIdleUs.has_value());
-    EXPECT_FALSE(g.maxAwakePerWakeUs.has_value());
+    EXPECT_FALSE(g.maxAwakeInPositionUs.has_value());
     ASSERT_TRUE(g.maxStateDurationUs.has_value());
     EXPECT_EQ(*g.maxStateDurationUs, kCheckStateDurationUs);
 }
@@ -31,7 +31,7 @@ TEST(GuardLimits, DepletedOverridesState) {
 TEST(GuardLimits, SetupSplitByExternalPower) {
     auto on  = guardLimitsFor(State::Setup, Movement::Stopped, PowerMode::Normal, true, kSvc);
     EXPECT_FALSE(on.maxIdleUs.has_value());           // plugged: no ceiling (G5)
-    EXPECT_FALSE(on.maxAwakePerWakeUs.has_value());
+    EXPECT_FALSE(on.maxAwakeInPositionUs.has_value());
     auto off = guardLimitsFor(State::Setup, Movement::Stopped, PowerMode::Normal, false, kSvc);
     EXPECT_TRUE(off.maxIdleUs.has_value());            // off power: guarded
 }
@@ -75,7 +75,7 @@ TEST(SleepPolicy, Table) {
 // a wait no closer than kMinSleepUs) never trips it (spec 12.3, decision F6).
 // This is the part of A5 that is a real invariant today.
 //
-// The other half -- "maxAwakePerWakeUs >= the longest honest operation chain
+// The other half -- "maxAwakeInPositionUs >= the longest honest operation chain
 // (ModemFirstAttach + Session + XtraDownload + ParkingFix)" -- cannot be
 // asserted until those per-operation business limits are measured on the board
 // (spec 12.2, "замерить"); comparing against maxAwakeServiceUs was not that

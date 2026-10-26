@@ -7,7 +7,7 @@
 using namespace ubisum;
 
 TEST(FaultDetail, RoundTripAll108) {
-    const ForcedCause causes[] = {ForcedCause::IdleLimit, ForcedCause::AwakePerWakeLimit,
+    const ForcedCause causes[] = {ForcedCause::IdleLimit, ForcedCause::AwakeInPositionLimit,
                                   ForcedCause::StateDurationLimit};
     std::set<uint16_t> seen;
     for (ForcedCause c : causes)

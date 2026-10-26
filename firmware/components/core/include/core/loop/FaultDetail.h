@@ -12,7 +12,7 @@ namespace ubisum {
 //
 //     cause + 3 * (state + 6 * (movement + 3 * power)),  0 ... 107
 //
-// cause: 0 idle, 1 per-wake ceiling, 2 state duration. OperationStuck is not an
+// cause: 0 idle, 1 ceiling in the position, 2 state duration. OperationStuck is not an
 // AwakeLimit (J11). The backend decodes with % and /. A change of this layout is
 // a format change of FaultRecordData: change its magic.
 inline constexpr uint16_t kAwakeCauses    = 3;
@@ -28,7 +28,7 @@ static_assert(static_cast<uint16_t>(PowerMode::Depleted) + 1 == kPowerModes, "Po
 constexpr uint16_t awakeCauseIndex(ForcedCause c) {
     switch (c) {
         case ForcedCause::IdleLimit:          return 0;
-        case ForcedCause::AwakePerWakeLimit:  return 1;
+        case ForcedCause::AwakeInPositionLimit:  return 1;
         case ForcedCause::StateDurationLimit: return 2;
         case ForcedCause::None:
         case ForcedCause::OperationStuck:

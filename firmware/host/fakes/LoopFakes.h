@@ -22,6 +22,7 @@
 #include "core/loop/IPortLock.h"
 #include "core/loop/IPorts.h"
 #include "core/loop/IRadioPower.h"
+#include "core/loop/IRandomSource.h"
 #include "core/loop/IRecordLifeCounter.h"
 #include "core/loop/ISleepPlanner.h"
 #include "core/loop/ITaskIdentity.h"
@@ -175,6 +176,23 @@ public:
     int depth = 0, maxDepth = 0;
     void enter() override { ++depth; if (depth > maxDepth) maxDepth = depth; }
     void exit() override { --depth; }
+};
+
+// --- random source ---------------------------------------------------------
+
+// A different number on every call, from a settable start (a Weyl sequence:
+// the step is odd, so no number repeats for 2^32 calls).
+class FakeRandomSource : public IRandomSource {
+public:
+    uint32_t next = 0x1234ABCDu;
+    int calls = 0;
+    uint32_t next32() override
+    {
+        ++calls;
+        const uint32_t n = next;
+        next += 0x9E3779B9u;
+        return n;
+    }
 };
 
 // --- fault record life counter ----------------------------------------------
@@ -409,6 +427,9 @@ private:
 
 // --- fault sink -----------------------------------------------------------
 
+// Keeps what was recorded, for the tests to look at. With forwardTo set it
+// also passes everything on -- the assembly rig forwards to the real
+// FaultRecorder, as app_main wires the loop to it (A2b review, M5).
 class FakeFaultSink : public IFaultSink, public IHealthCounters {
 public:
     struct Entry { FaultKind kind; uint16_t detail; };
@@ -417,23 +438,43 @@ public:
     uint64_t maxLateUs = 0;
     int      lateNotes = 0;
     int      ripened = 0;
+    IFaultSink*      forwardTo = nullptr;
+    IHealthCounters* forwardHealthTo = nullptr;
     void noteGuardLateness(uint64_t lateUs) override
     {
-        std::lock_guard<std::mutex> g(m);
-        ++lateNotes;
-        if (lateUs > maxLateUs)
         {
-            maxLateUs = lateUs;
+            std::lock_guard<std::mutex> g(m);
+            ++lateNotes;
+            if (lateUs > maxLateUs)
+            {
+                maxLateUs = lateUs;
+            }
+        }
+        if (forwardHealthTo)
+        {
+            forwardHealthTo->noteGuardLateness(lateUs);
         }
     }
     void noteRipenedUnnotified() override
     {
-        std::lock_guard<std::mutex> g(m);
-        ++ripened;
+        {
+            std::lock_guard<std::mutex> g(m);
+            ++ripened;
+        }
+        if (forwardHealthTo)
+        {
+            forwardHealthTo->noteRipenedUnnotified();
+        }
     }
     void record(FaultKind kind, uint16_t detail) override {
-        std::lock_guard<std::mutex> g(m);
-        records.push_back({kind, detail});
+        {
+            std::lock_guard<std::mutex> g(m);
+            records.push_back({kind, detail});
+        }
+        if (forwardTo)
+        {
+            forwardTo->record(kind, detail);
+        }
     }
     int count(FaultKind k) const {
         std::lock_guard<std::mutex> g(m);

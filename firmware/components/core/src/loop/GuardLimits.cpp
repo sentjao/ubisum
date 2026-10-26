@@ -6,10 +6,10 @@ namespace ubisum {
 
 namespace {
 
-// The limits of a "sleeping" position: idle and a per-wake ceiling, no state
+// The limits of a "sleeping" position: idle and a ceiling per stay, no state
 // duration (deep sleep is allowed, so a duration count would reset every wake).
 GuardLimits sleeping() {
-    return {kMaxIdleUs, kMaxAwakePerWakeUs, std::nullopt};
+    return {kMaxIdleUs, kMaxAwakeInPositionUs, std::nullopt};
 }
 
 // Incident limits depend on movement: only "stopped for a minute" sleeps.

@@ -294,8 +294,12 @@ public:
         tasks_(o.threaded ? static_cast<ITaskIdentity&>(threadTasks_) : fakeTasks_),
         wake_(o.threaded ? static_cast<IWakeSignal&>(hostWake) : fakeWake)
     {
-        // The fault record first: every fault source starts after it.
+        // The fault record first: every fault source starts after it. The
+        // loop's, the registry's and the timer service's faults reach it
+        // through the fake sink, which also keeps them for the tests (M5).
         recorder.initialize();
+        faults.forwardTo = &recorder;
+        faults.forwardHealthTo = &recorder;
         for (IEventPort* p : std::initializer_list<IEventPort*>{
                  &binding, &motion, &key, &tamperA, &tamperB, &batteryLow, &batteryReserve,
                  &batteryRecovered, &externalPower, &otaPort, &commands, &timerTap, &faultPort})
@@ -320,6 +324,17 @@ public:
         }
         ts.start();
         sm.start(info, w.nvs.load());
+    }
+
+    // The end of a life in the rig is the destruction of this object; on the
+    // board the chip just sleeps or resets and nothing is destroyed. The
+    // sources registered with the loop report "destroyed after loop start"
+    // (P7) as they go -- a rig artefact, kept out of the World's fault record.
+    // The destructor body runs before the members are destroyed.
+    ~Assembly()
+    {
+        faults.forwardTo = nullptr;
+        faults.forwardHealthTo = nullptr;
     }
 
     Assembly(const Assembly&) = delete;
@@ -592,7 +607,8 @@ public:
     // The fault record (the real one, over the World's RTC-no-init memory)
     // and its flag port, last in the walk.
     HostCriticalSection faultCs;
-    FaultRecorder       recorder{w.faultRecord, w.faultCrumb, faultCs, wake_, w.faultLives};
+    FakeRandomSource    faultRandom;
+    FaultRecorder       recorder{w.faultRecord, w.faultCrumb, faultCs, wake_, w.faultLives, faultRandom};
     FaultFlagPort       faultPort{recorder};
     PortSet             ports;
 
