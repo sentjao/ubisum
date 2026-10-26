@@ -113,34 +113,34 @@ find_package(Threads REQUIRED)
 
 enable_testing()
 add_executable(ubisum_tests
-    tests/test_types.cpp
-    tests/test_matrix.cpp
-    tests/test_rules.cpp
-    tests/test_scenarios.cpp
-    tests/test_invariants.cpp
+    tests/unittests/test_types.cpp
+    tests/unittests/test_matrix.cpp
+    tests/unittests/test_rules.cpp
+    tests/unittests/test_scenarios.cpp
+    tests/unittests/test_invariants.cpp
     # The table machine (table document, draft 3): kept behaviour and dispatch.
-    tests/test_movement.cpp
-    tests/test_dispatch.cpp
-    tests/test_heartbeat.cpp
+    tests/unittests/test_movement.cpp
+    tests/unittests/test_dispatch.cpp
+    tests/unittests/test_heartbeat.cpp
     # Event loop and scheduler tests (event loop spec section 15).
-    tests/test_timertable.cpp
-    tests/test_timerservice.cpp
-    tests/test_ports.cpp
-    tests/test_ports_stress.cpp
-    tests/test_activity.cpp
-    tests/test_gate.cpp
-    tests/test_gate_stress.cpp
-    tests/test_forcedplanner.cpp
-    tests/test_regularplanner.cpp
-    tests/test_eventloop.cpp
-    tests/test_faultrecorder.cpp
-    tests/test_faultrecorder_stress.cpp
-    tests/test_crashguard.cpp
-    tests/test_policy.cpp
-    tests/test_faultdetail.cpp
-    tests/test_composition.cpp
+    tests/unittests/test_timertable.cpp
+    tests/unittests/test_timerservice.cpp
+    tests/unittests/test_ports.cpp
+    tests/unittests/test_ports_stress.cpp
+    tests/unittests/test_activity.cpp
+    tests/unittests/test_gate.cpp
+    tests/unittests/test_gate_stress.cpp
+    tests/unittests/test_forcedplanner.cpp
+    tests/unittests/test_regularplanner.cpp
+    tests/unittests/test_eventloop.cpp
+    tests/unittests/test_faultrecorder.cpp
+    tests/unittests/test_faultrecorder_stress.cpp
+    tests/unittests/test_crashguard.cpp
+    tests/unittests/test_policy.cpp
+    tests/unittests/test_faultdetail.cpp
+    tests/unittests/test_composition.cpp
 )
-target_include_directories(ubisum_tests PRIVATE fakes tests)
+target_include_directories(ubisum_tests PRIVATE fakes tests/unittests)
 # White-box tests of the dispatch (test_dispatch.cpp) see the core's private headers.
 target_include_directories(ubisum_tests PRIVATE ${CORE_DIR}/src)
 target_link_libraries(ubisum_tests PRIVATE core GTest::gtest_main Threads::Threads)
@@ -171,7 +171,7 @@ foreach(check IN LISTS UBISUM_TABLE_CHECKS)
         list(GET parts 1 define)
     endif()
     set(target table_check_${problem})
-    add_executable(${target} EXCLUDE_FROM_ALL tests/table_check/table_check.cpp)
+    add_executable(${target} EXCLUDE_FROM_ALL tests/unittests/table_check/table_check.cpp)
     target_include_directories(${target} PRIVATE ${CORE_DIR}/src)
     target_compile_options(${target} PRIVATE ${UBISUM_WARNINGS})
     if(define)
