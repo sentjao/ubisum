@@ -144,6 +144,8 @@ add_executable(ubisum_tests
     tests/integrationtests/test_composition.cpp
     tests/integrationtests/test_assembly.cpp
     tests/integrationtests/test_faultreport.cpp
+    tests/integrationtests/test_processes.cpp
+    tests/integrationtests/test_loopstories.cpp
 )
 target_include_directories(ubisum_tests PRIVATE fakes tests/unittests)
 # White-box tests of the dispatch (test_dispatch.cpp) see the core's private headers.
