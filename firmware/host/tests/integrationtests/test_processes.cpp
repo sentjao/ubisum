@@ -483,16 +483,8 @@ TEST(Process, FaultReportWaitsForTheEndOfTheTrip)
     d.a->settle();
     d.a->auth.answerFound();
     d.a->settle();
-    while (d.w.clock.now < due + kMinute)   // a long ride: a key check every few minutes
-    {
-        d.a->advance(60);
-        if (d.a->sm.state() == State::Check)
-        {
-            d.a->auth.answerFound();
-            d.a->settle();
-        }
-        ASSERT_NE(d.a->sm.state(), State::Incident) << "the owner's key was not found";
-    }
+    d.a->rideWithTheOwnersKey(due + kMinute);   // a long ride: a key check every few minutes
+    ASSERT_FALSE(HasFatalFailure());
     EXPECT_EQ(d.w.outbox.countOf(MessageType::FaultReport), 0) << "no radio in a trip";
     EXPECT_FALSE(d.a->ts.isArmed(TimerType::FaultReport)) << "postponed: not armed";
 

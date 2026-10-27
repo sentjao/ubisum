@@ -516,6 +516,26 @@ public:
         settle();
     }
 
+    // A ride until `untilUs`: the device stays awake, and every key check
+    // finds the owner's token. A sleep planned on the way, or time standing
+    // still, fails the ride at once -- otherwise the caller's wait for the
+    // clock would spin for ever. The caller checks HasFatalFailure().
+    void rideWithTheOwnersKey(uint64_t untilUs)
+    {
+        while (w.clock.now < untilUs)
+        {
+            const uint64_t before = w.clock.now;
+            ASSERT_FALSE(advance(60).has_value()) << "a sleep planned in a ride";
+            ASSERT_GT(w.clock.now, before) << "time stood still";
+            if (sm.state() == State::Check)
+            {
+                auth.answerFound();
+                ASSERT_FALSE(settle().has_value()) << "a sleep planned in a ride";
+            }
+            ASSERT_EQ(sm.state(), State::Trip) << "the owner's key was not found";
+        }
+    }
+
     // --- Checks ---
 
     bool powerCut = false;  // A hook cut the power during the last run().

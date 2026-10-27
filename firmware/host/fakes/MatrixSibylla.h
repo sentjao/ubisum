@@ -14,6 +14,7 @@
 // test_assembly.cpp).
 
 #include "core/Event.h"
+#include "core/ICommandReply.h"
 #include "core/Types.h"
 
 #include <cstdint>
@@ -153,7 +154,10 @@ struct Outcome {
     State    state = State::Setup;
     Movement movement = Movement::Stopped;
     Say      say = Nothing;
+    uint8_t  nackReasons = 0;   // Nack: the reasons it may give, one bit each.
 };
+
+constexpr uint8_t reasonBit(NackReason r) { return static_cast<uint8_t>(1u << static_cast<unsigned>(r)); }
 
 // One cell: one outcome, or two ("A or B") -- which one depends on what the
 // cell reads (the length of the movement, the limit of an update, its result).
@@ -171,7 +175,14 @@ inline constexpr Outcome Eq{Outcome::Same};
 inline constexpr Outcome Send{Outcome::Same, State::Setup, Movement::Stopped, Outcome::Send};
 inline constexpr Outcome Postpone{Outcome::Same, State::Setup, Movement::Stopped, Outcome::Postpone};
 inline constexpr Outcome Ack{Outcome::Same, State::Setup, Movement::Stopped, Outcome::Ack};
-inline constexpr Outcome Nack{Outcome::Same, State::Setup, Movement::Stopped, Outcome::Nack};
+// NACK with its reason. Busy: an update command outside Guard. In Guard the
+// command's limit and the battery decide: too long a limit or too little
+// charge.
+inline constexpr Outcome NackBusy{Outcome::Same, State::Setup, Movement::Stopped, Outcome::Nack,
+                                  reasonBit(NackReason::Busy)};
+inline constexpr Outcome NackLimitOrBattery{Outcome::Same, State::Setup, Movement::Stopped, Outcome::Nack,
+                                            static_cast<uint8_t>(reasonBit(NackReason::InvalidLimit) |
+                                                                 reasonBit(NackReason::LowBattery))};
 inline constexpr Outcome Depl{Outcome::ToDepleted};
 inline constexpr Outcome Restore{Outcome::Restore};
 inline constexpr Outcome Refused{Outcome::Refused};
@@ -236,8 +247,8 @@ inline constexpr Row kMatrix[] = {
                                 Refused}},
     {Ev::CmdCloseIncident,     {Ign, Ack, Ack, Ack, Ack, Ack, go(Ch,Mv), go(Gu,St), go(Gu,St), Ack, Refused}},
     {Ev::CmdSetConfig,         {Ign, Eq, Eq, Eq, Eq, Eq, Eq, Eq, Eq, Eq, Refused}},
-    {Ev::CmdOta,               {Ign, either(go(Sv,St), Nack), Nack, Nack, Nack, Nack, Nack, Nack, Nack, Nack,
-                                Refused}},
+    {Ev::CmdOta,               {Ign, either(go(Sv,St), NackLimitOrBattery), NackBusy, NackBusy, NackBusy,
+                                NackBusy, NackBusy, NackBusy, NackBusy, NackBusy, Refused}},
     {Ev::CmdPing,              {Ign, Ack, Ack, Ack, Ack, Ack, Ack, Ack, Ack, Ack, Refused}},
 };
 

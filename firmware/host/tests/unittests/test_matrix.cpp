@@ -11,6 +11,7 @@
 #include "MatrixOutcome.h"
 #include "MatrixSibylla.h"
 #include "Rig.h"
+#include "core/loop/LoopConfig.h"
 #include <gtest/gtest.h>
 
 #include <functional>
@@ -392,6 +393,9 @@ const Branch kBranches[] = {
     {"UpdateRefusedOnALowBattery", Col::Guard, Ev::CmdOta, true,
      [](Rig& r) { r.toGuard(); r.power.updateAllowed = false; },
      [](Rig& r) { r.command(EventType::CmdOta); }},
+    {"UpdateRefusedForTooLongALimit", Col::Guard, Ev::CmdOta, true,
+     [](Rig& r) { r.toGuard(); r.ota.limitUs = kMaxAwakeServiceUs; },
+     [](Rig& r) { r.command(EventType::CmdOta); }},
 };
 
 const Row& rowOf(Ev e)
@@ -514,6 +518,105 @@ const KeyActions kKeyActions[] = {
 };
 
 } // namespace
+
+// The oracle itself: a wrong outcome must not pass. Each case spoils one thing
+// a command cell must do -- the trace of a real event, then one detail
+// changed -- and the oracle must name it.
+namespace {
+
+struct Command {
+    Rig    r;
+    Trace  before;
+    After  after;
+    CmdSeq seq = 0;
+};
+
+void runCommand(Command& c, Col col, EventType type)
+{
+    reachPair(c.r, col);
+    c.before = traceOf(c.r);
+    c.r.journal.clear();
+    c.seq = c.r.command(type);
+    c.after = afterOf(c.r);
+}
+
+// The journal of the event with every call that starts with `from` replaced
+// by `to`, or removed if `to` is empty.
+CallJournal changed(const CallJournal& j, const std::string& from, const std::string& to)
+{
+    CallJournal out;
+    for (const std::string& call : j.calls)
+    {
+        if (call.rfind(from, 0) != 0)
+        {
+            out.calls.push_back(call);
+        }
+        else if (!to.empty())
+        {
+            out.calls.push_back(to);
+        }
+    }
+    return out;
+}
+
+} // namespace
+
+TEST(MatrixOutcome, RejectsAWrongOutcome)
+{
+    Command ping;
+    runCommand(ping, Col::Guard, EventType::CmdPing);
+    const std::string n = std::to_string(ping.seq);
+    ASSERT_EQ(mismatch(Ack, Ev::CmdPing, Col::Guard, ping.before, ping.after), "") << "the real outcome";
+
+    const auto rejected = [&](const After& a, const char* what) {
+        EXPECT_NE(mismatch(Ack, Ev::CmdPing, Col::Guard, ping.before, a), "") << what;
+    };
+    After a = ping.after;
+    a.trace.lastCmdSeq = ping.before.lastCmdSeq;
+    rejected(a, "not accepted");
+
+    const CallJournal noSnapshot = changed(*ping.after.journal, "persist(", "");
+    a = ping.after;
+    a.journal = &noSnapshot;
+    rejected(a, "no snapshot with the command's number");
+
+    const CallJournal noReply = changed(*ping.after.journal, "ack(", "");
+    a = ping.after;
+    a.journal = &noReply;
+    rejected(a, "no reply");
+
+    const CallJournal otherNumber = changed(*ping.after.journal, "ack(", "ack(" + std::to_string(ping.seq + 1) + ")");
+    a = ping.after;
+    a.journal = &otherNumber;
+    rejected(a, "a reply to another number");
+
+    CallJournal twoReplies = *ping.after.journal;
+    twoReplies.calls.push_back("ack(" + n + ")");
+    a = ping.after;
+    a.journal = &twoReplies;
+    rejected(a, "two replies");
+
+    const CallJournal nackInstead = changed(*ping.after.journal, "ack(", "nack(" + n + ",Busy)");
+    a = ping.after;
+    a.journal = &nackInstead;
+    rejected(a, "NACK where the cell says ACK");
+
+    Command ota;
+    runCommand(ota, Col::TripMoving, EventType::CmdOta);
+    ASSERT_EQ(mismatch(NackBusy, Ev::CmdOta, Col::TripMoving, ota.before, ota.after), "") << "the real outcome";
+    const CallJournal otherReason =
+        changed(*ota.after.journal, "nack(", "nack(" + std::to_string(ota.seq) + ",InvalidConfig)");
+    a = ota.after;
+    a.journal = &otherReason;
+    EXPECT_NE(mismatch(NackBusy, Ev::CmdOta, Col::TripMoving, ota.before, a), "") << "another reason";
+
+    Command setup;
+    runCommand(setup, Col::Setup, EventType::CmdPing);
+    ASSERT_EQ(mismatch(Ign, Ev::CmdPing, Col::Setup, setup.before, setup.after), "") << "the real outcome";
+    a = setup.after;
+    a.trace.lastCmdSeq = setup.before.lastCmdSeq + 1;
+    EXPECT_NE(mismatch(Ign, Ev::CmdPing, Col::Setup, setup.before, a), "") << "accepted while ignored";
+}
 
 TEST(Matrix, KeyActionsOfCells)
 {

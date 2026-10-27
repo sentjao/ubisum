@@ -38,6 +38,17 @@ struct After {
     std::optional<uint64_t> faultReportDeadlineUs;   // Nothing: not armed.
 };
 
+inline bool isCommand(Ev e)
+{
+    return e == Ev::CmdStolen || e == Ev::CmdCloseIncident || e == Ev::CmdSetConfig || e == Ev::CmdOta ||
+           e == Ev::CmdPing;
+}
+
+inline bool endsWith(const std::string& s, const std::string& tail)
+{
+    return s.size() >= tail.size() && s.compare(s.size() - tail.size(), tail.size(), tail) == 0;
+}
+
 inline const RestoreExpect* restoreOf(Col frozenIn)
 {
     for (const RestoreExpect& r : kRestore)
@@ -81,6 +92,7 @@ inline std::string mismatch(const Outcome& o, Ev ev, Col frozenIn, const Trace& 
         case Outcome::Ign:
             need(t.ignored == b.ignored + 1, "not counted as Ign");
             need(t.power == b.power, "the power mode changed");
+            need(t.lastCmdSeq == b.lastCmdSeq, "a command accepted while ignored");
             samePosition();
             noCalls();
             break;
@@ -131,6 +143,46 @@ inline std::string mismatch(const Outcome& o, Ev ev, Col frozenIn, const Trace& 
             break;
     }
 
+    // A command that reaches a cell is accepted, whatever the cell does with
+    // it: the counter moves to its number in the same write as the snapshot,
+    // and exactly one reply goes to that number -- an ACK, or a NACK with the
+    // reason the cell gives. Ignored in Setup and refused in Depleted it is
+    // not accepted (checked above).
+    if (isCommand(ev) && o.kind != Outcome::Ign && o.kind != Outcome::Refused)
+    {
+        const CmdSeq seq = b.lastCmdSeq + 1;
+        const std::string number = std::to_string(seq);
+        need(t.lastCmdSeq == seq, "the command was not accepted");
+        bool written = false;
+        for (const std::string& call : j.calls)
+        {
+            if (call.rfind("persist(", 0) == 0 && endsWith(call, " cmd=" + number + ")"))
+            {
+                written = true;
+            }
+        }
+        need(written, "the command's number is not in the snapshot:\n" + j.dump());
+        const int replies = j.countOf("ack(") + j.countOf("nack(");
+        need(replies == 1, std::to_string(replies) + " replies:\n" + j.dump());
+        if (o.say == Outcome::Nack)
+        {
+            bool named = false;
+            for (unsigned r = 0; r < 8; ++r)
+            {
+                if ((o.nackReasons & (1u << r)) != 0 &&
+                    j.has("nack(" + number + "," + nackReasonName(static_cast<NackReason>(r)) + ")"))
+                {
+                    named = true;
+                }
+            }
+            need(named, "no NACK to " + number + " with the cell's reason:\n" + j.dump());
+        }
+        else
+        {
+            need(j.has("ack(" + number + ")"), "no ACK to " + number + ":\n" + j.dump());
+        }
+    }
+
     if (o.kind != Outcome::Same)
         return out;
 
@@ -153,11 +205,8 @@ inline std::string mismatch(const Outcome& o, Ev ev, Col frozenIn, const Trace& 
             need(!deadline.has_value(), "re-armed: a postponed notice stays unarmed");
             break;
         case Outcome::Ack:
-            need(j.has("ack("), "no ACK:\n" + j.dump());
-            break;
         case Outcome::Nack:
-            need(j.has("nack("), "no NACK:\n" + j.dump());
-            break;
+            break;   // The command rule above.
     }
     return out;
 }

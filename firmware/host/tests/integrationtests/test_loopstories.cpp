@@ -25,22 +25,6 @@ uint64_t heartbeatDeadline(const World& w)
     return w.rtc.entries[entryId(TimerType::Heartbeat)].deadlineUs;
 }
 
-// A ride: every key check finds the owner's token.
-void ride(Assembly& a, uint64_t forUs)
-{
-    const uint64_t until = a.w.clock.now + forUs;
-    while (a.w.clock.now < until)
-    {
-        a.advance(60);
-        if (a.sm.state() == State::Check)
-        {
-            a.auth.answerFound();
-            a.settle();
-        }
-        ASSERT_EQ(a.sm.state(), State::Trip) << "the owner's key was not found";
-    }
-}
-
 }  // namespace
 
 // The alarm rings twice for one deadline (the esp_timer task and a late
@@ -159,7 +143,8 @@ TEST(LoopStory, LongTripEndsInARegularSleep)
     World w;
     auto a = boot(w);
     a->toTripMoving();
-    ride(*a, kMaxAwakeInPositionUs + 5 * kMinute);
+    a->rideWithTheOwnersKey(w.clock.now + kMaxAwakeInPositionUs + 5 * kMinute);
+    ASSERT_FALSE(HasFatalFailure());
     a->post(Event::motionStopped());
     a->settle();
     a->advance(61);
