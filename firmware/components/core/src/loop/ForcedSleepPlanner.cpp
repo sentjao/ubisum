@@ -8,7 +8,7 @@ namespace ubisum
     GuardLimits ForcedSleepPlanner::limitsNow() const
     {
         return guardLimitsFor(machine_.state(), machine_.movement(), machine_.powerMode(),
-                              power_.externalPower(), config_.maxAwakeServiceUs);
+                              power_.externalPower());
     }
 
     void ForcedSleepPlanner::track(uint64_t nowUs)
@@ -71,8 +71,13 @@ namespace ubisum
             return forcedPlan(nowUs, ForcedCause::OperationStuck);
         }
 
-        // Layer 3: the awake limits of the current position.
-        const GuardLimits lim = limitsNow();
+        // Layer 3: the awake limits of the current position -- the ones
+        // track() read and started the counts against. Reading them again here
+        // could see external power changed by its task in between: limits
+        // that never applied would meet counts that were not restarted for
+        // them. A later change wakes the loop, and the next track() starts
+        // the counts over first.
+        const GuardLimits& lim = lastLimits_;
         if (lim.maxAwakeInPositionUs && nowUs - stateStartUs_ >= *lim.maxAwakeInPositionUs)
         {
             return forcedPlan(nowUs, ForcedCause::AwakeInPositionLimit);
@@ -113,7 +118,9 @@ namespace ubisum
             consider(*g);
         }
 
-        const GuardLimits lim = limitsNow();
+        // The limits of this pass, as in plan(): no event was handled since,
+        // so only external power could differ, and its change wakes the loop.
+        const GuardLimits& lim = lastLimits_;
         if (lim.maxAwakeInPositionUs)
         {
             consider(stateStartUs_ + *lim.maxAwakeInPositionUs);

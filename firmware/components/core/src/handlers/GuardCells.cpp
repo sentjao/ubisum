@@ -1,4 +1,5 @@
 #include "Cells.h"
+#include "core/loop/LoopConfig.h"
 
 namespace ubisum::handlers {
 
@@ -12,7 +13,7 @@ void startUpdate(Ctx& c, const Event& e) {
     const CmdSeq seq = e.cmdSeq();
     c.acceptCommand(seq);
     const uint64_t limit = c.updateLimitUs(seq);
-    if (limit >= c.config().maxAwakeServiceUs)
+    if (limit >= kMaxAwakeServiceUs)
     {
         c.nack(seq, NackReason::InvalidLimit);
         return;

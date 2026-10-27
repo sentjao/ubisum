@@ -16,8 +16,6 @@ struct MachineConfig {
     uint64_t tripRecheckUs        = minutesToUs(5);   // tripRecheckMin
     uint64_t autoSleepDelayUs     = secondsToUs(60);  // autoSleepDelayS
     uint64_t parkingFixDelayUs    = minutesToUs(10);  // parkingFixDelayMin
-    // maxAwakeMs(Service). TODO(bench): measure; placeholder.
-    uint64_t maxAwakeServiceUs    = minutesToUs(15);
     // Fault report (spec change Ch3 10.3): an ordinary fault waits this long
     // so that a burst goes as one report; after a report the next one is not
     // due before faultReportMinIntervalH.

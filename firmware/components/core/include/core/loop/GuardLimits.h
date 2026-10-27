@@ -26,10 +26,7 @@ struct GuardLimits {
 // is present (decision F1, F6, G5). The axes are passed directly rather than a
 // Position so the loop does not depend on the whole StateMachine header; the
 // function uses only the axes, never the reason set.
-//
-// maxAwakeServiceUs is MachineConfig's Service ceiling, passed in because it is
-// business-tunable.
 GuardLimits guardLimitsFor(State state, Movement movement, PowerMode power,
-                           bool externalPower, uint64_t maxAwakeServiceUs);
+                           bool externalPower);
 
 } // namespace ubisum

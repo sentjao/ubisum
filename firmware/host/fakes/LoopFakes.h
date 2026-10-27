@@ -505,7 +505,11 @@ private:
 class FakeExternalPower : public IExternalPower {
 public:
     bool external = false;
-    bool externalPower() const override { return external; }
+    std::function<void()> onRead;   // runs before each read (e.g. unplug "between" reads)
+    bool externalPower() const override {
+        if (onRead) onRead();
+        return external;
+    }
 };
 
 class FakeTimerSchedule : public ITimerSchedule {

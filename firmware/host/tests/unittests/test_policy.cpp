@@ -5,10 +5,9 @@
 
 using namespace ubisum;
 
-namespace { constexpr uint64_t kSvc = minutesToUs(15); }
 
 TEST(GuardLimits, GuardIsSleeping) {
-    auto g = guardLimitsFor(State::Guard, Movement::Stopped, PowerMode::Normal, false, kSvc);
+    auto g = guardLimitsFor(State::Guard, Movement::Stopped, PowerMode::Normal, false);
     ASSERT_TRUE(g.maxIdleUs.has_value());
     EXPECT_EQ(*g.maxIdleUs, kMaxIdleUs);
     EXPECT_EQ(*g.maxAwakeInPositionUs, kMaxAwakeInPositionUs);
@@ -16,7 +15,7 @@ TEST(GuardLimits, GuardIsSleeping) {
 }
 
 TEST(GuardLimits, CheckHasStateDurationOnly) {
-    auto g = guardLimitsFor(State::Check, Movement::Moving, PowerMode::Normal, false, kSvc);
+    auto g = guardLimitsFor(State::Check, Movement::Moving, PowerMode::Normal, false);
     EXPECT_FALSE(g.maxIdleUs.has_value());
     EXPECT_FALSE(g.maxAwakeInPositionUs.has_value());
     ASSERT_TRUE(g.maxStateDurationUs.has_value());
@@ -24,22 +23,22 @@ TEST(GuardLimits, CheckHasStateDurationOnly) {
 }
 
 TEST(GuardLimits, DepletedOverridesState) {
-    auto g = guardLimitsFor(State::Trip, Movement::Moving, PowerMode::Depleted, false, kSvc);
+    auto g = guardLimitsFor(State::Trip, Movement::Moving, PowerMode::Depleted, false);
     EXPECT_TRUE(g.maxIdleUs.has_value());  // sleeping limits regardless of Trip
 }
 
 TEST(GuardLimits, SetupSplitByExternalPower) {
-    auto on  = guardLimitsFor(State::Setup, Movement::Stopped, PowerMode::Normal, true, kSvc);
+    auto on  = guardLimitsFor(State::Setup, Movement::Stopped, PowerMode::Normal, true);
     EXPECT_FALSE(on.maxIdleUs.has_value());           // plugged: no ceiling (G5)
     EXPECT_FALSE(on.maxAwakeInPositionUs.has_value());
-    auto off = guardLimitsFor(State::Setup, Movement::Stopped, PowerMode::Normal, false, kSvc);
+    auto off = guardLimitsFor(State::Setup, Movement::Stopped, PowerMode::Normal, false);
     EXPECT_TRUE(off.maxIdleUs.has_value());            // off power: guarded
 }
 
-TEST(GuardLimits, ServiceUsesConfiguredCeiling) {
-    auto g = guardLimitsFor(State::Service, Movement::Stopped, PowerMode::Normal, false, kSvc);
+TEST(GuardLimits, ServiceUsesItsCeilingConstant) {
+    auto g = guardLimitsFor(State::Service, Movement::Stopped, PowerMode::Normal, false);
     ASSERT_TRUE(g.maxStateDurationUs.has_value());
-    EXPECT_EQ(*g.maxStateDurationUs, kSvc);
+    EXPECT_EQ(*g.maxStateDurationUs, kMaxAwakeServiceUs);
 }
 
 // Consistency invariant (spec section 11.2): any position with a state-duration
@@ -51,7 +50,7 @@ TEST(Consistency, StateDurationImpliesNoDeepSleep) {
     for (State s : states)
         for (Movement m : moves)
             for (bool ext : {false, true}) {
-                auto g = guardLimitsFor(s, m, PowerMode::Normal, ext, kSvc);
+                auto g = guardLimitsFor(s, m, PowerMode::Normal, ext);
                 if (g.maxStateDurationUs.has_value()) {
                     EXPECT_FALSE(deepSleepAllowed(s, m, PowerMode::Normal, ext))
                         << "state=" << static_cast<int>(s);
@@ -78,7 +77,7 @@ TEST(SleepPolicy, Table) {
 // The other half -- "maxAwakeInPositionUs >= the longest honest operation chain
 // (ModemFirstAttach + Session + XtraDownload + ParkingFix)" -- cannot be
 // asserted until those per-operation business limits are measured on the board
-// (spec 12.2, "замерить"); comparing against maxAwakeServiceUs was not that
+// (spec 12.2, "замерить"); comparing against kMaxAwakeServiceUs was not that
 // invariant (review-2 K14). Left as documented debt, not a misleading check.
 TEST(Consistency, IdleLimitSitsAboveTheSleepFloor) {
     EXPECT_GT(kMaxIdleUs, kMinSleepUs);

@@ -1,6 +1,7 @@
 // Rules of spec 5.2, section 12, tests 3-17 (scenarios are in test_scenarios.cpp).
 
 #include "Rig.h"
+#include "core/loop/LoopConfig.h"
 #include "core/loop/TimerTable.h"
 #include <gtest/gtest.h>
 #include <type_traits>
@@ -888,7 +889,7 @@ TEST(Ota, TimeoutWithoutFinished) {
 TEST(Ota, LimitTooLongIsRefused) {
     Rig r;
     r.toGuard();
-    r.ota.limitUs = r.config.config.maxAwakeServiceUs;
+    r.ota.limitUs = kMaxAwakeServiceUs;
     const CmdSeq seq = r.command(EventType::CmdOta);
     EXPECT_EQ(r.sm.state(), State::Guard);
     EXPECT_TRUE(r.journal.has("nack(" + std::to_string(seq) + ",InvalidLimit)"));

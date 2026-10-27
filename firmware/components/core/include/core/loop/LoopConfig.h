@@ -40,6 +40,14 @@ inline constexpr uint64_t kMaxIdleUs            = secondsToUs(20);
 inline constexpr uint64_t kMaxAwakeInPositionUs = minutesToUs(30);
 inline constexpr uint64_t kCheckStateDurationUs = secondsToUs(60);  // Check (F1).
 
+// The ceiling of one stay in Service: the longest honest firmware update. A
+// code constant like the others, not a setting: a ceiling the server could
+// change in the middle of an update would restart the count (the limits that
+// apply changed) and quietly extend it. The update command's own limit must
+// be below it, or the machine refuses the command. TODO(bench): measure; this
+// value is a placeholder.
+inline constexpr uint64_t kMaxAwakeServiceUs = minutesToUs(15);
+
 // After a service operation overruns its guard the loop asks it to recover;
 // if it is still busy this much later, forced sleep (decision F15).
 inline constexpr uint64_t kOperationGraceUs = secondsToUs(5);

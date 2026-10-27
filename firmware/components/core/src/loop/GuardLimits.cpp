@@ -22,7 +22,7 @@ GuardLimits incidentLimits(Movement m) {
     unreachable();
 }
 
-GuardLimits normalLimits(State s, Movement m, bool externalPower, uint64_t maxAwakeServiceUs) {
+GuardLimits normalLimits(State s, Movement m, bool externalPower) {
     switch (s) {
         case State::Setup:
             // On external power SETUP stays awake on purpose (G5); off power it
@@ -37,7 +37,7 @@ GuardLimits normalLimits(State s, Movement m, bool externalPower, uint64_t maxAw
         case State::Incident:
             return incidentLimits(m);
         case State::Service:
-            return {std::nullopt, std::nullopt, maxAwakeServiceUs};
+            return {std::nullopt, std::nullopt, kMaxAwakeServiceUs};
     }
     unreachable();
 }
@@ -45,13 +45,13 @@ GuardLimits normalLimits(State s, Movement m, bool externalPower, uint64_t maxAw
 } // namespace
 
 GuardLimits guardLimitsFor(State state, Movement movement, PowerMode power,
-                           bool externalPower, uint64_t maxAwakeServiceUs) {
+                           bool externalPower) {
     switch (power) {
         case PowerMode::Depleted:
             // The power mode has priority over the state (HLD section 5.1).
             return sleeping();
         case PowerMode::Normal:
-            return normalLimits(state, movement, externalPower, maxAwakeServiceUs);
+            return normalLimits(state, movement, externalPower);
     }
     unreachable();
 }

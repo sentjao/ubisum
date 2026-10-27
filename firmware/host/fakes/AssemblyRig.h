@@ -633,7 +633,7 @@ public:
     // The loop around it.
     FakeExternalPower   external;
     ForcedSleepState    forcedState{w.forcedSleep};
-    ForcedSleepPlanner  forced{sm, external, reg, forcedState, config.config};
+    ForcedSleepPlanner  forced{sm, external, reg, forcedState};
     RegularSleepPlanner regular{ports, reg, sm, external, ts};
     FakeWatchdog        watchdog;
     FakeBreadcrumb      crumb;

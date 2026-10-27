@@ -13,8 +13,7 @@ struct Fix {
     FakeExternalPower power;
     ForcedSleepData fsd;
     ForcedSleepState forced{fsd};
-    MachineConfig cfg;
-    ForcedSleepPlanner planner{machine, power, reg, forced, cfg};
+    ForcedSleepPlanner planner{machine, power, reg, forced};
 };
 }  // namespace
 
@@ -101,6 +100,36 @@ TEST(ForcedPlanner, SetupOffTheChargerCountsFromThatMoment)
     EXPECT_FALSE(f.planner.plan(unplugged).has_value()) << "the charger time counted as idle";
     EXPECT_FALSE(f.planner.plan(unplugged + kMaxIdleUs - 1).has_value());
     auto p = f.planner.plan(unplugged + kMaxIdleUs);
+    ASSERT_TRUE(p.has_value());
+    EXPECT_EQ(p->forcedCause(), ForcedCause::IdleLimit);
+}
+
+// The charger is pulled by another task between two reads of one pass. The
+// pass keeps the limits it started with: no limit that never applied meets a
+// count that was not restarted for it. The next pass restarts the count.
+TEST(ForcedPlanner, UnplugBetweenTwoReadsOfOnePassIsSeenNextPass)
+{
+    Fix f;
+    f.machine.st = State::Setup;
+    f.power.external = true;
+    EXPECT_FALSE(f.planner.plan(0).has_value());
+    const uint64_t later = 31ULL * 60 * 1'000'000;   // past the 30 min ceiling
+    // A second read in the same pass would already see the charger gone.
+    int reads = 0;
+    f.power.onRead = [&] {
+        if (++reads == 2)
+        {
+            f.power.external = false;
+        }
+    };
+    EXPECT_FALSE(f.planner.plan(later).has_value()) << "limits read twice in one pass";
+    const auto wait = f.planner.nextCheckTimeout(later);
+    EXPECT_FALSE(wait.has_value() && *wait <= later) << "a limit of the next pass, already due";
+    f.power.onRead = nullptr;
+    f.power.external = false;   // it was pulled during that pass, after its one read
+    EXPECT_FALSE(f.planner.plan(later).has_value()) << "the next pass must restart the count";
+    EXPECT_FALSE(f.planner.plan(later + kMaxIdleUs - 1).has_value());
+    auto p = f.planner.plan(later + kMaxIdleUs);
     ASSERT_TRUE(p.has_value());
     EXPECT_EQ(p->forcedCause(), ForcedCause::IdleLimit);
 }

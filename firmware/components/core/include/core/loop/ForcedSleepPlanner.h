@@ -28,10 +28,9 @@ namespace ubisum {
 class ForcedSleepPlanner : public ISleepPlanner {
 public:
     ForcedSleepPlanner(IMachine& machine, IExternalPower& power,
-                       ActivityRegistry& registry, ForcedSleepState& forced,
-                       const MachineConfig& config)
+                       ActivityRegistry& registry, ForcedSleepState& forced)
         : machine_(machine), power_(power), registry_(registry),
-          forced_(forced), config_(config) {}
+          forced_(forced) {}
 
     std::optional<SleepPlan> plan(uint64_t nowUs) override;
     std::optional<uint64_t>  nextCheckTimeout(uint64_t nowUs) override;
@@ -40,7 +39,9 @@ private:
     GuardLimits limitsNow() const;
     // Starts the counts over on the first call, on a position change and on a
     // change of the limits that apply; keeps them otherwise. Call once at the
-    // top of plan().
+    // top of plan(). The limits it reads are the ones the whole pass uses
+    // (lastLimits_): external power is set by another task and may change
+    // between two reads.
     void track(uint64_t nowUs);
     SleepPlan forcedPlan(uint64_t nowUs, ForcedCause cause) const;
 
@@ -48,7 +49,6 @@ private:
     IExternalPower&        power_;
     ActivityRegistry&    registry_;
     ForcedSleepState&    forced_;
-    const MachineConfig& config_;
 
     bool      started_   = false;
     State     lastState_    = State::Setup;
