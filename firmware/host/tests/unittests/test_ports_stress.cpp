@@ -25,7 +25,7 @@ TEST(PortStress, LastStateArrivesAndOrderHolds) {
     std::atomic<bool> done{false};
     std::thread source([&] {
         for (int i = 0; i < kPosts; ++i) {
-            motion.post(i % 2 == 0 ? Event::motionStarted() : Event::motionStopped());
+            motion.post(i % 2 == 0 ? Event::createMotionStarted() : Event::createMotionStopped());
         }
         done = true;
         wake.ring();

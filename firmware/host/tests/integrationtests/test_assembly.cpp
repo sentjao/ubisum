@@ -54,7 +54,7 @@ TEST(Assembly, StartBindingThenResetRestoresGuard) {
     World w;
     {
         auto a = boot(w, Assembly::fresh());
-        a->post(Event::bindingComplete());
+        a->post(Event::createBindingComplete());
         const std::optional<SleepPlan> p = a->settle();
         a->expectPosition(State::Guard, Movement::Stopped);
         EXPECT_EQ(a->countOf(MessageType::Hello), 1);
@@ -126,7 +126,7 @@ TEST(Assembly, OpenKeySearchOperationKeepsTheLoopAwake) {
     Assembly::Options o;
     o.threaded = true;
     auto a = boot(w, Assembly::fresh(), o);
-    a->post(Event::bindingComplete());
+    a->post(Event::createBindingComplete());
     const std::optional<SleepPlan> first = a->loop.runUntilSleep();
     ASSERT_TRUE(first.has_value()) << "nothing busy: Guard sleeps at once";
     a->expectPosition(State::Guard, Movement::Stopped);
@@ -233,11 +233,11 @@ void dueNow(Assembly& a, TimerType t)
 void toIncidentWithSearch(Assembly& a, Col c)
 {
     a.toIncidentStopped();
-    a.post(Event::motionStarted());
+    a.post(Event::createMotionStarted());
     a.settle();
     if (c == Col::IncMoving)
         return;
-    a.post(Event::motionStopped());
+    a.post(Event::createMotionStopped());
     a.settle();
     if (c == Col::IncStopped)
         return;
@@ -250,9 +250,9 @@ void toIncidentWithSearch(Assembly& a, Col c)
 void toIncidentMovingUnconfirmed(Assembly& a)
 {
     a.toGuard();
-    a.post(Event::motionStarted());
+    a.post(Event::createMotionStarted());
     a.settle();
-    a.post(Event::tamperA());
+    a.post(Event::createTamperA());
     a.settle();
 }
 
@@ -297,8 +297,8 @@ void arrive(Assembly& a, Ev e)
     const auto keyAnswer = [&](bool found) {
         if (a.auth.order() == 0)
         {
-            a.post(found ? Event::movementAllowed(0x7fffffffu, KeyKind::Token, 7)
-                         : Event::movementUnverifiable(0x7fffffffu));
+            a.post(found ? Event::createMovementAllowed(0x7fffffffu, KeyKind::Token, 7)
+                         : Event::createMovementUnverifiable(0x7fffffffu));
         }
         else if (found)
         {
@@ -310,24 +310,24 @@ void arrive(Assembly& a, Ev e)
         }
     };
     switch (e) {
-        case Ev::BindingComplete:           a.post(Event::bindingComplete()); return;
-        case Ev::MotionStarted:             a.post(Event::motionStarted()); return;
-        case Ev::MotionStopped:             a.post(Event::motionStopped()); return;
+        case Ev::BindingComplete:           a.post(Event::createBindingComplete()); return;
+        case Ev::MotionStarted:             a.post(Event::createMotionStarted()); return;
+        case Ev::MotionStopped:             a.post(Event::createMotionStopped()); return;
         case Ev::MovementAllowed:           keyAnswer(true); return;
         case Ev::MovementUnverifiable:      keyAnswer(false); return;
-        case Ev::TamperA:                   a.post(Event::tamperA()); return;
-        case Ev::TamperB:                   a.post(Event::tamperB()); return;
-        case Ev::BatteryLow:                a.post(Event::batteryLow()); return;
-        case Ev::BatteryReserve:            a.post(Event::batteryReserve()); return;
-        case Ev::BatteryRecovered:          a.post(Event::batteryRecovered()); return;
-        case Ev::OtaFinished:               a.post(Event::otaFinished(OtaOutcome::Error)); return;
+        case Ev::TamperA:                   a.post(Event::createTamperA()); return;
+        case Ev::TamperB:                   a.post(Event::createTamperB()); return;
+        case Ev::BatteryLow:                a.post(Event::createBatteryLow()); return;
+        case Ev::BatteryReserve:            a.post(Event::createBatteryReserve()); return;
+        case Ev::BatteryRecovered:          a.post(Event::createBatteryRecovered()); return;
+        case Ev::OtaFinished:               a.post(Event::createOtaFinished(OtaOutcome::Error)); return;
         case Ev::CmdStolen:                 a.command(EventType::CmdStolen); return;
         case Ev::CmdCloseIncident:          a.command(EventType::CmdCloseIncident); return;
         case Ev::CmdSetConfig:              a.command(EventType::CmdSetConfig); return;
         case Ev::CmdOta:                    a.command(EventType::CmdOta); return;
         case Ev::CmdPing:                   a.command(EventType::CmdPing); return;
-        case Ev::ExternalPowerConnected:    a.post(Event::externalPowerConnected()); return;
-        case Ev::ExternalPowerDisconnected: a.post(Event::externalPowerDisconnected()); return;
+        case Ev::ExternalPowerConnected:    a.post(Event::createExternalPowerConnected()); return;
+        case Ev::ExternalPowerDisconnected: a.post(Event::createExternalPowerDisconnected()); return;
         case Ev::FaultRecorded:
             a.recordFault(FaultKind::OperationTimeout, static_cast<uint16_t>(OperationKind::GnssFix));
             return;
@@ -416,7 +416,7 @@ void expectSound(const Assembly& a)
 // Depleted: the loop sleeps with every timer cancelled.
 void freeze(Assembly& a)
 {
-    a.post(Event::batteryReserve());
+    a.post(Event::createBatteryReserve());
     const std::optional<SleepPlan> asleep = a.settle();
     ASSERT_EQ(a.sm.powerMode(), PowerMode::Depleted);
     EXPECT_TRUE(asleep.has_value()) << "Depleted sleeps in any position";

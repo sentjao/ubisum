@@ -92,25 +92,25 @@ private:
                                                                     : static_cast<AuthOp>(pick(1000) + 1);
         const CmdSeq seq = r.sm.lastCmdSeq() + 1;
         switch (pick(20)) {
-            case 0:  return Event::bindingComplete();
+            case 0:  return Event::createBindingComplete();
             case 1:
-            case 2:  return Event::motionStarted();
+            case 2:  return Event::createMotionStarted();
             case 3:
-            case 4:  return Event::motionStopped();
-            case 5:  return Event::movementAllowed(op, pick(2) == 0 ? KeyKind::Token : KeyKind::Phone, 7);
-            case 6:  return Event::movementUnverifiable(op);
-            case 7:  return pick(2) == 0 ? Event::tamperA() : Event::tamperB();
-            case 8:  return Event::batteryLow();
-            case 9:  return pick(4) == 0 ? Event::batteryReserve() : Event::batteryRecovered();
-            case 10: return Event::otaFinished(static_cast<OtaOutcome>(pick(5)));
-            case 11: return Event::command(static_cast<EventType>(
+            case 4:  return Event::createMotionStopped();
+            case 5:  return Event::createMovementAllowed(op, pick(2) == 0 ? KeyKind::Token : KeyKind::Phone, 7);
+            case 6:  return Event::createMovementUnverifiable(op);
+            case 7:  return pick(2) == 0 ? Event::createTamperA() : Event::createTamperB();
+            case 8:  return Event::createBatteryLow();
+            case 9:  return pick(4) == 0 ? Event::createBatteryReserve() : Event::createBatteryRecovered();
+            case 10: return Event::createOtaFinished(static_cast<OtaOutcome>(pick(5)));
+            case 11: return Event::createCommand(static_cast<EventType>(
                                 static_cast<int>(EventType::CmdStolen) + pick(5)), seq);
             case 12:
                 // A fault: the record now holds something, sometimes urgent;
                 // sometimes the sending side has emptied it meanwhile.
                 r.faults.outstanding = pick(4) != 0;
                 r.faults.newDegrading = r.faults.outstanding && pick(3) == 0;
-                return Event::faultRecorded();
+                return Event::createFaultRecorded();
             default: return timerEvent(r);
         }
     }
@@ -120,12 +120,12 @@ private:
     Event timerEvent(Rig& r) {
         const auto t = static_cast<TimerType>(pick(static_cast<int>(kTimerTypeCount)));
         if (!r.timers.armed(t) || pick(8) == 0)
-            return Event::timer(t);
+            return Event::createTimer(t);
         if (r.timers.deadline(t) > r.clock.now)
         {
             r.clock.now = r.timers.deadline(t);
         }
-        return Event::timer(t);
+        return Event::createTimer(t);
     }
 
     std::mt19937 rng_;
@@ -224,7 +224,7 @@ TEST(Invariants, RandomSequences) {
         Rig r;
         Driver d(seed);
         r.startFresh();
-        r.handle(Event::bindingComplete());
+        r.handle(Event::createBindingComplete());
         std::set<IncidentId> open;
         size_t seen = 0;
         for (int i = 0; i < 1000; ++i) {

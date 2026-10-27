@@ -45,7 +45,7 @@ TEST(RegularPlanner, PlanWithoutDeadlineWakesOnlyOnPmu) {
 
 TEST(RegularPlanner, BlockedByPortsBusyOrPolicy) {
     {
-        Fix f; f.ports.preload(Event::motionStarted());
+        Fix f; f.ports.preload(Event::createMotionStarted());
         EXPECT_FALSE(f.planner.plan(kBase).has_value());
     }
     {
@@ -109,7 +109,7 @@ TEST(RegularPlanner, NoMomentWhileSomethingBusy) {
 
 TEST(RegularPlanner, NoMomentWhenPortsOrPolicyBlock) {
     {
-        Fix f; f.timers.next = kBase; f.ports.preload(Event::tamperA());
+        Fix f; f.timers.next = kBase; f.ports.preload(Event::createTamperA());
         EXPECT_FALSE(f.planner.nextCheckTimeout(kBase).has_value());
     }
     {

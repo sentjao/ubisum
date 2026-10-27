@@ -65,8 +65,8 @@ struct Rig {
     // --- Events ---
 
     void handle(const Event& e) { sm.handle(e); }
-    void motionStarted() { handle(Event::motionStarted()); }
-    void motionStopped() { handle(Event::motionStopped()); }
+    void motionStarted() { handle(Event::createMotionStarted()); }
+    void motionStopped() { handle(Event::createMotionStopped()); }
     void advance(uint64_t seconds) { clock.advanceS(seconds); }
 
     // The timer fires at its deadline: the clock reaches it and the notice
@@ -77,23 +77,23 @@ struct Rig {
         {
             clock.now = timers.deadline(t);
         }
-        handle(Event::timer(t));
+        handle(Event::createTimer(t));
     }
 
     // The key service answers the current search.
     void keyFound(KeyKind kind = KeyKind::Token, KeyId keyId = 7) {
         ASSERT_NE(sm.fields().authOp, 0u) << "no key search";
-        handle(Event::movementAllowed(sm.fields().authOp, kind, keyId));
+        handle(Event::createMovementAllowed(sm.fields().authOp, kind, keyId));
     }
     void unverifiable() {
         ASSERT_NE(sm.fields().authOp, 0u) << "no key search";
-        handle(Event::movementUnverifiable(sm.fields().authOp));
+        handle(Event::createMovementUnverifiable(sm.fields().authOp));
     }
 
     // A command with the next number, as the command processor delivers it.
     CmdSeq command(EventType type) {
         const CmdSeq seq = sm.lastCmdSeq() + 1;
-        handle(Event::command(type, seq));
+        handle(Event::createCommand(type, seq));
         return seq;
     }
 
@@ -101,7 +101,7 @@ struct Rig {
 
     void toGuard() {
         startFresh();
-        handle(Event::bindingComplete());
+        handle(Event::createBindingComplete());
     }
     void toCheckMoving() {
         toGuard();

@@ -15,14 +15,14 @@ constexpr uint64_t kMinIntervalUs = MachineConfig{}.faultReportMinIntervalUs;
 void ordinaryFault(Rig& r)
 {
     r.faults.outstanding = true;
-    r.handle(Event::faultRecorded());
+    r.handle(Event::createFaultRecorded());
 }
 
 void degradingFault(Rig& r)
 {
     r.faults.outstanding = true;
     r.faults.newDegrading = true;
-    r.handle(Event::faultRecorded());
+    r.handle(Event::createFaultRecorded());
 }
 
 // The sending side took the rows into a report: nothing new is urgent.
@@ -243,7 +243,7 @@ TEST(FaultReportCells, SetupKeepsTheRowsForTheBindingHello)
     EXPECT_FALSE(r.timers.armed(TimerType::FaultReport)) << "nowhere to send before the binding";
     EXPECT_EQ(r.count(Counter::IgnoredEvents), ignored0) << "a fault in Setup is not noise";
 
-    r.handle(Event::bindingComplete());
+    r.handle(Event::createBindingComplete());
     r.expectPosition(State::Guard, Movement::Stopped);
     EXPECT_EQ(r.outbox.countOf(MessageType::Hello), 1);
     EXPECT_FALSE(r.timers.armed(TimerType::FaultReport)) << "the rows go along with the binding HELLO";
@@ -265,7 +265,7 @@ TEST(FaultReportCells, DepletedCancelsIgnoresAndLeavesTheRowsForHello)
     Rig r;
     r.toGuard();
     ordinaryFault(r);
-    r.handle(Event::batteryReserve());
+    r.handle(Event::createBatteryReserve());
     ASSERT_EQ(r.sm.powerMode(), PowerMode::Depleted);
     EXPECT_FALSE(r.timers.armed(TimerType::FaultReport)) << "every timer cancelled";
 
@@ -275,7 +275,7 @@ TEST(FaultReportCells, DepletedCancelsIgnoresAndLeavesTheRowsForHello)
     EXPECT_FALSE(r.timers.armed(TimerType::FaultReport)) << "not even urgent: the modem stays off";
 
     const int hello0 = r.outbox.countOf(MessageType::Hello);
-    r.handle(Event::batteryRecovered());
+    r.handle(Event::createBatteryRecovered());
     EXPECT_EQ(r.sm.powerMode(), PowerMode::Normal);
     EXPECT_EQ(r.outbox.countOf(MessageType::Hello), hello0 + 1);
     EXPECT_FALSE(r.timers.armed(TimerType::FaultReport)) << "the rows go along with HELLO";

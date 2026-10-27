@@ -173,7 +173,7 @@ TEST(LastSleepCheck, BusySourceCancelsAndReopens) {
 
 TEST(LastSleepCheck, NonEmptyPortCancels) {
     CheckFix f;
-    f.ports.preload(Event::motionStarted());
+    f.ports.preload(Event::createMotionStarted());
     EXPECT_FALSE(f.check.closeAndCheck(regularAt(std::nullopt)));
     EXPECT_FALSE(f.r.gate.isClosed());
 }

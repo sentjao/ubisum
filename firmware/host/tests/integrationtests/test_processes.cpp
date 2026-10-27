@@ -108,7 +108,7 @@ TEST(Process, OwnerRidesOffWithToken)
     d.sleepUntil(d.w.clock.now + kHour);   // woken by the motion sensor
 
     const int sessions = d.w.outbox.sessions;
-    d.a->post(Event::motionStarted());
+    d.a->post(Event::createMotionStarted());
     d.a->settle();
     d.a->expectPosition(State::Check, Movement::Moving);
     EXPECT_NE(d.a->auth.order(), 0u) << "a key search was ordered";
@@ -132,7 +132,7 @@ TEST(Process, TrafficLightIsANewCheck)
     d.boot(Assembly::fresh());
     d.a->toTripMoving();
 
-    d.a->post(Event::motionStopped());
+    d.a->post(Event::createMotionStopped());
     d.a->settle();
     d.a->expectPosition(State::Trip, Movement::Stopped);
     EXPECT_TRUE(d.a->ts.isArmed(TimerType::Autosleep));
@@ -140,7 +140,7 @@ TEST(Process, TrafficLightIsANewCheck)
 
     d.a->advance(40);
     d.a->expectPosition(State::Trip, Movement::Stopped);
-    d.a->post(Event::motionStarted());
+    d.a->post(Event::createMotionStarted());
     d.a->settle();
     d.a->expectPosition(State::Check, Movement::Moving);
     EXPECT_FALSE(d.a->ts.isArmed(TimerType::Autosleep)) << "the exit from Trip cancels it";
@@ -174,7 +174,7 @@ TEST(Process, ThiefRidesOffWithoutKey)
     EXPECT_TRUE(d.a->ts.isArmed(TimerType::IncidentTx));
 
     d.w.journal.clear();
-    d.a->post(Event::motionStopped());
+    d.a->post(Event::createMotionStopped());
     d.a->settle();
     d.a->expectPosition(State::Incident, Movement::Stopped);
     EXPECT_FALSE(d.a->ts.isArmed(TimerType::Gnss)) << "a stopped bike does not move";
@@ -194,7 +194,7 @@ TEST(Process, BikeMovedAMetreIsAShortIncident)
     d.boot(Assembly::fresh());
     d.a->toCheckMoving();
     d.a->advance(8);
-    d.a->post(Event::motionStopped());
+    d.a->post(Event::createMotionStopped());
     d.a->settle();
     d.a->expectPosition(State::Check, Movement::Stopped);
 
@@ -216,7 +216,7 @@ TEST(Process, TamperThenStolenIsOneIncident)
     Device d;
     d.boot(Assembly::fresh());
     d.a->toGuard();
-    d.a->post(Event::tamperA());
+    d.a->post(Event::createTamperA());
     d.a->settle();
     d.a->expectPosition(State::Incident, Movement::Stopped);
     const IncidentId id = d.a->sm.fields().incidentId;
@@ -234,7 +234,7 @@ TEST(Process, TamperThenStolenIsOneIncident)
     EXPECT_TRUE(d.w.journal.inOrder({"persist(Incident", "ack("})) << d.w.journal.dump();
 
     d.w.journal.clear();
-    d.a->post(Event::motionStarted());
+    d.a->post(Event::createMotionStarted());
     d.a->settle();
     d.a->expectPosition(State::Incident, Movement::Moving);
     EXPECT_FALSE(d.sawCall("requestCheck(")) << "after STOLEN no key is searched";
@@ -252,7 +252,7 @@ TEST(Process, CommandIsAcceptedExceptInDepleted)
     EXPECT_TRUE(d.sawCall("ack(" + std::to_string(ping) + ")"));
     EXPECT_EQ(d.a->sm.lastCmdSeq(), ping);
 
-    d.a->post(Event::batteryReserve());
+    d.a->post(Event::createBatteryReserve());
     d.a->settle();
     ASSERT_EQ(d.a->sm.powerMode(), PowerMode::Depleted);
     d.w.journal.clear();
@@ -273,7 +273,7 @@ TEST(Process, KeyClosesTheIncidentOnTheNextStart)
     const IncidentId id = d.a->sm.fields().incidentId;
 
     d.w.journal.clear();
-    d.a->post(Event::motionStarted());
+    d.a->post(Event::createMotionStarted());
     d.a->settle();
     d.a->expectPosition(State::Incident, Movement::Moving);
     EXPECT_TRUE(d.sawCall("requestCheck(")) << "a start in an incident searches for the key";
@@ -326,7 +326,7 @@ TEST(Process, IncidentSurvivesDepletedAndRecovery)
     d.a->settle();
     const IncidentId id = d.a->sm.fields().incidentId;
 
-    d.a->post(Event::batteryReserve());
+    d.a->post(Event::createBatteryReserve());
     const SleepPlan p = d.planSleep();
     ASSERT_EQ(d.a->sm.powerMode(), PowerMode::Depleted);
     EXPECT_EQ(d.w.outbox.countOf(MessageType::BatteryDead), 1);
@@ -339,7 +339,7 @@ TEST(Process, IncidentSurvivesDepletedAndRecovery)
 
     d.sleepUntil(d.w.clock.now + 3 * 24 * kHour);   // the PMU: charged again
     const int starts = d.w.outbox.countOf(MessageType::IncidentStart);
-    d.a->post(Event::batteryRecovered());
+    d.a->post(Event::createBatteryRecovered());
     d.a->settle();
     EXPECT_EQ(d.a->sm.powerMode(), PowerMode::Normal);
     d.a->expectPosition(State::Incident, Movement::Stopped1Min);
@@ -352,7 +352,7 @@ TEST(Process, IncidentSurvivesDepletedAndRecovery)
     EXPECT_EQ(hello->helloReason, HelloReason::Recovered);
 
     d.w.journal.clear();
-    d.a->post(Event::motionStarted());
+    d.a->post(Event::createMotionStarted());
     d.a->settle();
     EXPECT_FALSE(d.sawCall("requestCheck(")) << "STOLEN: a key no longer closes it";
 }
@@ -370,7 +370,7 @@ TEST(Process, UpdateFailsAndReports)
     EXPECT_TRUE(d.sawCall("startUpdate(" + std::to_string(seq) + ")"));
     EXPECT_TRUE(d.a->ts.isArmed(TimerType::OtaTimeout));
 
-    d.a->post(Event::otaFinished(OtaOutcome::Error));
+    d.a->post(Event::createOtaFinished(OtaOutcome::Error));
     d.a->settle();
     d.a->expectPosition(State::Guard, Movement::Stopped);
     EXPECT_TRUE(d.a->sm.reasons().has(StateReason::OtaFailed));
@@ -405,7 +405,7 @@ TEST(Process, MovementAbortsTheUpdate)
     d.a->settle();
 
     d.w.journal.clear();
-    d.a->post(Event::motionStarted());
+    d.a->post(Event::createMotionStarted());
     d.a->settle();
     d.a->expectPosition(State::Check, Movement::Moving);
     EXPECT_TRUE(d.w.journal.inOrder({"abortUpdate()", "requestCheck("})) << d.w.journal.dump();
@@ -420,7 +420,7 @@ TEST(Process, UpdateSucceedsAndReboots)
     d.a->command(EventType::CmdOta);
     d.a->settle();
 
-    d.a->post(Event::otaFinished(OtaOutcome::Success));
+    d.a->post(Event::createOtaFinished(OtaOutcome::Success));
     d.a->settle();
     EXPECT_TRUE(d.sawCall("reboot()"));
 
@@ -460,7 +460,7 @@ TEST(Process, ResetInTheMiddleOfAnIncident)
         << "HELLO is the telemetry: a full interval";
 
     d.w.journal.clear();
-    d.a->post(Event::motionStarted());
+    d.a->post(Event::createMotionStarted());
     d.a->settle();
     d.a->expectPosition(State::Incident, Movement::Moving);
     EXPECT_TRUE(d.sawCall("requestCheck("));
@@ -479,7 +479,7 @@ TEST(Process, FaultReportWaitsForTheEndOfTheTrip)
     ASSERT_TRUE(d.a->ts.isArmed(TimerType::FaultReport));
     const uint64_t due = d.w.rtc.entries[entryId(TimerType::FaultReport)].deadlineUs;
 
-    d.a->post(Event::motionStarted());
+    d.a->post(Event::createMotionStarted());
     d.a->settle();
     d.a->auth.answerFound();
     d.a->settle();
@@ -488,7 +488,7 @@ TEST(Process, FaultReportWaitsForTheEndOfTheTrip)
     EXPECT_EQ(d.w.outbox.countOf(MessageType::FaultReport), 0) << "no radio in a trip";
     EXPECT_FALSE(d.a->ts.isArmed(TimerType::FaultReport)) << "postponed: not armed";
 
-    d.a->post(Event::motionStopped());
+    d.a->post(Event::createMotionStopped());
     d.a->settle();
     d.a->advance(61);   // Autosleep: back to Guard
     d.a->expectPosition(State::Guard, Movement::Stopped);

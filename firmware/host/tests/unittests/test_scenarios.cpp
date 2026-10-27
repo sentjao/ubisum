@@ -86,7 +86,7 @@ TEST(Scenario, TamperThenStolen) {
     Rig r;
     r.toGuard();
     r.journal.clear();
-    r.handle(Event::tamperA());
+    r.handle(Event::createTamperA());
     r.expectPosition(State::Incident, Movement::Stopped);
     EXPECT_TRUE(r.journal.inOrder({"cancelPositioning()", "persist(Incident/Stopped {TamperA} #1",
                                    "enqueue(IncidentStart #1)", "enqueue(Tamper #1)", "requestSession()"}))
@@ -173,7 +173,7 @@ TEST(Scenario, OwnerParks) {
 TEST(Scenario, AntennaBrokenOwnerRides) {
     Rig r;
     r.toGuard();
-    r.handle(Event::tamperB());
+    r.handle(Event::createTamperB());
     r.motionStarted();
     r.keyFound();
     EXPECT_EQ(r.sm.state(), State::Trip);
@@ -185,10 +185,10 @@ TEST(Scenario, DischargeAndRecovery) {
     Rig r;
     r.toIncidentStopped1Min();
     r.command(EventType::CmdStolen);
-    r.handle(Event::batteryReserve());
-    r.handle(Event::motionStarted());  // Frozen.
+    r.handle(Event::createBatteryReserve());
+    r.handle(Event::createMotionStarted());  // Frozen.
     r.expectPosition(State::Incident, Movement::Stopped1Min);
-    r.handle(Event::batteryRecovered());
+    r.handle(Event::createBatteryRecovered());
     r.expectPosition(State::Incident, Movement::Stopped1Min);
     EXPECT_TRUE(r.sm.reasons().has(StateReason::Stolen));
 }
@@ -208,7 +208,7 @@ TEST(Scenario, RebootLoopAtLowCharge) {
 TEST(Scenario, UpdateFails) {
     Rig r;
     r.toService();
-    r.handle(Event::otaFinished(OtaOutcome::ServerRefused));
+    r.handle(Event::createOtaFinished(OtaOutcome::ServerRefused));
     r.expectPosition(State::Guard, Movement::Stopped);
     EXPECT_EQ(r.outbox.last(MessageType::OtaReport)->ota, OtaOutcome::ServerRefused);
     EXPECT_EQ(r.journal.calls.back(), "requestSession()");

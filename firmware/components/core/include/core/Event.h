@@ -92,40 +92,40 @@ struct TimerFired {
 // while carrying the data of another. The type cannot be changed later.
 class Event {
 public:
-    static Event bindingComplete()  { return Event(EventType::BindingComplete); }
-    static Event motionStarted()    { return Event(EventType::MotionStarted); }
-    static Event motionStopped()    { return Event(EventType::MotionStopped); }
-    static Event tamperA()          { return Event(EventType::TamperA); }
-    static Event tamperB()          { return Event(EventType::TamperB); }
-    static Event batteryLow()       { return Event(EventType::BatteryLow); }
-    static Event batteryReserve()   { return Event(EventType::BatteryReserve); }
-    static Event batteryRecovered() { return Event(EventType::BatteryRecovered); }
-    static Event externalPowerConnected()    { return Event(EventType::ExternalPowerConnected); }
-    static Event externalPowerDisconnected() { return Event(EventType::ExternalPowerDisconnected); }
-    static Event faultRecorded()             { return Event(EventType::FaultRecorded); }
+    static Event createBindingComplete()           { return Event(EventType::BindingComplete); }
+    static Event createMotionStarted()             { return Event(EventType::MotionStarted); }
+    static Event createMotionStopped()             { return Event(EventType::MotionStopped); }
+    static Event createTamperA()                   { return Event(EventType::TamperA); }
+    static Event createTamperB()                   { return Event(EventType::TamperB); }
+    static Event createBatteryLow()                { return Event(EventType::BatteryLow); }
+    static Event createBatteryReserve()            { return Event(EventType::BatteryReserve); }
+    static Event createBatteryRecovered()          { return Event(EventType::BatteryRecovered); }
+    static Event createExternalPowerConnected()    { return Event(EventType::ExternalPowerConnected); }
+    static Event createExternalPowerDisconnected() { return Event(EventType::ExternalPowerDisconnected); }
+    static Event createFaultRecorded()             { return Event(EventType::FaultRecorded); }
 
-    static Event movementAllowed(AuthOp op, KeyKind kind, KeyId keyId) {
+    static Event createMovementAllowed(AuthOp op, KeyKind kind, KeyId keyId) {
         Event e(EventType::MovementAllowed);
         e.data_.auth = AuthResult{op, kind, keyId};
         return e;
     }
-    static Event movementUnverifiable(AuthOp op) {
+    static Event createMovementUnverifiable(AuthOp op) {
         Event e(EventType::MovementUnverifiable);
         e.data_.authOp = op;
         return e;
     }
-    static Event timer(TimerType type) {
+    static Event createTimer(TimerType type) {
         Event e(EventType::Timer);
         e.data_.timer = TimerFired{type};
         return e;
     }
-    static Event otaFinished(OtaOutcome outcome) {
+    static Event createOtaFinished(OtaOutcome outcome) {
         Event e(EventType::OtaFinished);
         e.data_.ota = outcome;
         return e;
     }
     // type must be one of the Cmd* types.
-    static Event command(EventType type, CmdSeq seq) {
+    static Event createCommand(EventType type, CmdSeq seq) {
         Event e(type);
         assert(e.isCommand());
         e.data_.cmdSeq = seq;

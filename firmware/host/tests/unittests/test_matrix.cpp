@@ -73,7 +73,7 @@ void toIncidentWithSearch(Rig& r, Col c)
     if (c == Col::IncStopped)
         return;
     dueNow(r, TimerType::Still);
-    r.handle(Event::timer(TimerType::Still));
+    r.handle(Event::createTimer(TimerType::Still));
 }
 
 // Incident/Moving with a movement not long enough yet: the only position in
@@ -82,7 +82,7 @@ void toIncidentMovingUnconfirmed(Rig& r)
 {
     r.toGuard();
     r.motionStarted();
-    r.handle(Event::tamperA());
+    r.handle(Event::createTamperA());
 }
 
 // The column, reached so that the event can act in it.
@@ -118,30 +118,30 @@ Event eventOf(Rig& r, Ev e)
     if (const std::optional<TimerType> t = timerOf(e))
     {
         dueNow(r, *t);
-        return Event::timer(*t);
+        return Event::createTimer(*t);
     }
     const AuthOp op = r.sm.fields().authOp != 0 ? r.sm.fields().authOp : kForeignOp;
     const CmdSeq seq = r.sm.lastCmdSeq() + 1;
     switch (e) {
-        case Ev::BindingComplete:           return Event::bindingComplete();
-        case Ev::MotionStarted:             return Event::motionStarted();
-        case Ev::MotionStopped:             return Event::motionStopped();
-        case Ev::MovementAllowed:           return Event::movementAllowed(op, KeyKind::Token, 7);
-        case Ev::MovementUnverifiable:      return Event::movementUnverifiable(op);
-        case Ev::TamperA:                   return Event::tamperA();
-        case Ev::TamperB:                   return Event::tamperB();
-        case Ev::BatteryLow:                return Event::batteryLow();
-        case Ev::BatteryReserve:            return Event::batteryReserve();
-        case Ev::BatteryRecovered:          return Event::batteryRecovered();
-        case Ev::OtaFinished:               return Event::otaFinished(OtaOutcome::Error);
-        case Ev::CmdStolen:                 return Event::command(EventType::CmdStolen, seq);
-        case Ev::CmdCloseIncident:          return Event::command(EventType::CmdCloseIncident, seq);
-        case Ev::CmdSetConfig:              return Event::command(EventType::CmdSetConfig, seq);
-        case Ev::CmdOta:                    return Event::command(EventType::CmdOta, seq);
-        case Ev::CmdPing:                   return Event::command(EventType::CmdPing, seq);
-        case Ev::ExternalPowerConnected:    return Event::externalPowerConnected();
-        case Ev::ExternalPowerDisconnected: return Event::externalPowerDisconnected();
-        case Ev::FaultRecorded:             return Event::faultRecorded();
+        case Ev::BindingComplete:           return Event::createBindingComplete();
+        case Ev::MotionStarted:             return Event::createMotionStarted();
+        case Ev::MotionStopped:             return Event::createMotionStopped();
+        case Ev::MovementAllowed:           return Event::createMovementAllowed(op, KeyKind::Token, 7);
+        case Ev::MovementUnverifiable:      return Event::createMovementUnverifiable(op);
+        case Ev::TamperA:                   return Event::createTamperA();
+        case Ev::TamperB:                   return Event::createTamperB();
+        case Ev::BatteryLow:                return Event::createBatteryLow();
+        case Ev::BatteryReserve:            return Event::createBatteryReserve();
+        case Ev::BatteryRecovered:          return Event::createBatteryRecovered();
+        case Ev::OtaFinished:               return Event::createOtaFinished(OtaOutcome::Error);
+        case Ev::CmdStolen:                 return Event::createCommand(EventType::CmdStolen, seq);
+        case Ev::CmdCloseIncident:          return Event::createCommand(EventType::CmdCloseIncident, seq);
+        case Ev::CmdSetConfig:              return Event::createCommand(EventType::CmdSetConfig, seq);
+        case Ev::CmdOta:                    return Event::createCommand(EventType::CmdOta, seq);
+        case Ev::CmdPing:                   return Event::createCommand(EventType::CmdPing, seq);
+        case Ev::ExternalPowerConnected:    return Event::createExternalPowerConnected();
+        case Ev::ExternalPowerDisconnected: return Event::createExternalPowerDisconnected();
+        case Ev::FaultRecorded:             return Event::createFaultRecorded();
         case Ev::CheckLimit:
         case Ev::TripRecheck:
         case Ev::Autosleep:
@@ -155,7 +155,7 @@ Event eventOf(Rig& r, Ev e)
         case Ev::FaultReport:               break;   // Timers: above.
     }
     ADD_FAILURE() << "no event for " << evName(e);
-    return Event::batteryLow();
+    return Event::createBatteryLow();
 }
 
 Trace traceOf(const Rig& r)
@@ -223,7 +223,7 @@ void runCell(const Row& row, Col col, Col frozenIn)
     reach(r, col == Col::Depleted ? frozenIn : col, row.event);
     if (col == Col::Depleted)
     {
-        r.handle(Event::batteryReserve());
+        r.handle(Event::createBatteryReserve());
         ASSERT_EQ(r.sm.powerMode(), PowerMode::Depleted);
     }
     prepare(r, row.event);
@@ -294,7 +294,7 @@ TEST(Matrix, TimerNotDueIsIgnoredBeforeTheCell)
                 if (col == Col::Depleted)
                 {
                     r.toGuard();
-                    r.handle(Event::batteryReserve());
+                    r.handle(Event::createBatteryReserve());
                 }
                 else
                 {
@@ -305,7 +305,7 @@ TEST(Matrix, TimerNotDueIsIgnoredBeforeTheCell)
                 const Trace before = traceOf(r);
                 r.journal.clear();
 
-                r.handle(Event::timer(type));
+                r.handle(Event::createTimer(type));
 
                 EXPECT_TRUE(mismatch(Ign, Ev::BatteryLow, col, before, afterOf(r)).empty())
                     << mismatch(Ign, Ev::BatteryLow, col, before, afterOf(r));
@@ -335,7 +335,8 @@ TEST(Matrix, ForeignKeyAnswerIsIgnoredBeforeTheCell)
             const Trace before = traceOf(r);
             r.journal.clear();
 
-            r.handle(found ? Event::movementAllowed(op, KeyKind::Token, 7) : Event::movementUnverifiable(op));
+            r.handle(found ? Event::createMovementAllowed(op, KeyKind::Token, 7)
+                           : Event::createMovementUnverifiable(op));
 
             const std::string m = mismatch(Ign, Ev::MovementAllowed, col, before, afterOf(r));
             EXPECT_TRUE(m.empty()) << m;
@@ -359,7 +360,7 @@ struct Branch {
 void fireDue(Rig& r, TimerType t)
 {
     dueNow(r, t);
-    r.handle(Event::timer(t));
+    r.handle(Event::createTimer(t));
 }
 
 const Branch kBranches[] = {
@@ -383,10 +384,10 @@ const Branch kBranches[] = {
      [](Rig& r) { r.motionStopped(); }},
     {"UpdateSucceedsAndReboots", Col::Service, Ev::OtaFinished, false,
      [](Rig& r) { r.toService(); },
-     [](Rig& r) { r.handle(Event::otaFinished(OtaOutcome::Success)); }},
+     [](Rig& r) { r.handle(Event::createOtaFinished(OtaOutcome::Success)); }},
     {"UpdateFails", Col::Service, Ev::OtaFinished, true,
      [](Rig& r) { r.toService(); },
-     [](Rig& r) { r.handle(Event::otaFinished(OtaOutcome::Error)); }},
+     [](Rig& r) { r.handle(Event::createOtaFinished(OtaOutcome::Error)); }},
     {"UpdateStarts", Col::Guard, Ev::CmdOta, false,
      [](Rig& r) { r.toGuard(); },
      [](Rig& r) { r.command(EventType::CmdOta); }},

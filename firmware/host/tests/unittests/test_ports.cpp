@@ -72,8 +72,8 @@ TEST(CircularEventPort, CarriesRealEventsAndOwnsItsTypes) {
     Rig r;
     CircularEventPort<2, PortKind::State> motion{r.lock, r.wake, r.faults,
                                              {EventType::MotionStarted, EventType::MotionStopped}};
-    motion.post(Event::motionStarted());
-    motion.post(Event::motionStopped());
+    motion.post(Event::createMotionStarted());
+    motion.post(Event::createMotionStopped());
     EXPECT_TRUE(motion.owns(EventType::MotionStopped));
     EXPECT_FALSE(motion.owns(EventType::Timer));
     EXPECT_EQ(motion.take()->type(), EventType::MotionStarted);
@@ -84,8 +84,8 @@ TEST(CircularEventPort, MessagePortDetailIsTheEventType) {
     Rig r;
     CircularEventPort<1, PortKind::Message> key{r.lock, r.wake, r.faults,
                                             {EventType::MovementAllowed, EventType::MovementUnverifiable}};
-    key.post(Event::movementUnverifiable(1));
-    key.post(Event::movementUnverifiable(2));
+    key.post(Event::createMovementUnverifiable(1));
+    key.post(Event::createMovementUnverifiable(2));
     ASSERT_EQ(r.faults.records.size(), 1u);
     EXPECT_EQ(r.faults.records[0].detail, static_cast<uint16_t>(EventType::MovementUnverifiable));
 }
@@ -122,9 +122,9 @@ TEST(PortSet, RoundRobinIsFair) {
     FakeEventPort a{EventType::MotionStarted}, b{EventType::TamperA}, c{EventType::BatteryLow};
     PortSet ports;
     ports.add(a); ports.add(b); ports.add(c);
-    for (int i = 0; i < 5; ++i) a.items.push_back(Event::motionStarted());
-    b.items.push_back(Event::tamperA());
-    c.items.push_back(Event::batteryLow());
+    for (int i = 0; i < 5; ++i) a.items.push_back(Event::createMotionStarted());
+    b.items.push_back(Event::createTamperA());
+    c.items.push_back(Event::createBatteryLow());
 
     std::vector<EventType> order;
     while (auto e = ports.takeNext()) order.push_back(e->type());
@@ -140,7 +140,7 @@ TEST(PortSet, AnyNonEmptyAndReceiptRouting) {
     PortSet ports;
     ports.add(a); ports.add(cmd);
     EXPECT_FALSE(ports.anyNonEmpty());
-    cmd.items.push_back(Event::command(EventType::CmdPing, 5));
+    cmd.items.push_back(Event::createCommand(EventType::CmdPing, 5));
     EXPECT_TRUE(ports.anyNonEmpty());
     auto e = ports.takeNext();
     ports.delivered(*e);

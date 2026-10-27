@@ -36,7 +36,7 @@ TEST(EventLoop, ForcedPlanBeatsNonEmptyPorts) {
     Fix f;
     f.forced.result = forcedPlan(ForcedCause::IdleLimit);
     f.machine.st = State::Guard;
-    f.ports.preload(Event::motionStarted());
+    f.ports.preload(Event::createMotionStarted());
 
     SleepPlan plan = f.loop.runUntilSleep();
 
@@ -55,8 +55,8 @@ TEST(EventLoop, ForcedPlanBeatsNonEmptyPorts) {
 TEST(EventLoop, DeliversEventsThenRegularSleep) {
     Fix f;
     f.regular.result = regularPlan();
-    f.ports.preload(Event::motionStarted());
-    f.ports.preload(Event::motionStopped());
+    f.ports.preload(Event::createMotionStarted());
+    f.ports.preload(Event::createMotionStopped());
 
     SleepPlan plan = f.loop.runUntilSleep();
 
@@ -138,7 +138,7 @@ TEST(EventLoop, BreadcrumbCarriesEventAndPosition) {
     f.regular.result = regularPlan();
     f.machine.st = State::Incident;
     f.machine.mv = Movement::Moving;
-    f.ports.preload(Event::tamperA());
+    f.ports.preload(Event::createTamperA());
     f.loop.runUntilSleep();
     EXPECT_EQ(f.crumb.lastEventType, static_cast<uint16_t>(EventType::TamperA));
     EXPECT_EQ(f.crumb.lastState, static_cast<uint8_t>(State::Incident));

@@ -100,12 +100,12 @@ TEST(LoopStory, DepletedWhileAHeartbeatNoticeWaitsInIncident)
     a->toIncidentStopped1Min();
     const int beats = a->countOf(MessageType::Heartbeat);
     ASSERT_TRUE(a->makeDue(TimerType::Heartbeat));
-    a->post(Event::batteryReserve());
+    a->post(Event::createBatteryReserve());
     a->settle();
     ASSERT_EQ(a->sm.powerMode(), PowerMode::Depleted);
     EXPECT_EQ(a->countOf(MessageType::Heartbeat), beats) << "no radio in Depleted";
 
-    a->post(Event::batteryRecovered());
+    a->post(Event::createBatteryRecovered());
     a->settle();
     a->expectPosition(State::Incident, Movement::Stopped1Min);
     EXPECT_EQ(heartbeatDeadline(w), w.clock.now + FakeCommPolicy::kHeartbeatUs);
@@ -145,7 +145,7 @@ TEST(LoopStory, LongTripEndsInARegularSleep)
     a->toTripMoving();
     a->rideWithTheOwnersKey(w.clock.now + kMaxAwakeInPositionUs + 5 * kMinute);
     ASSERT_FALSE(HasFatalFailure());
-    a->post(Event::motionStopped());
+    a->post(Event::createMotionStopped());
     a->settle();
     a->advance(61);
     a->expectPosition(State::Guard, Movement::Stopped);
@@ -171,7 +171,7 @@ TEST(LoopStory, ForcedSleepWinsOverAnEventInAPort)
     a->expectPosition(State::Service, Movement::Stopped);
 
     w.clock.now += 2 * kAsmSec;   // past the ceiling, no pass in between
-    a->post(Event::motionStarted());
+    a->post(Event::createMotionStarted());
     const std::optional<SleepPlan> p = a->settle();
     ASSERT_TRUE(p.has_value());
     EXPECT_EQ(p->reason(), SleepReason::Forced);

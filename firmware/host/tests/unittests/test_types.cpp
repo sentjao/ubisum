@@ -14,26 +14,27 @@
 using namespace ubisum;
 
 TEST(Event, FactoriesCarryTheirData) {
-    const Event a = Event::movementAllowed(5, KeyKind::Phone, 9);
+    const Event a = Event::createMovementAllowed(5, KeyKind::Phone, 9);
     EXPECT_EQ(a.type(), EventType::MovementAllowed);
     EXPECT_EQ(a.auth().op, 5u);
     EXPECT_EQ(a.auth().kind, KeyKind::Phone);
     EXPECT_EQ(a.auth().keyId, 9u);
     EXPECT_EQ(a.authOp(), 5u);
 
-    EXPECT_EQ(Event::movementUnverifiable(6).authOp(), 6u);
-    EXPECT_EQ(Event::timer(TimerType::Still).timer().type, TimerType::Still);
-    EXPECT_EQ(Event::command(EventType::CmdPing, 77).cmdSeq(), 77u);
-    EXPECT_EQ(Event::otaFinished(OtaOutcome::NoProgress).ota(), OtaOutcome::NoProgress);
+    EXPECT_EQ(Event::createMovementUnverifiable(6).authOp(), 6u);
+    EXPECT_EQ(Event::createTimer(TimerType::Still).timer().type, TimerType::Still);
+    EXPECT_EQ(Event::createCommand(EventType::CmdPing, 77).cmdSeq(), 77u);
+    EXPECT_EQ(Event::createOtaFinished(OtaOutcome::NoProgress).ota(), OtaOutcome::NoProgress);
 }
 
 TEST(Event, EqualityComparesTypeAndActiveData) {
-    EXPECT_EQ(Event::timer(TimerType::Gnss), Event::timer(TimerType::Gnss));
-    EXPECT_FALSE(Event::timer(TimerType::Gnss) == Event::timer(TimerType::IncidentTx));
-    EXPECT_FALSE(Event::tamperA() == Event::tamperB());
-    EXPECT_FALSE(Event::command(EventType::CmdPing, 1) == Event::command(EventType::CmdOta, 1));
-    EXPECT_EQ(Event::movementAllowed(1, KeyKind::Token, 2), Event::movementAllowed(1, KeyKind::Token, 2));
-    EXPECT_FALSE(Event::movementAllowed(1, KeyKind::Token, 2) == Event::movementAllowed(1, KeyKind::Phone, 2));
+    EXPECT_EQ(Event::createTimer(TimerType::Gnss), Event::createTimer(TimerType::Gnss));
+    EXPECT_FALSE(Event::createTimer(TimerType::Gnss) == Event::createTimer(TimerType::IncidentTx));
+    EXPECT_FALSE(Event::createTamperA() == Event::createTamperB());
+    EXPECT_FALSE(Event::createCommand(EventType::CmdPing, 1) == Event::createCommand(EventType::CmdOta, 1));
+    EXPECT_EQ(Event::createMovementAllowed(1, KeyKind::Token, 2), Event::createMovementAllowed(1, KeyKind::Token, 2));
+    EXPECT_FALSE(Event::createMovementAllowed(1, KeyKind::Token, 2) ==
+                 Event::createMovementAllowed(1, KeyKind::Phone, 2));
 }
 
 TEST(Event, IsSmallValueType) {
@@ -93,16 +94,16 @@ TEST(Numbers, IncidentIdWrapsToOne) {
     s.lastIncidentId = UINT32_MAX;
     r.snapshots.stored = s;
     r.reset(ResetReason::PowerOn);
-    r.handle(Event::tamperA());
+    r.handle(Event::createTamperA());
     EXPECT_EQ(r.sm.fields().incidentId, 1u);
 }
 
 TEST(Event, ExternalPowerEventsCarryNoData) {
-    EXPECT_EQ(Event::externalPowerConnected().type(), EventType::ExternalPowerConnected);
-    EXPECT_EQ(Event::externalPowerDisconnected().type(), EventType::ExternalPowerDisconnected);
-    EXPECT_FALSE(Event::externalPowerConnected().isCommand());
-    EXPECT_EQ(Event::externalPowerConnected(), Event::externalPowerConnected());
-    EXPECT_FALSE(Event::externalPowerConnected() == Event::externalPowerDisconnected());
+    EXPECT_EQ(Event::createExternalPowerConnected().type(), EventType::ExternalPowerConnected);
+    EXPECT_EQ(Event::createExternalPowerDisconnected().type(), EventType::ExternalPowerDisconnected);
+    EXPECT_FALSE(Event::createExternalPowerConnected().isCommand());
+    EXPECT_EQ(Event::createExternalPowerConnected(), Event::createExternalPowerConnected());
+    EXPECT_FALSE(Event::createExternalPowerConnected() == Event::createExternalPowerDisconnected());
 }
 
 // Finding N2: the machine and the loop read the same start facts -- one

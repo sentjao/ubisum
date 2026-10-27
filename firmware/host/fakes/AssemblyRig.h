@@ -104,7 +104,7 @@ public:
         if (!recorder_.isPending())
             return std::nullopt;
         recorder_.clearPending();
-        return Event::faultRecorded();
+        return Event::createFaultRecorded();
     }
     bool nonEmpty() const override { return recorder_.isPending(); }
     bool owns(EventType t) const override { return t == EventType::FaultRecorded; }
@@ -193,14 +193,14 @@ public:
         const AuthOp op = order_;
         ASSERT_NE(op, 0u) << "no key search ordered";
         runOperation(OperationKind::KeySearch, kLimitUs,
-                     [&](OpToken) { port_.post(Event::movementAllowed(op, kind, keyId)); });
+                     [&](OpToken) { port_.post(Event::createMovementAllowed(op, kind, keyId)); });
         order_ = 0;
     }
     void answerUnverifiable() {
         const AuthOp op = order_;
         ASSERT_NE(op, 0u) << "no key search ordered";
         runOperation(OperationKind::KeySearch, kLimitUs,
-                     [&](OpToken) { port_.post(Event::movementUnverifiable(op)); });
+                     [&](OpToken) { port_.post(Event::createMovementUnverifiable(op)); });
         order_ = 0;
     }
 
@@ -454,7 +454,7 @@ public:
     // A command with the next number, as the command processor sends it.
     CmdSeq command(EventType type) {
         const CmdSeq seq = sm.lastCmdSeq() + 1;
-        post(Event::command(type, seq));
+        post(Event::createCommand(type, seq));
         return seq;
     }
     // A machine timer comes due now, as if armed for 0 (the forced-arm pass):
@@ -469,18 +469,18 @@ public:
     // --- Reaching the pairs of spec 5.2, section 4.1, through the ports ---
 
     void toGuard() {
-        post(Event::bindingComplete());
+        post(Event::createBindingComplete());
         settle();
     }
     void toCheckMoving() {
         toGuard();
-        post(Event::motionStarted());
+        post(Event::createMotionStarted());
         settle();
     }
     void toCheckStopped() {   // Moved 25 s, longer than consistentMovementS.
         toCheckMoving();
         advance(25);
-        post(Event::motionStopped());
+        post(Event::createMotionStopped());
         settle();
     }
     void toTripMoving() {
@@ -490,7 +490,7 @@ public:
     }
     void toTripStopped() {
         toTripMoving();
-        post(Event::motionStopped());
+        post(Event::createMotionStopped());
         settle();
     }
     void toIncidentMoving() {   // No key within the limit.
@@ -499,7 +499,7 @@ public:
     }
     void toIncidentStopped() {
         toIncidentMoving();
-        post(Event::motionStopped());
+        post(Event::createMotionStopped());
         settle();
     }
     void toIncidentStopped1Min() {

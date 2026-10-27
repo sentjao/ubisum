@@ -107,11 +107,11 @@ TEST(Heartbeat, GuardEntryThenMotionBeforeNotice) {
     Rig r;
     r->toTripMoving();
     postponeInTrip(r);
-    r->post(Event::motionStopped());
+    r->post(Event::createMotionStopped());
     r->settle();
 
     const int notices = r.heartbeatNotices();
-    r.onGuardEntryPost(Event::motionStarted());   // The sensor fires as Guard sets it.
+    r.onGuardEntryPost(Event::createMotionStarted());   // The sensor fires as Guard sets it.
     r->advance(60);                               // Autosleep -> Guard, armed for now.
     r->expectPosition(State::Check, Movement::Moving);   // The motion came first...
     EXPECT_EQ(r.heartbeatNotices(), notices + 1);        // ...then the notice, in Check.
@@ -119,7 +119,7 @@ TEST(Heartbeat, GuardEntryThenMotionBeforeNotice) {
     EXPECT_FALSE(r->ts.isArmed(TimerType::Heartbeat));
 
     r->auth.answerFound();
-    r->post(Event::motionStopped());
+    r->post(Event::createMotionStopped());
     r->settle();
     r->advance(60);                    // Autosleep, then the HEARTBEAT.
     r->expectPosition(State::Guard, Movement::Stopped);
@@ -136,14 +136,14 @@ TEST(Heartbeat, IncidentEntryThenCloseBeforeNotice) {
     Rig r;
     r->toTripMoving();
     postponeInTrip(r);
-    r->post(Event::motionStopped());
+    r->post(Event::createMotionStopped());
     r->settle();
 
     const size_t first = r.w.outbox.items.size();
     // Both arrive together. The walk takes the tamper port, then -- the
     // notices armed by the entry are laid out meanwhile -- the command port
     // before the timer port.
-    r->post(Event::tamperA());
+    r->post(Event::createTamperA());
     r->command(EventType::CmdCloseIncident);
     r->settle();
 
@@ -168,7 +168,7 @@ TEST(Heartbeat, ResetOrDepletedBeforeImmediateNotice) {
         Rig r;
         r->toTripMoving();
         postponeInTrip(r);
-        r->post(Event::motionStopped());
+        r->post(Event::createMotionStopped());
         r->settle();
 
         const int hellos = r.hellos();
@@ -176,11 +176,11 @@ TEST(Heartbeat, ResetOrDepletedBeforeImmediateNotice) {
         {
             // The power service posts as Guard is entered: taken before the
             // notice, it cancels every timer; the notice is then stale.
-            r.onGuardEntryPost(Event::batteryReserve());
+            r.onGuardEntryPost(Event::createBatteryReserve());
             r->advance(60);
             EXPECT_EQ(r->sm.powerMode(), PowerMode::Depleted);
             EXPECT_EQ(r.heartbeats(), 0);
-            r->post(Event::batteryRecovered());
+            r->post(Event::createBatteryRecovered());
             r->settle();
         }
         else
@@ -220,10 +220,10 @@ TEST(Heartbeat, ShortIncidentBatchBeforeDeferredHeartbeat) {
     r.w.clock.now += kHeartbeatUs - 10 * kSec;
     r.a = std::make_unique<Assembly>(r.w, Assembly::deepSleepWake(), shortHeartbeat());
 
-    r->post(Event::motionStarted());   // Check, 10 s before the deadline.
+    r->post(Event::createMotionStarted());   // Check, 10 s before the deadline.
     r->settle();
     r->advance(5);
-    r->post(Event::motionStopped());   // Moved 5 s: a short movement.
+    r->post(Event::createMotionStopped());   // Moved 5 s: a short movement.
     r->settle();
     r->advance(5);                     // The deadline in Check: postponed.
     ASSERT_EQ(r.heartbeatNotices(), 1);
@@ -259,7 +259,7 @@ TEST(Heartbeat, LongTripDefersOnceAndRearmsFromHandling) {
     EXPECT_EQ(r.heartbeats(), 0);
     EXPECT_FALSE(r->ts.isArmed(TimerType::Heartbeat));
 
-    r->post(Event::motionStopped());
+    r->post(Event::createMotionStopped());
     r->settle();
     r->advance(60);                    // Autosleep, then the HEARTBEAT at once.
     r->expectPosition(State::Guard, Movement::Stopped);
@@ -281,12 +281,12 @@ TEST(Heartbeat, DeferredObligationDrainsWithoutAdvancingToNextInterval) {
         Rig r;
         r->toTripMoving();
         postponeInTrip(r);
-        r->post(Event::motionStopped());
+        r->post(Event::createMotionStopped());
         r->settle();
         uint64_t entered = 0;
         if (incident)
         {
-            r->post(Event::tamperA());
+            r->post(Event::createTamperA());
             entered = r->w.clock.now;
             r->settle();
             r->expectPosition(State::Incident, Movement::Stopped);

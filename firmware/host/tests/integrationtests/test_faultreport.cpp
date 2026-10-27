@@ -85,7 +85,7 @@ TEST(FaultReport, ExpiresInTripThenSentOnGuardEntry)
     EXPECT_EQ(a->countOf(MessageType::FaultReport), 0) << "no radio in a trip";
     EXPECT_FALSE(a->ts.isArmed(TimerType::FaultReport)) << "postponed: not armed";
 
-    a->post(Event::motionStopped());
+    a->post(Event::createMotionStopped());
     a->advance(61);                                    // Autosleep: back to Guard
     a->expectPosition(State::Guard, Movement::Stopped);
     a->settle();
@@ -112,7 +112,7 @@ TEST(FaultReport, DepletedThenHelloCarriesUnsent)
     World w;
     auto a = boot(w);
     a->toGuard();
-    a->post(Event::batteryReserve());
+    a->post(Event::createBatteryReserve());
     a->settle();
     ASSERT_EQ(a->sm.powerMode(), PowerMode::Depleted);
 
@@ -123,7 +123,7 @@ TEST(FaultReport, DepletedThenHelloCarriesUnsent)
     EXPECT_TRUE(a->recorder.hasOutstandingRows());
 
     const int hello0 = a->countOf(MessageType::Hello);
-    a->post(Event::batteryRecovered());
+    a->post(Event::createBatteryRecovered());
     a->settle();
     EXPECT_EQ(a->sm.powerMode(), PowerMode::Normal);
     EXPECT_EQ(a->countOf(MessageType::Hello), hello0 + 1);
@@ -252,7 +252,7 @@ TEST(FaultReport, SetupOffTheChargerSleepsWithoutAFault)
     EXPECT_FALSE(a->advance(5 * 60).has_value()) << "Setup on the charger stays awake";
 
     a->external.external = false;
-    a->post(Event::externalPowerDisconnected());
+    a->post(Event::createExternalPowerDisconnected());
     const std::optional<SleepPlan> p = a->settle();
     ASSERT_TRUE(p.has_value());
     EXPECT_EQ(p->reason(), SleepReason::Regular);

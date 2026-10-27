@@ -27,7 +27,7 @@ void dischargedAndDead(World& w) {
     {
         Assembly a{w, Assembly::fresh(), {}};
         a.toGuard();
-        a.post(Event::batteryReserve());
+        a.post(Event::createBatteryReserve());
         a.settle();
         ASSERT_EQ(a.sm.powerMode(), PowerMode::Depleted);
     }

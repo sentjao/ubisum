@@ -36,7 +36,7 @@ TEST(Stale, LateAnswerOfAnOldSearchIsIgnored) {
     ASSERT_NE(r.sm.fields().authOp, first);
 
     const uint32_t ignored = r.count(Counter::IgnoredEvents);
-    r.handle(Event::movementAllowed(first, KeyKind::Token, 7));
+    r.handle(Event::createMovementAllowed(first, KeyKind::Token, 7));
     EXPECT_EQ(r.count(Counter::IgnoredEvents), ignored + 1);
     r.expectPosition(State::Check, Movement::Moving);
 }
@@ -50,7 +50,7 @@ TEST(Stale, TimerCancelledAfterLayOutIsIgnored) {
     r.motionStarted();
     r.expectPosition(State::Check, Movement::Moving);
     const uint32_t ignored = r.count(Counter::IgnoredEvents);
-    r.handle(Event::timer(TimerType::Autosleep));
+    r.handle(Event::createTimer(TimerType::Autosleep));
     r.expectPosition(State::Check, Movement::Moving);
     EXPECT_EQ(r.count(Counter::IgnoredEvents), ignored + 1);
 }
@@ -61,7 +61,7 @@ TEST(Stale, DeepSleepKeepsTheTimerTable) {
     r.deepSleepWake();
 
     const uint32_t ignored = r.count(Counter::IgnoredEvents);
-    r.handle(Event::timer(TimerType::Still));  // Not due yet: stale.
+    r.handle(Event::createTimer(TimerType::Still));  // Not due yet: stale.
     EXPECT_EQ(r.count(Counter::IgnoredEvents), ignored + 1);
     EXPECT_TRUE(r.timers.armed(TimerType::Still));  // A stale notice leaves the entry.
 
@@ -79,7 +79,7 @@ TEST(Stale, SecondNoticeOfTheSameArmingIsIgnored) {
     ASSERT_TRUE(r.timers.armed(TimerType::Heartbeat));  // Re-armed by the cell.
 
     const uint32_t ignored = r.count(Counter::IgnoredEvents);
-    r.handle(Event::timer(TimerType::Heartbeat));
+    r.handle(Event::createTimer(TimerType::Heartbeat));
     EXPECT_EQ(r.outbox.countOf(MessageType::Heartbeat), 1);
     EXPECT_EQ(r.count(Counter::IgnoredEvents), ignored + 1);
 }
@@ -120,11 +120,11 @@ TEST(FakeTimers, ConsumeMatchesTimerTableAtToleranceBoundary) {
 TEST(Stale, DepletedConsumesTheEntry) {
     Rig r;
     r.toGuard();
-    r.handle(Event::batteryReserve());
+    r.handle(Event::createBatteryReserve());
     ASSERT_EQ(r.sm.powerMode(), PowerMode::Depleted);
     r.timers.table[timerIndex(TimerType::Gnss)] = FakeTimers::Entry{true, r.clock.now};  // Left over.
 
-    r.handle(Event::timer(TimerType::Gnss));
+    r.handle(Event::createTimer(TimerType::Gnss));
     EXPECT_FALSE(r.timers.armed(TimerType::Gnss));
     EXPECT_EQ(r.timers.consumed[timerIndex(TimerType::Gnss)], 1u);
     EXPECT_EQ(r.sm.powerMode(), PowerMode::Depleted);
@@ -264,7 +264,7 @@ TEST(ShortMovement, TamperDuringShortMovementStays) {
     Rig r;
     r.toCheckMoving();
     r.advance(2);
-    r.handle(Event::tamperA());
+    r.handle(Event::createTamperA());
     r.advance(2);
     r.motionStopped();
     EXPECT_EQ(r.sm.state(), State::Incident);
@@ -286,13 +286,13 @@ TEST(ShortMovement, TripRecheckIncidentIsNeverShort) {
 TEST(Order, TamperAndStolenGiveTheSameResult) {
     Rig a;
     a.toGuard();
-    a.handle(Event::tamperA());
+    a.handle(Event::createTamperA());
     a.command(EventType::CmdStolen);
 
     Rig b;
     b.toGuard();
     b.command(EventType::CmdStolen);
-    b.handle(Event::tamperA());
+    b.handle(Event::createTamperA());
 
     StateReasons both = StateReasons::of(StateReason::TamperA);
     both.add(StateReason::Stolen);
@@ -305,13 +305,13 @@ TEST(Order, AllowedAndTamperInCheck) {
     Rig a;
     a.toCheckMoving();
     a.keyFound();
-    a.handle(Event::tamperA());
+    a.handle(Event::createTamperA());
 
     Rig b;
     b.toCheckMoving();
     const AuthOp op = b.sm.fields().authOp;
-    b.handle(Event::tamperA());
-    b.handle(Event::movementAllowed(op, KeyKind::Token, 7));  // Late: the search was cancelled.
+    b.handle(Event::createTamperA());
+    b.handle(Event::createMovementAllowed(op, KeyKind::Token, 7));  // Late: the search was cancelled.
 
     EXPECT_EQ(a.sm.state(), State::Incident);
     EXPECT_EQ(b.sm.state(), State::Incident);
@@ -338,7 +338,7 @@ TEST(Order, KeyAndStolenInIncidentDiffer) {
     b.motionStarted();
     const AuthOp op = b.sm.fields().authOp;
     b.command(EventType::CmdStolen);
-    b.handle(Event::movementAllowed(op, KeyKind::Token, 7));
+    b.handle(Event::createMovementAllowed(op, KeyKind::Token, 7));
     EXPECT_EQ(b.sm.state(), State::Incident);
     EXPECT_TRUE(b.sm.reasons().has(StateReason::NoKey));
     EXPECT_TRUE(b.sm.reasons().has(StateReason::Stolen));
@@ -374,7 +374,7 @@ TEST(Start, BrownoutLimitFreezesWithoutRadio) {
 TEST(Start, DepletedSnapshotStaysDepleted) {
     Rig r;
     r.toGuard();
-    r.handle(Event::batteryReserve());
+    r.handle(Event::createBatteryReserve());
     r.journal.clear();
     r.reset();
     EXPECT_EQ(r.sm.powerMode(), PowerMode::Depleted);
@@ -507,7 +507,7 @@ TEST(Close, KeyOnStartClosesNoKey) {
 TEST(Close, KeyClosesTamperAndRetiresLoops) {
     Rig r;
     r.toGuard();
-    r.handle(Event::tamperA());
+    r.handle(Event::createTamperA());
     r.motionStarted();
     r.journal.clear();
     r.keyFound();
@@ -592,13 +592,13 @@ TEST(Close, OwnerClosesMovingKeyFoundTrip) {
 TEST(Tamper, RepeatSameAntennaIsSilent) {
     Rig r;
     r.toGuard();
-    r.handle(Event::tamperA());
+    r.handle(Event::createTamperA());
     r.journal.clear();
-    r.handle(Event::tamperA());
+    r.handle(Event::createTamperA());
     EXPECT_TRUE(r.journal.calls.empty()) << r.journal.dump();
     EXPECT_EQ(r.count(Counter::RepeatedTamper), 1u);
 
-    r.handle(Event::tamperB());
+    r.handle(Event::createTamperB());
     EXPECT_TRUE(r.journal.has("enqueue(Tamper"));
     EXPECT_TRUE(r.journal.has("requestSession()"));
 }
@@ -780,7 +780,7 @@ TEST(Ladder, RestoreStartsOver) {
 TEST(Depleted, StolenRefusedThenAcceptedAfterRecovery) {
     Rig r;
     r.toIncidentStopped1Min();
-    r.handle(Event::batteryReserve());
+    r.handle(Event::createBatteryReserve());
     const CmdSeq before = r.sm.lastCmdSeq();
     r.journal.clear();
     r.command(EventType::CmdStolen);
@@ -788,7 +788,7 @@ TEST(Depleted, StolenRefusedThenAcceptedAfterRecovery) {
     EXPECT_TRUE(r.journal.calls.empty());
     EXPECT_EQ(r.count(Counter::CommandsInDepleted), 1u);
 
-    r.handle(Event::batteryRecovered());
+    r.handle(Event::createBatteryRecovered());
     r.command(EventType::CmdStolen);  // The cloud repeats the same number.
     EXPECT_TRUE(r.sm.reasons().has(StateReason::Stolen));
     EXPECT_EQ(r.sm.lastCmdSeq(), before + 1);
@@ -801,7 +801,7 @@ TEST(Depleted, FreezeKeepsEverything) {
     const StateReasons reasons = r.sm.reasons();
     const IncidentId id = r.sm.fields().incidentId;
     r.journal.clear();
-    r.handle(Event::batteryReserve());
+    r.handle(Event::createBatteryReserve());
 
     r.expectPosition(State::Incident, Movement::Stopped1Min);
     EXPECT_EQ(r.sm.reasons(), reasons);
@@ -819,9 +819,9 @@ TEST(Depleted, RecoveredIncidentSameNumberOneHello) {
     r.toIncidentStopped1Min();
     r.command(EventType::CmdStolen);
     const IncidentId id = r.sm.fields().incidentId;
-    r.handle(Event::batteryReserve());
+    r.handle(Event::createBatteryReserve());
     const int hellos = r.outbox.countOf(MessageType::Hello);
-    r.handle(Event::batteryRecovered());
+    r.handle(Event::createBatteryRecovered());
 
     EXPECT_EQ(r.sm.state(), State::Incident);
     EXPECT_EQ(r.sm.fields().incidentId, id);
@@ -839,7 +839,7 @@ TEST(Depleted, ThroughBrownoutsInsteadOfReserve) {
     const IncidentId id = r.sm.fields().incidentId;
     r.reset(ResetReason::Brownout, true);
     EXPECT_EQ(r.sm.powerMode(), PowerMode::Depleted);
-    r.handle(Event::batteryRecovered());
+    r.handle(Event::createBatteryRecovered());
     EXPECT_EQ(r.sm.state(), State::Incident);
     EXPECT_EQ(r.sm.fields().incidentId, id);
 }
@@ -847,8 +847,8 @@ TEST(Depleted, ThroughBrownoutsInsteadOfReserve) {
 TEST(Depleted, TripBecomesGuardCharged) {
     Rig r;
     r.toTripMoving();
-    r.handle(Event::batteryReserve());
-    r.handle(Event::batteryRecovered());
+    r.handle(Event::createBatteryReserve());
+    r.handle(Event::createBatteryRecovered());
     r.expectPosition(State::Guard, Movement::Stopped);
     EXPECT_EQ(r.sm.reasons(), StateReasons::of(StateReason::Charged));
 }
@@ -856,8 +856,8 @@ TEST(Depleted, TripBecomesGuardCharged) {
 TEST(Depleted, SetupWithoutMessages) {
     Rig r;
     r.startFresh();
-    r.handle(Event::batteryReserve());
-    r.handle(Event::batteryRecovered());
+    r.handle(Event::createBatteryReserve());
+    r.handle(Event::createBatteryRecovered());
     EXPECT_TRUE(r.outbox.items.empty());
     r.expectPosition(State::Setup, Movement::Stopped);
 }
@@ -866,7 +866,7 @@ TEST(Depleted, RecoveredInNormalIsIgnored) {
     Rig r;
     r.toGuard();
     const uint32_t ignored = r.count(Counter::IgnoredEvents);
-    r.handle(Event::batteryRecovered());
+    r.handle(Event::createBatteryRecovered());
     EXPECT_EQ(r.count(Counter::IgnoredEvents), ignored + 1);
 }
 
@@ -915,7 +915,7 @@ TEST(Ota, SuccessReboots) {
     Rig r;
     r.toService();
     r.journal.clear();
-    r.handle(Event::otaFinished(OtaOutcome::Success));
+    r.handle(Event::createOtaFinished(OtaOutcome::Success));
     EXPECT_EQ(r.journal.calls.back(), "reboot()");
     EXPECT_FALSE(r.journal.has("abortUpdate"));
 }
@@ -998,7 +998,7 @@ TEST(Heartbeat, ArmedFullIntervalOnBinding) {
     Rig r;
     r.startFresh();
     EXPECT_FALSE(r.timers.armed(TimerType::Heartbeat));
-    r.handle(Event::bindingComplete());
+    r.handle(Event::createBindingComplete());
     ASSERT_TRUE(r.timers.armed(TimerType::Heartbeat));
     EXPECT_EQ(r.timers.deadline(TimerType::Heartbeat) - r.clock.now, FakeCommPolicy::kHeartbeatUs);
 }
@@ -1131,7 +1131,7 @@ TEST(Order, AutosleepAndMotionStartedInTripStopped) {
     b.toTripStopped();
     b.advance(60);
     b.motionStarted();
-    b.handle(Event::timer(TimerType::Autosleep));
+    b.handle(Event::createTimer(TimerType::Autosleep));
 
     a.expectPosition(State::Check, Movement::Moving);
     b.expectPosition(State::Check, Movement::Moving);
@@ -1144,7 +1144,7 @@ TEST(Tamper, InTripAfterLongRideIsConfirmed) {
     Rig r;
     r.toTripMoving();
     r.advance(60);
-    r.handle(Event::tamperA());
+    r.handle(Event::createTamperA());
     r.expectPosition(State::Incident, Movement::Moving);
     EXPECT_TRUE(r.sm.fields().movementConfirmed);
     EXPECT_FALSE(r.timers.armed(TimerType::MovementConfirm));
@@ -1161,7 +1161,7 @@ TEST(Plan, HeaviestTransitionFits) {
     r.toCheckMoving();
     // Heartbeat comes due right now, in Check: postponed.
     r.timers.makeDue(TimerType::Heartbeat);
-    r.handle(Event::timer(TimerType::Heartbeat));
+    r.handle(Event::createTimer(TimerType::Heartbeat));
     ASSERT_FALSE(r.timers.armed(TimerType::Heartbeat));
     r.advance(5);
     r.motionStopped();             // A short movement.

@@ -45,7 +45,7 @@ public:
 
     std::optional<Event> take() override {
         if (const auto t = port_.take())
-            return Event::timer(*t);
+            return Event::createTimer(*t);
         return std::nullopt;
     }
     bool nonEmpty() const override { return port_.nonEmpty(); }
