@@ -1,4 +1,5 @@
 #include "core/loop/CrashGuard.h"
+#include "core/loop/SourcePorts.h"
 #include "LoopFakes.h"
 #include <gtest/gtest.h>
 
@@ -10,9 +11,10 @@ struct Fix {
     Breadcrumb crumb;
     FakeCriticalSection cs;
     FakeWakeSignal wake;
+    FaultEventPort faultPort{wake};
     FakeRecordLifeCounter lives;
     FakeRandomSource random;
-    FaultRecorder fr{rec, crumb, cs, wake, lives, random};
+    FaultRecorder fr{rec, crumb, cs, faultPort, lives, random};
     CrashGuardData cgd{CrashGuard::kFormatMagic};
     ForcedSleepData fsd;
     ForcedSleepState forced{fsd};

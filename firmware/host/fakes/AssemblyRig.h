@@ -38,6 +38,7 @@
 #include "core/loop/ForcedSleepState.h"
 #include "core/loop/LastSleepCheck.h"
 #include "core/loop/RegularSleepPlanner.h"
+#include "core/loop/SourcePorts.h"
 #include "core/loop/TimerService.h"
 #include <gtest/gtest.h>
 
@@ -94,25 +95,6 @@ struct World {
     }
 };
 
-// The fault port (event loop spec 9.1): a flag, last in the walk. Several
-// faults merge into one FaultRecorded; the machine asks the record what it
-// holds. A stand-in for the real port of item B.
-class FaultFlagPort : public IEventPort {
-public:
-    explicit FaultFlagPort(FaultRecorder& recorder) : recorder_(recorder) {}
-    std::optional<Event> take() override {
-        if (!recorder_.isPending())
-            return std::nullopt;
-        recorder_.clearPending();
-        return Event::createFaultRecorded();
-    }
-    bool nonEmpty() const override { return recorder_.isPending(); }
-    bool owns(EventType t) const override { return t == EventType::FaultRecorded; }
-
-private:
-    FaultRecorder& recorder_;
-};
-
 // The comm policy of FakeServices.h with a settable HEARTBEAT interval.
 class AssemblyPolicy : public ICommPolicy {
 public:
@@ -126,8 +108,6 @@ public:
 private:
     FakeCommPolicy base_;
 };
-
-using KeyPort = CircularEventPort<1, PortKind::Message>;
 
 // Thrown by a test hook (e.g. FakeBreadcrumb::onBegin) to cut the power at
 // that moment; run() catches it and the life is over: the test boots the next
@@ -166,7 +146,7 @@ class KeySearchService : public ActivitySource, public IMovementAuthorization {
 public:
     static constexpr uint64_t kLimitUs = 60 * kAsmSec;
 
-    KeySearchService(const ActivityDeps& deps, IOpLock& lock, KeyPort& port, CallJournal& j)
+    KeySearchService(const ActivityDeps& deps, IOpLock& lock, IKeySearchEvents& port, CallJournal& j)
         : ActivitySource(deps, lock), port_(port), j_(j)
     {
     }
@@ -193,14 +173,14 @@ public:
         const AuthOp op = order_;
         ASSERT_NE(op, 0u) << "no key search ordered";
         runOperation(OperationKind::KeySearch, kLimitUs,
-                     [&](OpToken) { port_.post(Event::createMovementAllowed(op, kind, keyId)); });
+                     [&](OpToken) { port_.movementAllowed(op, kind, keyId); });
         order_ = 0;
     }
     void answerUnverifiable() {
         const AuthOp op = order_;
         ASSERT_NE(op, 0u) << "no key search ordered";
         runOperation(OperationKind::KeySearch, kLimitUs,
-                     [&](OpToken) { port_.post(Event::createMovementUnverifiable(op)); });
+                     [&](OpToken) { port_.movementUnverifiable(op); });
         order_ = 0;
     }
 
@@ -227,7 +207,7 @@ protected:
     void onStart() override {}
 
 private:
-    KeyPort&     port_;
+    IKeySearchEvents& port_;
     CallJournal& j_;
     AuthOp       order_ = 0;
 
@@ -301,8 +281,8 @@ public:
         faults.forwardTo = &recorder;
         faults.forwardHealthTo = &recorder;
         for (IEventPort* p : std::initializer_list<IEventPort*>{
-                 &binding, &motion, &key, &tamperA, &tamperB, &batteryLow, &batteryReserve,
-                 &batteryRecovered, &externalPower, &otaPort, &commands, &timerTap, &faultPort})
+                 &bindingPort, &motionPort, &keyPort, &tamperPort, &powerPort, &otaPort, &commandPort,
+                 &timerTap, &faultPort})
         {
             ports.add(*p);
         }
@@ -324,6 +304,10 @@ public:
         }
         ts.start();
         sm.start(info, w.nvs.load());
+        if (info.kind == StartKind::DeepSleepWake)
+        {
+            recorder.announceUrgentFaultLostInSleep();
+        }
     }
 
     // The end of a life in the rig is the destruction of this object; on the
@@ -403,6 +387,21 @@ public:
                 ts.onAlarm();               // The esp_timer task.
             }
         };
+        // A loop that never waits -- an event that comes back as soon as it
+        // is taken -- spins without a wait; it fails the run too.
+        const auto testHook = crumb.onBegin;
+        int handled = 0;
+        crumb.onBegin = [&](EventType t, State st, Movement m, PowerMode pm) {
+            if (++handled > 100'000)
+            {
+                ADD_FAILURE() << "the loop spins: 100000 events in one run";
+                throw StopRun{};
+            }
+            if (testHook)
+            {
+                testHook(t, st, m, pm);
+            }
+        };
         std::optional<SleepPlan> plan;
         try {
             plan = loop.runUntilSleep();
@@ -411,6 +410,7 @@ public:
             powerCut = true;
         }
         fakeWake.onWait = nullptr;
+        crumb.onBegin = testHook;
         return plan;
     }
     std::optional<SleepPlan> settle() { return run(0); }
@@ -418,26 +418,31 @@ public:
 
     // --- Sources: each event goes into its own port ---
 
-    void post(const Event& e) {
+    // A test's event, put through its source's narrow port, as the source
+    // would put it.
+    void post(const Event& e)
+    {
         switch (e.type()) {
-            case EventType::BindingComplete:      binding.post(e); return;
-            case EventType::MotionStarted:
-            case EventType::MotionStopped:        motion.post(e); return;
+            case EventType::BindingComplete:           bindingPort.bindingComplete(); return;
+            case EventType::MotionStarted:             motionPort.motionStarted(); return;
+            case EventType::MotionStopped:             motionPort.motionStopped(); return;
             case EventType::MovementAllowed:
-            case EventType::MovementUnverifiable: key.post(e); return;
-            case EventType::TamperA:              tamperA.post(e); return;
-            case EventType::TamperB:              tamperB.post(e); return;
-            case EventType::BatteryLow:           batteryLow.post(e); return;
-            case EventType::BatteryReserve:       batteryReserve.post(e); return;
-            case EventType::BatteryRecovered:     batteryRecovered.post(e); return;
-            case EventType::OtaFinished:          otaPort.post(e); return;
-            case EventType::CmdStolen:
-            case EventType::CmdCloseIncident:
-            case EventType::CmdSetConfig:
-            case EventType::CmdOta:
-            case EventType::CmdPing:              commands.post(e); return;
-            case EventType::ExternalPowerConnected:
-            case EventType::ExternalPowerDisconnected: externalPower.post(e); return;
+                keyPort.movementAllowed(e.auth().op, e.auth().kind, e.auth().keyId);
+                return;
+            case EventType::MovementUnverifiable:      keyPort.movementUnverifiable(e.authOp()); return;
+            case EventType::TamperA:                   tamperPort.tamperA(); return;
+            case EventType::TamperB:                   tamperPort.tamperB(); return;
+            case EventType::BatteryLow:                powerPort.batteryLow(); return;
+            case EventType::BatteryReserve:            powerPort.batteryReserve(); return;
+            case EventType::BatteryRecovered:          powerPort.batteryRecovered(); return;
+            case EventType::OtaFinished:               otaPort.otaFinished(e.ota()); return;
+            case EventType::CmdStolen:                 commandPort.cmdStolen(e.cmdSeq()); return;
+            case EventType::CmdCloseIncident:          commandPort.cmdCloseIncident(e.cmdSeq()); return;
+            case EventType::CmdSetConfig:              commandPort.cmdSetConfig(e.cmdSeq()); return;
+            case EventType::CmdOta:                    commandPort.cmdOta(e.cmdSeq()); return;
+            case EventType::CmdPing:                   commandPort.cmdPing(e.cmdSeq()); return;
+            case EventType::ExternalPowerConnected:    powerPort.externalPowerConnected(); return;
+            case EventType::ExternalPowerDisconnected: powerPort.externalPowerDisconnected(); return;
             case EventType::Timer:
                 ADD_FAILURE() << "timer events come from the timer service, not from a test";
                 return;
@@ -600,41 +605,30 @@ public:
     TypeSetPort  tport{tportLock};
     TimerService ts{TimerServiceDeps{w.rtc, tsLock, alarm, tport, wake_, w.clock, faults, faults, tasks_}};
 
-    // The ports, in the order of the port table (event loop spec 6.3, 9.1):
-    // the round-robin walk follows it.
-    FakePortLock portLocks[11];
-    CircularEventPort<1, PortKind::Message> binding{portLocks[0], wake_, faults, {EventType::BindingComplete}};
-    CircularEventPort<2, PortKind::State>   motion{portLocks[1], wake_, faults,
-                                                   {EventType::MotionStarted, EventType::MotionStopped}};
-    KeyPort key{portLocks[2], wake_, faults, {EventType::MovementAllowed, EventType::MovementUnverifiable}};
-    CircularEventPort<1, PortKind::State>   tamperA{portLocks[3], wake_, faults, {EventType::TamperA}};
-    CircularEventPort<1, PortKind::State>   tamperB{portLocks[4], wake_, faults, {EventType::TamperB}};
-    CircularEventPort<1, PortKind::State>   batteryLow{portLocks[5], wake_, faults, {EventType::BatteryLow}};
-    CircularEventPort<1, PortKind::State>   batteryReserve{portLocks[6], wake_, faults, {EventType::BatteryReserve}};
-    CircularEventPort<1, PortKind::State>   batteryRecovered{portLocks[7], wake_, faults,
-                                                             {EventType::BatteryRecovered}};
-    CircularEventPort<1, PortKind::State>   externalPower{portLocks[8], wake_, faults,
-                                                          {EventType::ExternalPowerConnected,
-                                                           EventType::ExternalPowerDisconnected}};
-    CircularEventPort<1, PortKind::Message> otaPort{portLocks[9], wake_, faults, {EventType::OtaFinished}};
-    CircularEventPort<1, PortKind::Message> commands{portLocks[10], wake_, faults,
-                                                     {EventType::CmdStolen, EventType::CmdCloseIncident,
-                                                      EventType::CmdSetConfig, EventType::CmdOta,
-                                                      EventType::CmdPing}};
+    // The ports, in the order of the port table: the round-robin walk follows
+    // it. Each source port is the real one, behind its narrow interface.
+    FakePortLock  portLocks[9];
+    BindingPort   bindingPort{portLocks[0], wake_, faults};
+    MotionPort    motionPort{portLocks[1], wake_, faults};
+    KeySearchPort keyPort{portLocks[2], wake_, faults};
+    TamperPort    tamperPort{portLocks[3], portLocks[4], wake_, faults};
+    PowerPort     powerPort{portLocks[5], portLocks[6], wake_, faults};
+    OtaPort       otaPort{portLocks[7], wake_, faults};
+    CommandPort   commandPort{portLocks[8], wake_, faults};
     TimerEventPort timerPort{tport};
     TimerPortTap   timerTap{timerPort};
 
-    // The fault record (the real one, over the World's RTC-no-init memory)
-    // and its flag port, last in the walk.
+    // The fault port, last in the walk, and the fault record that tells it
+    // (the real one, over the World's RTC-no-init memory).
+    FaultEventPort      faultPort{wake_};
     HostCriticalSection faultCs;
     FakeRandomSource    faultRandom;
-    FaultRecorder       recorder{w.faultRecord, w.faultCrumb, faultCs, wake_, w.faultLives, faultRandom};
-    FaultFlagPort       faultPort{recorder};
+    FaultRecorder       recorder{w.faultRecord, w.faultCrumb, faultCs, faultPort, w.faultLives, faultRandom};
     PortSet             ports;
 
     // The services behind the machine.
     HostLock          authLock;
-    KeySearchService  auth{deps, authLock, key, w.journal};
+    KeySearchService  auth{deps, authLock, keyPort, w.journal};
     HostLock          batteryLock;
     BatteryService    battery{deps, batteryLock, ts};
     FakeMotionSensor  sensor{w.journal};

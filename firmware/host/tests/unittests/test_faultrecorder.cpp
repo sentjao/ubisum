@@ -2,6 +2,7 @@
 // (spec change Ch3 11 and 14; spec change log 4.11-4.13; A2b).
 #include "core/loop/Crc32.h"
 #include "core/loop/FaultRecorder.h"
+#include "core/loop/SourcePorts.h"
 #include "core/loop/StartFacts.h"
 #include "LoopFakes.h"
 #include <gtest/gtest.h>
@@ -22,6 +23,7 @@ struct Board {
     Breadcrumb            crumb;
     FakeCriticalSection   cs;
     FakeWakeSignal        wake;
+    FaultEventPort        port{wake};
     FakeRecordLifeCounter lives;
     FakeRandomSource      random;
 
@@ -45,7 +47,7 @@ struct Fix {
     // A start of app_main: a new recorder over the same RTC memory.
     void boot()
     {
-        recorder = std::make_unique<FaultRecorder>(b.rec, b.crumb, b.cs, b.wake, b.lives, b.random);
+        recorder = std::make_unique<FaultRecorder>(b.rec, b.crumb, b.cs, b.port, b.lives, b.random);
         recorder->initialize();
     }
 
@@ -169,7 +171,7 @@ TEST(FaultRecorder, BrokenLifeCounterGivesAnUnknownLifeAndStillRecords)
 {
     Board b;
     b.lives.broken = true;
-    FaultRecorder fr{b.rec, b.crumb, b.cs, b.wake, b.lives, b.random};
+    FaultRecorder fr{b.rec, b.crumb, b.cs, b.port, b.lives, b.random};
     fr.initialize();
     EXPECT_TRUE(isUnknownLife(b.rec.recordId)) << std::hex << b.rec.recordId;
     fr.record(FaultKind::SafeMode, 0);
@@ -213,10 +215,48 @@ TEST(FaultRecorder, RecordRingsTheLoopAfterTheSection)
     Fix f;
     f.fr().record(FaultKind::StaleTimerEntry, 700);   // 16-bit detail (I8)
     EXPECT_EQ(f.b.wake.ringCount, 1);
-    EXPECT_TRUE(f.fr().isPending());
+    EXPECT_TRUE(f.b.port.nonEmpty());
     EXPECT_EQ(f.b.cs.depth, 0);   // balanced
-    f.fr().clearPending();
-    EXPECT_FALSE(f.fr().isPending());
+    ASSERT_TRUE(f.b.port.take().has_value());
+    EXPECT_FALSE(f.b.port.nonEmpty());
+}
+
+// --- a fault lost in sleep ---------------------------------------------------
+
+// The deep-sleep wake: an urgent fault no report has carried yet is told to
+// the fault port again -- its flag was lost with RAM.
+TEST(FaultRecorder, AnnounceTellsAnUrgentFaultNoReportCarried)
+{
+    Fix f;
+    f.fr().record(FaultKind::ServiceDegraded, op(OperationKind::PmuRead));
+    f.b.port.take();                 // the flag died with RAM
+    const int rings = f.b.wake.ringCount;
+    f.boot();                        // a deep-sleep wake: the record is kept
+    f.fr().announceUrgentFaultLostInSleep();
+    EXPECT_TRUE(f.b.port.nonEmpty());
+    EXPECT_EQ(f.b.wake.ringCount, rings + 1);
+}
+
+TEST(FaultRecorder, AnnounceLeavesAnOrdinaryFaultForTheNextSession)
+{
+    Fix f;
+    f.fr().record(FaultKind::OperationTimeout, op(OperationKind::GnssFix));
+    f.b.port.take();
+    f.boot();
+    f.fr().announceUrgentFaultLostInSleep();
+    EXPECT_FALSE(f.b.port.nonEmpty());
+}
+
+// A report already carries it: nothing new to tell, even before its ack.
+TEST(FaultRecorder, AnnounceIsSilentForAnUrgentFaultAlreadyInAReport)
+{
+    Fix f;
+    f.fr().record(FaultKind::SafeMode, 0);
+    f.b.port.take();
+    f.fr().freezeForReport();
+    f.boot();
+    f.fr().announceUrgentFaultLostInSleep();
+    EXPECT_FALSE(f.b.port.nonEmpty());
 }
 
 TEST(FaultRecorder, SameKindAndDetailCountInOneRow)
@@ -640,7 +680,7 @@ TEST(FaultRecorder, TwoUnknownLivesDoNotShareIds)
 {
     Board b;
     b.lives.broken = true;
-    FaultRecorder fr{b.rec, b.crumb, b.cs, b.wake, b.lives, b.random};
+    FaultRecorder fr{b.rec, b.crumb, b.cs, b.port, b.lives, b.random};
     fr.initialize();
     fr.record(FaultKind::OperationTimeout, 1);
     const auto a = fr.freezeForReport();            // life X, row 1; the ack is late
@@ -680,7 +720,7 @@ TEST(FaultRecorder, HealthCountersDoNotRingAndSaturate)
     f.fr().noteRipenedUnnotified();
     f.fr().noteRipenedUnnotified();
     EXPECT_EQ(f.b.wake.ringCount, 0);
-    EXPECT_FALSE(f.fr().isPending());
+    EXPECT_FALSE(f.b.port.nonEmpty());
     EXPECT_FALSE(f.fr().hasOutstandingRows()) << "they do not start a report";
     const auto s = f.fr().freezeForReport();
     EXPECT_EQ(s.accumulators.maxGuardLateMs, 0xFFFF);

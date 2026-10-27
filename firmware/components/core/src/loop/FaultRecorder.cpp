@@ -26,8 +26,8 @@ uint32_t degradingOverflowBit(FaultKind kind, uint16_t detail)
 }  // namespace
 
 FaultRecorder::FaultRecorder(FaultRecordData& record, Breadcrumb& crumb, ICriticalSection& cs,
-                             IWakeSignal& wake, IRecordLifeCounter& lives, IRandomSource& random)
-    : rec_(record), crumb_(crumb), cs_(cs), wake_(wake), lives_(lives), random_(random) {}
+                             IFaultEvents& events, IRecordLifeCounter& lives, IRandomSource& random)
+    : rec_(record), crumb_(crumb), cs_(cs), events_(events), lives_(lives), random_(random) {}
 
 uint32_t FaultRecorder::recordCrc(const FaultRecordData& d)
 {
@@ -189,10 +189,17 @@ void FaultRecorder::record(FaultKind kind, uint16_t detail)
         }
         rec_.crc = recordCrc(rec_);  // Rows and CRC in the same section (G7).
     }
-    // No mutex, no lock: a plain atomic after leaving the section (H6), then
-    // the doorbell (I1).
-    pending_.store(true, std::memory_order_release);
-    wake_.ring();
+    // After the section: the port's flag is an atomic and its doorbell takes
+    // no lock.
+    events_.faultRecorded();
+}
+
+void FaultRecorder::announceUrgentFaultLostInSleep()
+{
+    if (hasNewDegradingRows())
+    {
+        events_.faultRecorded();
+    }
 }
 
 void FaultRecorder::noteGuardLateness(uint64_t lateUs)

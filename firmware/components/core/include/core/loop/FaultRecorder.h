@@ -8,9 +8,8 @@
 #include "core/loop/IHealthCounters.h"
 #include "core/loop/IRandomSource.h"
 #include "core/loop/IRecordLifeCounter.h"
+#include "core/loop/ISourcePorts.h"
 #include "core/loop/OperationKind.h"
-#include "core/loop/IWakeSignal.h"
-#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -147,7 +146,7 @@ struct BreadcrumbAtReset {
 class FaultRecorder : public IFaultSink, public IHealthCounters, public IBreadcrumb, public IFaultBacklog {
 public:
     FaultRecorder(FaultRecordData& record, Breadcrumb& crumb, ICriticalSection& cs,
-                  IWakeSignal& wake, IRecordLifeCounter& lives, IRandomSource& random);
+                  IFaultEvents& events, IRecordLifeCounter& lives, IRandomSource& random);
 
     // At the top of app_main, before CrashGuard and every other fault source.
     // A valid record keeps its life (reset, deep sleep); an empty or corrupt
@@ -157,9 +156,9 @@ public:
     void initialize();
 
     // Writes a fault, fast and without waiting. The row+CRC change is inside
-    // the critical section; the fault port's flag is a plain atomic set after
-    // it, then the loop is rung (decision H6, I1). Callers from a port call this
-    // outside the port lock (spec 9.2).
+    // the critical section; after it the fault port is told -- an atomic flag
+    // and the doorbell, no lock. Callers from a port call this outside the
+    // port lock.
     void record(FaultKind kind, uint16_t detail) override;
 
     // IHealthCounters: in the same record and section, without the doorbell --
@@ -171,10 +170,13 @@ public:
     void beginHandling(EventType eventType, State state, Movement movement, PowerMode power) override;
     void endHandling() override;
 
-    // The fault port's flag: set by record(); the fault port turns it into
-    // FaultRecorded (A2b-2).
-    bool isPending() const { return pending_.load(std::memory_order_acquire); }
-    void clearPending() { pending_.store(false, std::memory_order_release); }
+    // On the deep-sleep wake path, once, after the objects are built and
+    // before the loop: an urgent fault that no report has carried yet is told
+    // to the fault port again. A fault recorded between the decision to sleep
+    // and the sleep lost the port's flag with RAM; without this the machine
+    // would not know of it until the next session, hours later. Ordinary
+    // faults wait for that session; after a reset the rows go with HELLO.
+    void announceUrgentFaultLostInSleep();
 
     // Reads the breadcrumb at start-up, only after a hang -- a watchdog or a
     // panic reset (isHangReset()) -- and clears it in any case (G7).
@@ -243,10 +245,9 @@ private:
     FaultRecordData&    rec_;
     Breadcrumb&         crumb_;
     ICriticalSection&   cs_;
-    IWakeSignal&        wake_;
+    IFaultEvents&       events_;
     IRecordLifeCounter& lives_;
     IRandomSource&      random_;
-    std::atomic<bool>   pending_{false};
 };
 
 } // namespace ubisum

@@ -126,6 +126,7 @@ add_executable(ubisum_tests
     tests/unittests/test_timerservice.cpp
     tests/unittests/test_ports.cpp
     tests/unittests/test_ports_stress.cpp
+    tests/unittests/test_sourceports.cpp
     tests/unittests/test_activity.cpp
     tests/unittests/test_gate.cpp
     tests/unittests/test_gate_stress.cpp

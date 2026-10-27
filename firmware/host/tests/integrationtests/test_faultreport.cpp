@@ -291,3 +291,65 @@ TEST(FaultReport, UrgentOverflowIsReportedOnceAndNamed)
     }
     EXPECT_EQ(a->countOf(MessageType::FaultReport), 1) << "a storm of urgent sessions";
 }
+
+// --- A fault lost in sleep ----------------------------------------------------
+
+namespace {
+
+// Guard decides to sleep and the gate closes; then a service records a fault
+// in the last milliseconds. The fault port's flag lives in RAM and dies with
+// the sleep; the record lives on in RTC memory.
+void faultRecordedBetweenThePlanAndTheSleep(World& w, FaultKind kind, uint16_t detail)
+{
+    auto a = boot(w);
+    a->toGuard();
+    const std::optional<SleepPlan> p = a->settle();
+    ASSERT_TRUE(p.has_value());
+    ASSERT_TRUE(a->last.closeAndCheck(*p));
+    a->recordFault(kind, detail);
+    ASSERT_FALSE(a->ts.isArmed(TimerType::FaultReport)) << "the machine never saw it";
+}
+
+}  // namespace
+
+// The deep-sleep wake announces the urgent fault again: the report goes in
+// this very wake, not hours later with the next session.
+TEST(FaultReport, UrgentFaultLostInSleepIsReportedOnWake)
+{
+    World w;
+    faultRecordedBetweenThePlanAndTheSleep(w, FaultKind::ServiceDegraded, op(OperationKind::PmuRead));
+    ASSERT_FALSE(HasFatalFailure());
+    w.clock.now += 3600 * kAsmSec;
+    auto b = boot(w, Assembly::deepSleepWake());
+    b->settle();
+    EXPECT_EQ(b->countOf(MessageType::FaultReport), 1);
+}
+
+// An ordinary fault is not announced: it waits for the next session.
+TEST(FaultReport, OrdinaryFaultLostInSleepWaitsForTheNextSession)
+{
+    World w;
+    faultRecordedBetweenThePlanAndTheSleep(w, FaultKind::OperationTimeout, op(OperationKind::GnssFix));
+    ASSERT_FALSE(HasFatalFailure());
+    w.clock.now += 3600 * kAsmSec;
+    auto b = boot(w, Assembly::deepSleepWake());
+    b->settle();
+    EXPECT_EQ(b->countOf(MessageType::FaultReport), 0);
+    EXPECT_FALSE(b->ts.isArmed(TimerType::FaultReport));
+    EXPECT_TRUE(b->recorder.hasOutstandingRows()) << "the row is kept for the next session";
+}
+
+// After a reset the rows go with HELLO: nothing is announced, no report.
+TEST(FaultReport, ResetDoesNotAnnounce)
+{
+    World w;
+    faultRecordedBetweenThePlanAndTheSleep(w, FaultKind::ServiceDegraded, op(OperationKind::PmuRead));
+    ASSERT_FALSE(HasFatalFailure());
+    w.loseRtc();
+    const int hellos = w.outbox.countOf(MessageType::Hello);
+    auto b = boot(w, Assembly::resetInfo());
+    b->settle();
+    EXPECT_EQ(w.outbox.countOf(MessageType::Hello), hellos + 1);
+    EXPECT_EQ(b->countOf(MessageType::FaultReport), 0);
+    EXPECT_FALSE(b->ts.isArmed(TimerType::FaultReport));
+}

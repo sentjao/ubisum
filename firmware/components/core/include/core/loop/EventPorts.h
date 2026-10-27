@@ -1,41 +1,12 @@
 #pragma once
 #include "core/Event.h"
 #include "core/loop/IPorts.h"
-#include "core/loop/CircularPortBuffer.h"
 #include "core/loop/TypeSetPort.h"
 #include <etl/vector.h>
 #include <cstddef>
 #include <cstdint>
-#include <initializer_list>
 
 namespace ubisum {
-
-// A port of one source: a CircularPortBuffer of Events seen as one IEventPort.
-// Owns a fixed set of event types (one port per source, spec 9.1). The
-// SourceLimit detail is the event type.
-template <size_t N, PortKind Kind>
-class CircularEventPort : public IEventPort {
-public:
-    CircularEventPort(IPortLock& lock, IWakeSignal& wake, IFaultSink& faults,
-                  std::initializer_list<EventType> owned)
-        : buffer_(lock, wake, faults) {
-        for (EventType t : owned) owned_ |= bit(t);
-    }
-
-    // The source's narrow interface calls this (one method per EventType).
-    void post(const Event& e) { buffer_.post(e, static_cast<uint16_t>(e.type())); }
-
-    std::optional<Event> take() override { return buffer_.take(); }
-    bool nonEmpty() const override { return buffer_.nonEmpty(); }
-    bool owns(EventType t) const override { return (owned_ & bit(t)) != 0; }
-
-private:
-    static_assert(kEventTypeCount <= 32, "the owned mask is 32 bits");
-    static uint32_t bit(EventType t) { return 1u << static_cast<size_t>(t); }
-
-    CircularPortBuffer<Event, N, Kind> buffer_;
-    uint32_t owned_ = 0;
-};
 
 // The timer port as an IEventPort: a taken type becomes a bare "look at the
 // table" notice (decision G14).

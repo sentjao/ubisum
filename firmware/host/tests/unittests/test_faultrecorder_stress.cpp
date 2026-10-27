@@ -8,6 +8,7 @@
 // serialize, or if a fault recorded between a freeze and its ack could vanish
 // (Ch3 11.3, scenario 3).
 #include "core/loop/FaultRecorder.h"
+#include "core/loop/SourcePorts.h"
 #include "LoopFakes.h"
 #include <gtest/gtest.h>
 
@@ -51,9 +52,10 @@ TEST(FaultRecorderStress, ConcurrentRecordsFreezesAndAcksLoseNothing)
     Breadcrumb            crumb;
     MutexCriticalSection  cs;
     HostWakeSignal        wake;
+    FaultEventPort        port{wake};
     FakeRecordLifeCounter lives;
     FakeRandomSource      random;
-    FaultRecorder         fr{rec, crumb, cs, wake, lives, random};
+    FaultRecorder         fr{rec, crumb, cs, port, lives, random};
     fr.initialize();
 
     std::atomic<bool> stop{false};
@@ -67,10 +69,7 @@ TEST(FaultRecorderStress, ConcurrentRecordsFreezesAndAcksLoseNothing)
         {
             fr.beginHandling(EventType::Timer, State::Guard, Movement::Moving, PowerMode::Normal);
             fr.endHandling();
-            if (fr.isPending())
-            {
-                fr.clearPending();   // racing the recorders' sets; harmless (the fact lives in the rows)
-            }
+            port.take();   // racing the recorders' sets; harmless (the fact lives in the rows)
             if (++pass % 8 == 0)
             {
                 const FaultReportSnapshot s = fr.freezeForReport();
@@ -129,7 +128,7 @@ TEST(FaultRecorderStress, ConcurrentRecordsFreezesAndAcksLoseNothing)
     EXPECT_EQ(crumb.magic, FaultRecorder::kCrumbMagic);
 
     // The flag still works after the storm.
-    fr.clearPending();
+    port.take();
     fr.record(FaultKind::SourceLimit, 0);
-    EXPECT_TRUE(fr.isPending());
+    EXPECT_TRUE(port.nonEmpty());
 }

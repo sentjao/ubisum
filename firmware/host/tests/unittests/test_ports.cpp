@@ -67,29 +67,6 @@ TEST(CircularPortBuffer, PostRings) {
     EXPECT_EQ(r.wake.ringCount, 2);
 }
 
-// A CircularPortBuffer of the real Event compiles and works (K4: no default ctor needed).
-TEST(CircularEventPort, CarriesRealEventsAndOwnsItsTypes) {
-    Rig r;
-    CircularEventPort<2, PortKind::State> motion{r.lock, r.wake, r.faults,
-                                             {EventType::MotionStarted, EventType::MotionStopped}};
-    motion.post(Event::createMotionStarted());
-    motion.post(Event::createMotionStopped());
-    EXPECT_TRUE(motion.owns(EventType::MotionStopped));
-    EXPECT_FALSE(motion.owns(EventType::Timer));
-    EXPECT_EQ(motion.take()->type(), EventType::MotionStarted);
-    EXPECT_EQ(motion.take()->type(), EventType::MotionStopped);
-}
-
-TEST(CircularEventPort, MessagePortDetailIsTheEventType) {
-    Rig r;
-    CircularEventPort<1, PortKind::Message> key{r.lock, r.wake, r.faults,
-                                            {EventType::MovementAllowed, EventType::MovementUnverifiable}};
-    key.post(Event::createMovementUnverifiable(1));
-    key.post(Event::createMovementUnverifiable(2));
-    ASSERT_EQ(r.faults.records.size(), 1u);
-    EXPECT_EQ(r.faults.records[0].detail, static_cast<uint16_t>(EventType::MovementUnverifiable));
-}
-
 // The timer port is not a CircularPortBuffer: a type already in it is not put again, so it
 // never overflows (G14, J8). The bit clears at take.
 TEST(TypeSetPort, NoDuplicateNoOverflowBitClearsAtTake) {
