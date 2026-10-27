@@ -1,15 +1,25 @@
-# Редакторы — пути машинозависимые
+# Editors — machine-dependent paths
 .vscode/
 .idea/
 
-# Секреты — никогда, ни в одном компоненте
+# Secrets
 .env
 .env.*
 *.pem
 *.p12
 secrets.json
 
-# Мусор ОС
+# Garbage
 Thumbs.db
 .DS_Store
 *~
+
+# Draft commit messages
+*-commit-msg.txt
+
+# Logs of prototype key tests (Log-Manual.txt notes remain)
+firmware/prototypes/phone-key/log.phone-key.*.txt
+firmware/prototypes/phone-key/log_*.txt
+
+# Working folder for CTest
+/Testing/
