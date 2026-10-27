@@ -1,10 +1,10 @@
-// Part II, A5b: the real StateMachine inside the real EventLoop (AssemblyRig.h).
+// The real StateMachine inside the real EventLoop (AssemblyRig.h).
 //
 // The machine's logic is proven by the unit tests; these prove the wiring:
 // that events reach the machine through their ports and the round-robin walk,
 // that timer notices are born in the timer service and not in a test, that the
 // loop's sleep decisions agree with the machine's position, and that "busy"
-// and the insurance write work across the seam (A4, A5a).
+// and the insurance write work across the seam.
 //
 //   1. Start: binding and a reset restore Guard; HELLO, HEARTBEAT a full
 //      interval away, and the loop sleeps until it.
@@ -13,10 +13,11 @@
 //   3. Busy through ActivitySource: the machine has no search, yet a KeySearch
 //      operation still open keeps the loop awake; its end lets it sleep.
 //   4. The insurance write before sleep, after a failed write in a transition.
-//   5. Every cell of the spec's matrix (MatrixSibylla.h) through the loop, and
-//      Depleted.
+//   5. Every cell of the spec's matrix (MatrixSibylla.h) through the loop,
+//      Depleted included, and a stale timer notice stopped before the cell.
 
 #include "AssemblyRig.h"
+#include "MatrixOutcome.h"
 #include "MatrixSibylla.h"
 #include "core/loop/SleepPolicy.h"
 #include <gtest/gtest.h>
@@ -25,6 +26,7 @@
 #include <cctype>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 #include <tuple>
@@ -190,7 +192,9 @@ TEST(Assembly, InsuranceWriteAfterAFailedTransitionWrite) {
 
 namespace {
 
-void reach(Assembly& a, Col c) {
+// The plain way to each pair, through the ports.
+void reachPair(Assembly& a, Col c)
+{
     switch (c) {
         case Col::Setup:          a.settle(); break;
         case Col::Guard:          a.toGuard(); break;
@@ -202,73 +206,179 @@ void reach(Assembly& a, Col c) {
         case Col::IncStopped:     a.toIncidentStopped(); break;
         case Col::IncStopped1Min: a.toIncidentStopped1Min(); break;
         case Col::Service:        a.toService(); break;
+        case Col::Depleted:       ADD_FAILURE() << "Depleted is not a pair"; break;
     }
 }
 
-// The event of a row arrives the way it would on the board. Returns false if
-// it cannot arrive at all: a timer that is not armed in this position never
-// fires (in the unit pass the same notice is stale and Ign).
-bool arrive(Assembly& a, Ev e) {
-    // A key answer with no search running is a late one, with an old number.
+bool isIncident(Col c)
+{
+    return c == Col::IncMoving || c == Col::IncStopped || c == Col::IncStopped1Min;
+}
+
+// The cells that end a key search act only while one runs.
+bool needsSearch(Ev e)
+{
+    return e == Ev::MovementAllowed || e == Ev::MovementUnverifiable || e == Ev::CheckLimit;
+}
+
+// A timer of the machine, armed for now in the timer service: the alarm lays
+// its notice into the port, the loop delivers it, consume() takes it.
+void dueNow(Assembly& a, TimerType t)
+{
+    a.ts.arm(t, 0);
+}
+
+// In an incident the key is searched for only when the bike moves off: stop,
+// move off, and come back to the column with the search running.
+void toIncidentWithSearch(Assembly& a, Col c)
+{
+    a.toIncidentStopped();
+    a.post(Event::motionStarted());
+    a.settle();
+    if (c == Col::IncMoving)
+        return;
+    a.post(Event::motionStopped());
+    a.settle();
+    if (c == Col::IncStopped)
+        return;
+    dueNow(a, TimerType::Still);
+    a.settle();
+}
+
+// Incident/Moving with a movement not long enough yet: the only position in
+// which MovementConfirm has something to confirm.
+void toIncidentMovingUnconfirmed(Assembly& a)
+{
+    a.toGuard();
+    a.post(Event::motionStarted());
+    a.settle();
+    a.post(Event::tamperA());
+    a.settle();
+}
+
+// The column, reached so that the event can act in it.
+void reach(Assembly& a, Col c, Ev e)
+{
+    if (isIncident(c) && needsSearch(e))
+    {
+        toIncidentWithSearch(a, c);
+    }
+    else if (c == Col::IncMoving && e == Ev::MovementConfirm)
+    {
+        toIncidentMovingUnconfirmed(a);
+    }
+    else
+    {
+        reachPair(a, c);
+    }
+}
+
+// What the event needs before it arrives, apart from the position: a fault
+// report finds rows to send.
+void prepare(Assembly& a, Ev e)
+{
+    if (e != Ev::FaultReport)
+        return;
+    a.recordFault(FaultKind::OperationTimeout, static_cast<uint16_t>(OperationKind::GnssFix));
+    a.settle();
+}
+
+// The event of a row arrives the way it would on the board: each from its
+// own source, a timer from the timer service. A key answer comes from the
+// running search, if there is one; otherwise it is a late answer with an old
+// number.
+void arrive(Assembly& a, Ev e)
+{
+    if (const std::optional<TimerType> t = timerOf(e))
+    {
+        dueNow(a, *t);
+        return;
+    }
     const auto keyAnswer = [&](bool found) {
-        if (a.auth.order() != 0)
-        {
-            if (found)
-            {
-                a.auth.answerFound();
-            }
-            else
-            {
-                a.auth.answerUnverifiable();
-            }
-        }
-        else
+        if (a.auth.order() == 0)
         {
             a.post(found ? Event::movementAllowed(0x7fffffffu, KeyKind::Token, 7)
                          : Event::movementUnverifiable(0x7fffffffu));
         }
-        return true;
+        else if (found)
+        {
+            a.auth.answerFound();
+        }
+        else
+        {
+            a.auth.answerUnverifiable();
+        }
     };
-    const auto post = [&](const Event& ev) { a.post(ev); return true; };
-    const auto cmd = [&](EventType t) { a.command(t); return true; };
     switch (e) {
-        case Ev::BindingComplete:      return post(Event::bindingComplete());
-        case Ev::MotionStarted:        return post(Event::motionStarted());
-        case Ev::MotionStopped:        return post(Event::motionStopped());
-        case Ev::MovementAllowed:      return keyAnswer(true);
-        case Ev::MovementUnverifiable: return keyAnswer(false);
-        case Ev::TamperA:              return post(Event::tamperA());
-        case Ev::TamperB:              return post(Event::tamperB());
-        case Ev::BatteryLow:           return post(Event::batteryLow());
-        case Ev::BatteryReserve:       return post(Event::batteryReserve());
-        case Ev::BatteryRecovered:     return post(Event::batteryRecovered());
-        case Ev::OtaFinished:          return post(Event::otaFinished(OtaOutcome::Error));
-        case Ev::CheckLimit:           return a.makeDue(TimerType::CheckLimit);
-        case Ev::TripRecheck:          return a.makeDue(TimerType::TripRecheck);
-        case Ev::Autosleep:            return a.makeDue(TimerType::Autosleep);
-        case Ev::ParkingFix:           return a.makeDue(TimerType::ParkingFix);
-        case Ev::Heartbeat:            return a.makeDue(TimerType::Heartbeat);
-        case Ev::Gnss:                 return a.makeDue(TimerType::Gnss);
-        case Ev::IncidentTx:           return a.makeDue(TimerType::IncidentTx);
-        case Ev::Still:                return a.makeDue(TimerType::Still);
-        case Ev::MovementConfirm:      return a.makeDue(TimerType::MovementConfirm);
-        case Ev::OtaTimeout:           return a.makeDue(TimerType::OtaTimeout);
-        case Ev::CmdStolen:            return cmd(EventType::CmdStolen);
-        case Ev::CmdCloseIncident:     return cmd(EventType::CmdCloseIncident);
-        case Ev::CmdSetConfig:         return cmd(EventType::CmdSetConfig);
-        case Ev::CmdOta:               return cmd(EventType::CmdOta);
-        case Ev::CmdPing:              return cmd(EventType::CmdPing);
-        case Ev::ExternalPowerConnected:    return post(Event::externalPowerConnected());
-        case Ev::ExternalPowerDisconnected: return post(Event::externalPowerDisconnected());
+        case Ev::BindingComplete:           a.post(Event::bindingComplete()); return;
+        case Ev::MotionStarted:             a.post(Event::motionStarted()); return;
+        case Ev::MotionStopped:             a.post(Event::motionStopped()); return;
+        case Ev::MovementAllowed:           keyAnswer(true); return;
+        case Ev::MovementUnverifiable:      keyAnswer(false); return;
+        case Ev::TamperA:                   a.post(Event::tamperA()); return;
+        case Ev::TamperB:                   a.post(Event::tamperB()); return;
+        case Ev::BatteryLow:                a.post(Event::batteryLow()); return;
+        case Ev::BatteryReserve:            a.post(Event::batteryReserve()); return;
+        case Ev::BatteryRecovered:          a.post(Event::batteryRecovered()); return;
+        case Ev::OtaFinished:               a.post(Event::otaFinished(OtaOutcome::Error)); return;
+        case Ev::CmdStolen:                 a.command(EventType::CmdStolen); return;
+        case Ev::CmdCloseIncident:          a.command(EventType::CmdCloseIncident); return;
+        case Ev::CmdSetConfig:              a.command(EventType::CmdSetConfig); return;
+        case Ev::CmdOta:                    a.command(EventType::CmdOta); return;
+        case Ev::CmdPing:                   a.command(EventType::CmdPing); return;
+        case Ev::ExternalPowerConnected:    a.post(Event::externalPowerConnected()); return;
+        case Ev::ExternalPowerDisconnected: a.post(Event::externalPowerDisconnected()); return;
         case Ev::FaultRecorded:
             a.recordFault(FaultKind::OperationTimeout, static_cast<uint16_t>(OperationKind::GnssFix));
-            return true;
-        case Ev::FaultReport:          return a.makeDue(TimerType::FaultReport);
+            return;
+        case Ev::CheckLimit:
+        case Ev::TripRecheck:
+        case Ev::Autosleep:
+        case Ev::ParkingFix:
+        case Ev::Heartbeat:
+        case Ev::Gnss:
+        case Ev::IncidentTx:
+        case Ev::Still:
+        case Ev::MovementConfirm:
+        case Ev::OtaTimeout:
+        case Ev::FaultReport:               return;   // Timers: above.
     }
-    return false;
 }
 
-std::string faultsText(const FakeFaultSink& f) {
+Trace traceOf(const Assembly& a)
+{
+    Trace t;
+    t.state = a.sm.state();
+    t.movement = a.sm.movement();
+    t.power = a.sm.powerMode();
+    t.charged = a.sm.reasons().has(StateReason::Charged);
+    t.ignored = a.count(Counter::IgnoredEvents);
+    t.refused = a.count(Counter::CommandsInDepleted);
+    t.lastCmdSeq = a.sm.lastCmdSeq();
+    t.stateEnteredUs = a.sm.fields().stateEnteredUs;
+    return t;
+}
+
+std::optional<uint64_t> deadlineOf(const Assembly& a, TimerType t)
+{
+    if (!a.ts.isArmed(t))
+        return std::nullopt;
+    return a.w.rtc.entries[entryId(t)].deadlineUs;
+}
+
+After afterOf(const Assembly& a)
+{
+    After x;
+    x.trace = traceOf(a);
+    x.journal = &a.w.journal;
+    x.nowUs = a.w.clock.now;
+    x.heartbeatDeadlineUs = deadlineOf(a, TimerType::Heartbeat);
+    x.faultReportDeadlineUs = deadlineOf(a, TimerType::FaultReport);
+    return x;
+}
+
+std::string faultsText(const FakeFaultSink& f)
+{
     std::string s;
     for (const auto& r : f.records)
     {
@@ -279,7 +389,8 @@ std::string faultsText(const FakeFaultSink& f) {
 
 // What the loop decided after the cell must agree with the position: a sleep
 // only where the policy allows one, and no staying awake for nothing.
-void expectSleepAgrees(const Assembly& a, const std::optional<SleepPlan>& plan) {
+void expectSleepAgrees(const Assembly& a, const std::optional<SleepPlan>& plan)
+{
     const bool allowed = deepSleepAllowed(a.sm.state(), a.sm.movement(), a.sm.powerMode(),
                                           a.external.external);
     if (plan)
@@ -295,7 +406,68 @@ void expectSleepAgrees(const Assembly& a, const std::optional<SleepPlan>& plan) 
     }
 }
 
-std::string cleanName(std::string s) {
+void expectSound(const Assembly& a)
+{
+    EXPECT_EQ(a.count(Counter::MachineProgramError), 0u);
+    EXPECT_TRUE(isValidPair(a.sm.state(), a.sm.movement()));
+    EXPECT_TRUE(a.sm.reasons().isValidFor(a.sm.state())) << reasonsText(a.sm.reasons());
+}
+
+// Depleted: the loop sleeps with every timer cancelled.
+void freeze(Assembly& a)
+{
+    a.post(Event::batteryReserve());
+    const std::optional<SleepPlan> asleep = a.settle();
+    ASSERT_EQ(a.sm.powerMode(), PowerMode::Depleted);
+    EXPECT_TRUE(asleep.has_value()) << "Depleted sleeps in any position";
+    EXPECT_FALSE(a.ts.nextDeadline().has_value()) << "every timer cancelled";
+}
+
+// One cell: reach the column through the ports, let the row's event arrive,
+// run until nothing is left without time passing. `frozenIn` is the pair a
+// Depleted column freezes.
+void runCell(const Row& row, Col col, Col frozenIn)
+{
+    World w;
+    auto a = boot(w, Assembly::fresh());
+    reach(*a, col == Col::Depleted ? frozenIn : col, row.event);
+    if (col == Col::Depleted)
+    {
+        freeze(*a);
+    }
+    prepare(*a, row.event);
+    a->expectNothingDueLeft();
+    const Trace before = traceOf(*a);
+    const int delivered0 = a->crumb.beginCount;
+    w.journal.clear();
+
+    arrive(*a, row.event);
+    const std::optional<SleepPlan> plan = a->settle();
+
+    EXPECT_GT(a->crumb.beginCount, delivered0) << "the loop did not deliver the event";
+    const Cell& cell = row.cells[static_cast<int>(col)];
+    const std::string first = mismatch(cell.first, row.event, frozenIn, before, afterOf(*a));
+    if (cell.isTwoWay())
+    {
+        const std::string second = mismatch(cell.second, row.event, frozenIn, before, afterOf(*a));
+        EXPECT_TRUE(first.empty() || second.empty()) << "neither outcome: " << first << "| " << second;
+    }
+    else
+    {
+        EXPECT_TRUE(first.empty()) << first;
+        if (cell.first.kind == Outcome::Ign)
+        {
+            EXPECT_EQ(a->crumb.beginCount, delivered0 + 1) << "an Ign cell led to more events";
+        }
+    }
+    expectSound(*a);
+    a->expectNothingDueLeft();
+    expectSleepAgrees(*a, plan);
+    EXPECT_TRUE(a->faults.records.empty()) << faultsText(a->faults);
+}
+
+std::string cleanName(std::string s)
+{
     for (char& c : s)
     {
         if (!std::isalnum(static_cast<unsigned char>(c)))
@@ -310,74 +482,22 @@ class MatrixLoop : public ::testing::TestWithParam<std::tuple<int, int>> {};
 
 }  // namespace
 
-// One cell: reach the column through the ports, let the row's event arrive,
-// run until nothing is left without time passing.
-TEST_P(MatrixLoop, Cell) {
+TEST_P(MatrixLoop, Cell)
+{
     const Col col = static_cast<Col>(std::get<0>(GetParam()));
     const Row& row = kMatrix[std::get<1>(GetParam())];
-    const Cell& cell = row.cells[static_cast<int>(col)];
-    SCOPED_TRACE(std::string(colName(col)) + " + " + evName(row.event));
-
-    World w;
-    auto a = boot(w, Assembly::fresh());
-    reach(*a, col);
-    ASSERT_TRUE(isValidPair(a->sm.state(), a->sm.movement()));
-    a->expectNothingDueLeft();
-    const State s0 = a->sm.state();
-    const Movement m0 = a->sm.movement();
-    const uint32_t ignored0 = a->count(Counter::IgnoredEvents);
-    const int delivered0 = a->crumb.beginCount;
-    w.journal.clear();
-
-    const bool arrived = arrive(*a, row.event);
-    const std::optional<SleepPlan> plan = a->settle();
-
-    if (!arrived)
+    if (col != Col::Depleted)
     {
-        // Not armed here: nothing reaches the machine, nothing changes.
-        EXPECT_EQ(cell.kind, Cell::Ign) << "the spec expects a reaction, but the timer is not armed here";
-        EXPECT_EQ(a->crumb.beginCount, delivered0);
-        EXPECT_EQ(a->count(Counter::IgnoredEvents), ignored0);
-        EXPECT_TRUE(w.journal.calls.empty()) << w.journal.dump();
-        EXPECT_EQ(a->sm.state(), s0);
-        EXPECT_EQ(a->sm.movement(), m0);
+        SCOPED_TRACE(std::string(colName(col)) + " + " + evName(row.event));
+        runCell(row, col, col);
+        return;
     }
-    else
+    for (int i = 0; i < kPairCols; ++i)
     {
-        EXPECT_GT(a->crumb.beginCount, delivered0) << "the loop did not deliver the event";
-        switch (cell.kind) {
-            case Cell::Ign:
-                EXPECT_EQ(a->crumb.beginCount, delivered0 + 1);
-                EXPECT_EQ(a->count(Counter::IgnoredEvents), ignored0 + 1) << "expected Ign";
-                EXPECT_TRUE(w.journal.calls.empty()) << "Ign with side effects:\n" << w.journal.dump();
-                EXPECT_EQ(a->sm.state(), s0);
-                EXPECT_EQ(a->sm.movement(), m0);
-                EXPECT_EQ(a->sm.powerMode(), PowerMode::Normal);
-                break;
-            case Cell::Same:
-                EXPECT_EQ(a->count(Counter::IgnoredEvents), ignored0) << "expected handled";
-                EXPECT_EQ(a->sm.state(), s0);
-                EXPECT_EQ(a->sm.movement(), m0);
-                EXPECT_EQ(a->sm.powerMode(), PowerMode::Normal);
-                break;
-            case Cell::To:
-                EXPECT_EQ(a->count(Counter::IgnoredEvents), ignored0) << "expected handled";
-                a->expectPosition(cell.state, cell.movement);
-                EXPECT_EQ(a->sm.powerMode(), PowerMode::Normal);
-                break;
-            case Cell::Depleted:
-                EXPECT_EQ(a->sm.state(), s0);
-                EXPECT_EQ(a->sm.movement(), m0);
-                EXPECT_EQ(a->sm.powerMode(), PowerMode::Depleted);
-                break;
-        }
+        const Col frozenIn = static_cast<Col>(i);
+        SCOPED_TRACE(std::string(colName(col)) + " + " + evName(row.event) + ", frozen in " + colName(frozenIn));
+        runCell(row, col, frozenIn);
     }
-    EXPECT_EQ(a->count(Counter::MachineProgramError), 0u);
-    EXPECT_TRUE(isValidPair(a->sm.state(), a->sm.movement()));
-    EXPECT_TRUE(a->sm.reasons().isValidFor(a->sm.state())) << reasonsText(a->sm.reasons());
-    a->expectNothingDueLeft();
-    expectSleepAgrees(*a, plan);
-    EXPECT_TRUE(a->faults.records.empty()) << faultsText(a->faults);
 }
 
 INSTANTIATE_TEST_SUITE_P(
@@ -390,85 +510,62 @@ INSTANTIATE_TEST_SUITE_P(
         return cleanName(std::string(colName(col)) + "__" + evName(ev));
     });
 
-// --- Depleted through the loop ------------------------------------------------
-
-namespace {
-
-class DepletedLoop : public ::testing::TestWithParam<int> {};
-
-std::string colParamName(const ::testing::TestParamInfo<int>& info) {
-    return cleanName(colName(static_cast<Col>(info.param)));
-}
-
-}  // namespace
-
-// 7.0: after BatteryReserve the loop sleeps; any event but BatteryRecovered
-// that arrives is Ign and changes nothing. Depleted cancelled every timer,
-// so no timer arrives at all.
-TEST_P(DepletedLoop, EverythingIgnored) {
-    const Col col = static_cast<Col>(GetParam());
-    for (const Row& row : kMatrix)
+// A notice already in the timer port whose entry was cancelled, or re-armed
+// for later, before the loop delivers it -- the traffic light: Autosleep due,
+// and the bike moved off first. consume() stops it before the cell in every
+// column: Ign, no call, and a later deadline stays where it was.
+TEST(MatrixLoopNotice, StaleNoticeIsIgnoredBeforeTheCell)
+{
+    constexpr uint64_t kLaterUs = 3600 * kSec;
+    for (size_t t = 0; t < kTimerTypeCount; ++t)
     {
-        if (row.event == Ev::BatteryRecovered)
-            continue;
-        SCOPED_TRACE(std::string(colName(col)) + " + " + evName(row.event) + " (depleted)");
-        World w;
-        auto a = boot(w, Assembly::fresh());
-        reach(*a, col);
-        a->post(Event::batteryReserve());
-        const std::optional<SleepPlan> asleep = a->settle();
-        ASSERT_EQ(a->sm.powerMode(), PowerMode::Depleted);
-        ASSERT_TRUE(asleep.has_value()) << "Depleted sleeps in any position";
-        EXPECT_FALSE(a->ts.nextDeadline().has_value()) << "every timer cancelled";
-        const State s0 = a->sm.state();
-        const Movement m0 = a->sm.movement();
-        const MachineSnapshot snap0 = a->sm.snapshot();
-        const uint32_t ignored0 = a->count(Counter::IgnoredEvents);
-        w.journal.clear();
-
-        const bool arrived = arrive(*a, row.event);
-        const std::optional<SleepPlan> plan = a->settle();
-
-        EXPECT_EQ(a->count(Counter::IgnoredEvents), ignored0 + (arrived ? 1u : 0u));
-        EXPECT_EQ(a->sm.state(), s0);
-        EXPECT_EQ(a->sm.movement(), m0);
-        EXPECT_EQ(a->sm.powerMode(), PowerMode::Depleted);
-        EXPECT_TRUE(a->sm.snapshot() == snap0);
-        EXPECT_TRUE(w.journal.calls.empty()) << w.journal.dump();
-        ASSERT_TRUE(plan.has_value());
-        EXPECT_EQ(plan->reason(), SleepReason::Regular);
-    }
-}
-
-// 7.0 + note 17: BatteryRecovered leaves Depleted through the restore table.
-TEST_P(DepletedLoop, Recovered) {
-    const Col col = static_cast<Col>(GetParam());
-    const RecoveredExpect* x = nullptr;
-    for (const RecoveredExpect& e : kRecovered)
-    {
-        if (e.col == col)
+        const auto type = static_cast<TimerType>(t);
+        for (int i = 0; i < kCols; ++i)
         {
-            x = &e;
+            for (const bool later : {false, true})
+            {
+                const Col col = static_cast<Col>(i);
+                SCOPED_TRACE(std::string(colName(col)) + " + " + timerName(type) +
+                             (later ? ", re-armed for later" : ", cancelled"));
+                World w;
+                auto a = boot(w, Assembly::fresh());
+                if (col == Col::Depleted)
+                {
+                    a->toGuard();
+                    freeze(*a);
+                }
+                else
+                {
+                    reachPair(*a, col);
+                }
+                a->expectNothingDueLeft();
+                dueNow(*a, type);
+                a->ts.onAlarm();   // The notice lies in the port.
+                ASSERT_TRUE(a->tport.contains(type));
+                if (later)
+                {
+                    a->ts.arm(type, kLaterUs);
+                }
+                else
+                {
+                    a->ts.cancel(type);
+                }
+                const uint64_t deadline = w.clock.now + kLaterUs;
+                const Trace before = traceOf(*a);
+                const int taken = a->timerTap[type];
+                w.journal.clear();
+
+                a->settle();
+
+                EXPECT_EQ(a->timerTap[type], taken + 1) << "the notice was not delivered";
+                const std::string m = mismatch(Ign, Ev::BatteryLow, col, before, afterOf(*a));
+                EXPECT_TRUE(m.empty()) << m;
+                EXPECT_EQ(a->ts.isArmed(type), later);
+                if (later)
+                {
+                    EXPECT_EQ(deadlineOf(*a, type), deadline);
+                }
+            }
         }
     }
-    ASSERT_NE(x, nullptr);
-
-    World w;
-    auto a = boot(w, Assembly::fresh());
-    reach(*a, col);
-    a->post(Event::batteryReserve());
-    a->settle();
-    a->post(Event::batteryRecovered());
-    const std::optional<SleepPlan> plan = a->settle();
-
-    a->expectPosition(x->s, x->m);
-    EXPECT_EQ(a->sm.powerMode(), PowerMode::Normal);
-    if (x->s == State::Guard)
-    {
-        EXPECT_TRUE(a->sm.reasons().has(StateReason::Charged));
-    }
-    a->expectNothingDueLeft();
-    expectSleepAgrees(*a, plan);
 }
-
-INSTANTIATE_TEST_SUITE_P(Sibylla, DepletedLoop, ::testing::Range(0, kCols), colParamName);

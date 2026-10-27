@@ -1,17 +1,19 @@
-// Spec 5.2, section 12, test 1: every cell of the matrices 7.0-7.3.
+// Every cell of the state machine's matrix, the machine alone on fakes.
 //
 // The expectations are the hand copy of the spec's matrix in MatrixSibylla.h,
-// shared with the pass through the real event loop (test_assembly.cpp).
-//
-// Events that carry a number (timers, key search results) are sent with the
-// current number when one exists. A timer that cannot be armed in the
-// column's starting position is therefore stale and ignored - "Ign" in the
-// table either way. The non-Ign cells of such events have their own tests in
-// test_rules.cpp (ParkingFix, MovementConfirm, key search in an incident).
+// shared with the pass through the real event loop (test_assembly.cpp). The
+// test brings every event to its cell: a timer is armed and due now, a key
+// answer in an incident comes with a search running, a fault report finds
+// rows to send. What stops an event before its cell -- a timer not armed or
+// not due yet, a key answer with a foreign number -- has tests of its own
+// below.
 
+#include "MatrixOutcome.h"
 #include "MatrixSibylla.h"
 #include "Rig.h"
 #include <gtest/gtest.h>
+
+#include <functional>
 #include <iterator>
 #include <string>
 #include <vector>
@@ -21,7 +23,11 @@ using namespace ubisum::sibylla;
 
 namespace {
 
-void reach(Rig& r, Col c) {
+constexpr AuthOp kForeignOp = 0x7fffffffu;
+
+// The plain way to each pair.
+void reachPair(Rig& r, Col c)
+{
     switch (c) {
         case Col::Setup:          r.startFresh(); break;
         case Col::Guard:          r.toGuard(); break;
@@ -33,117 +39,420 @@ void reach(Rig& r, Col c) {
         case Col::IncStopped:     r.toIncidentStopped(); break;
         case Col::IncStopped1Min: r.toIncidentStopped1Min(); break;
         case Col::Service:        r.toService(); break;
+        case Col::Depleted:       ADD_FAILURE() << "Depleted is not a pair"; break;
     }
 }
 
-Event timerEvent(Rig& r, TimerType t) {
-    // If armed, at its deadline; otherwise the notice is stale and consume()
-    // refuses it.
-    if (r.timers.armed(t) && r.timers.deadline(t) > r.clock.now)
+bool isIncident(Col c)
+{
+    return c == Col::IncMoving || c == Col::IncStopped || c == Col::IncStopped1Min;
+}
+
+// The cells that end a key search act only while one runs.
+bool needsSearch(Ev e)
+{
+    return e == Ev::MovementAllowed || e == Ev::MovementUnverifiable || e == Ev::CheckLimit;
+}
+
+// A timer of the machine, armed and due now: consume() takes it, the cell runs.
+void dueNow(Rig& r, TimerType t)
+{
+    r.timers.table[timerIndex(t)] = FakeTimers::Entry{true, r.clock.now};
+}
+
+// In an incident the key is searched for only when the bike moves off: stop,
+// move off, and come back to the column with the search running.
+void toIncidentWithSearch(Rig& r, Col c)
+{
+    r.toIncidentStopped();
+    r.motionStarted();
+    if (c == Col::IncMoving)
+        return;
+    r.motionStopped();
+    if (c == Col::IncStopped)
+        return;
+    dueNow(r, TimerType::Still);
+    r.handle(Event::timer(TimerType::Still));
+}
+
+// Incident/Moving with a movement not long enough yet: the only position in
+// which MovementConfirm has something to confirm.
+void toIncidentMovingUnconfirmed(Rig& r)
+{
+    r.toGuard();
+    r.motionStarted();
+    r.handle(Event::tamperA());
+}
+
+// The column, reached so that the event can act in it.
+void reach(Rig& r, Col c, Ev e)
+{
+    if (isIncident(c) && needsSearch(e))
     {
-        r.clock.now = r.timers.deadline(t);
+        toIncidentWithSearch(r, c);
     }
-    return Event::timer(t);
+    else if (c == Col::IncMoving && e == Ev::MovementConfirm)
+    {
+        toIncidentMovingUnconfirmed(r);
+    }
+    else
+    {
+        reachPair(r, c);
+    }
 }
 
-Event makeEvent(Rig& r, Ev e) {
-    const AuthOp op = r.sm.fields().authOp != 0 ? r.sm.fields().authOp : 0x7fffffffu;
+// What the event needs before it arrives, apart from the position.
+void prepare(Rig& r, Ev e)
+{
+    if (e == Ev::FaultReport)
+    {
+        r.faults.outstanding = true;   // Rows to send.
+    }
+}
+
+// The event of a row. A key answer goes to the running search, if there is
+// one; otherwise it is a late answer with an old number.
+Event eventOf(Rig& r, Ev e)
+{
+    if (const std::optional<TimerType> t = timerOf(e))
+    {
+        dueNow(r, *t);
+        return Event::timer(*t);
+    }
+    const AuthOp op = r.sm.fields().authOp != 0 ? r.sm.fields().authOp : kForeignOp;
     const CmdSeq seq = r.sm.lastCmdSeq() + 1;
     switch (e) {
-        case Ev::BindingComplete:      return Event::bindingComplete();
-        case Ev::MotionStarted:        return Event::motionStarted();
-        case Ev::MotionStopped:        return Event::motionStopped();
-        case Ev::MovementAllowed:      return Event::movementAllowed(op, KeyKind::Token, 7);
-        case Ev::MovementUnverifiable: return Event::movementUnverifiable(op);
-        case Ev::TamperA:              return Event::tamperA();
-        case Ev::TamperB:              return Event::tamperB();
-        case Ev::BatteryLow:           return Event::batteryLow();
-        case Ev::BatteryReserve:       return Event::batteryReserve();
-        case Ev::BatteryRecovered:     return Event::batteryRecovered();
-        case Ev::OtaFinished:          return Event::otaFinished(OtaOutcome::Error);
-        case Ev::CheckLimit:           return timerEvent(r, TimerType::CheckLimit);
-        case Ev::TripRecheck:          return timerEvent(r, TimerType::TripRecheck);
-        case Ev::Autosleep:            return timerEvent(r, TimerType::Autosleep);
-        case Ev::ParkingFix:           return timerEvent(r, TimerType::ParkingFix);
-        case Ev::Heartbeat:            return timerEvent(r, TimerType::Heartbeat);
-        case Ev::Gnss:                 return timerEvent(r, TimerType::Gnss);
-        case Ev::IncidentTx:           return timerEvent(r, TimerType::IncidentTx);
-        case Ev::Still:                return timerEvent(r, TimerType::Still);
-        case Ev::MovementConfirm:      return timerEvent(r, TimerType::MovementConfirm);
-        case Ev::OtaTimeout:           return timerEvent(r, TimerType::OtaTimeout);
-        case Ev::CmdStolen:            return Event::command(EventType::CmdStolen, seq);
-        case Ev::CmdCloseIncident:     return Event::command(EventType::CmdCloseIncident, seq);
-        case Ev::CmdSetConfig:         return Event::command(EventType::CmdSetConfig, seq);
-        case Ev::CmdOta:               return Event::command(EventType::CmdOta, seq);
-        case Ev::CmdPing:              return Event::command(EventType::CmdPing, seq);
+        case Ev::BindingComplete:           return Event::bindingComplete();
+        case Ev::MotionStarted:             return Event::motionStarted();
+        case Ev::MotionStopped:             return Event::motionStopped();
+        case Ev::MovementAllowed:           return Event::movementAllowed(op, KeyKind::Token, 7);
+        case Ev::MovementUnverifiable:      return Event::movementUnverifiable(op);
+        case Ev::TamperA:                   return Event::tamperA();
+        case Ev::TamperB:                   return Event::tamperB();
+        case Ev::BatteryLow:                return Event::batteryLow();
+        case Ev::BatteryReserve:            return Event::batteryReserve();
+        case Ev::BatteryRecovered:          return Event::batteryRecovered();
+        case Ev::OtaFinished:               return Event::otaFinished(OtaOutcome::Error);
+        case Ev::CmdStolen:                 return Event::command(EventType::CmdStolen, seq);
+        case Ev::CmdCloseIncident:          return Event::command(EventType::CmdCloseIncident, seq);
+        case Ev::CmdSetConfig:              return Event::command(EventType::CmdSetConfig, seq);
+        case Ev::CmdOta:                    return Event::command(EventType::CmdOta, seq);
+        case Ev::CmdPing:                   return Event::command(EventType::CmdPing, seq);
         case Ev::ExternalPowerConnected:    return Event::externalPowerConnected();
         case Ev::ExternalPowerDisconnected: return Event::externalPowerDisconnected();
-        case Ev::FaultRecorded:        return Event::faultRecorded();
-        case Ev::FaultReport:          return timerEvent(r, TimerType::FaultReport);
+        case Ev::FaultRecorded:             return Event::faultRecorded();
+        case Ev::CheckLimit:
+        case Ev::TripRecheck:
+        case Ev::Autosleep:
+        case Ev::ParkingFix:
+        case Ev::Heartbeat:
+        case Ev::Gnss:
+        case Ev::IncidentTx:
+        case Ev::Still:
+        case Ev::MovementConfirm:
+        case Ev::OtaTimeout:
+        case Ev::FaultReport:               break;   // Timers: above.
     }
-    return Event::bindingComplete();
+    ADD_FAILURE() << "no event for " << evName(e);
+    return Event::batteryLow();
 }
 
-std::string where(Col c, Ev e) { return std::string(colName(c)) + " + " + evName(e); }
+Trace traceOf(const Rig& r)
+{
+    Trace t;
+    t.state = r.sm.state();
+    t.movement = r.sm.movement();
+    t.power = r.sm.powerMode();
+    t.charged = r.sm.reasons().has(StateReason::Charged);
+    t.ignored = r.count(Counter::IgnoredEvents);
+    t.refused = r.count(Counter::CommandsInDepleted);
+    t.lastCmdSeq = r.sm.lastCmdSeq();
+    t.stateEnteredUs = r.sm.fields().stateEnteredUs;
+    return t;
+}
+
+std::optional<uint64_t> deadlineOf(const Rig& r, TimerType t)
+{
+    if (!r.timers.armed(t))
+        return std::nullopt;
+    return r.timers.deadline(t);
+}
+
+After afterOf(const Rig& r)
+{
+    After a;
+    a.trace = traceOf(r);
+    a.journal = &r.journal;
+    a.nowUs = r.clock.now;
+    a.heartbeatDeadlineUs = deadlineOf(r, TimerType::Heartbeat);
+    a.faultReportDeadlineUs = deadlineOf(r, TimerType::FaultReport);
+    return a;
+}
+
+// The cell's outcome, or one of its two.
+void expectCell(const Cell& cell, Ev e, Col frozenIn, const Trace& before, const After& after)
+{
+    const std::string first = mismatch(cell.first, e, frozenIn, before, after);
+    if (!cell.isTwoWay())
+    {
+        EXPECT_TRUE(first.empty()) << first;
+        return;
+    }
+    const std::string second = mismatch(cell.second, e, frozenIn, before, after);
+    EXPECT_TRUE(first.empty() || second.empty()) << "neither outcome: " << first << "| " << second;
+}
+
+void expectSound(const Rig& r)
+{
+    EXPECT_EQ(r.count(Counter::MachineProgramError), 0u);
+    EXPECT_TRUE(isValidPair(r.sm.state(), r.sm.movement()));
+    EXPECT_TRUE(r.sm.reasons().isValidFor(r.sm.state())) << reasonsText(r.sm.reasons());
+}
+
+std::string where(Col c, Ev e)
+{
+    return std::string(colName(c)) + " + " + evName(e);
+}
+
+// One cell: the column reached, the event at its cell, the outcome checked.
+// `frozenIn` is the pair a Depleted column freezes.
+void runCell(const Row& row, Col col, Col frozenIn)
+{
+    Rig r;
+    reach(r, col == Col::Depleted ? frozenIn : col, row.event);
+    if (col == Col::Depleted)
+    {
+        r.handle(Event::batteryReserve());
+        ASSERT_EQ(r.sm.powerMode(), PowerMode::Depleted);
+    }
+    prepare(r, row.event);
+    const Trace before = traceOf(r);
+    const Event e = eventOf(r, row.event);
+    r.journal.clear();
+
+    r.handle(e);
+
+    expectCell(row.cells[static_cast<int>(col)], row.event, frozenIn, before, afterOf(r));
+    expectSound(r);
+}
 
 } // namespace
 
-TEST(Matrix, NormalModeEveryCell) {
-    // Every event of the table appears once.
-    ASSERT_EQ(std::size(kMatrix), 30u);
-
-    for (const Row& row : kMatrix) {
-        for (int i = 0; i < kCols; ++i) {
-            const Col col = static_cast<Col>(i);
-            const Cell& cell = row.cells[i];
-            Rig r;
-            reach(r, col);
-            const State s0 = r.sm.state();
-            const Movement m0 = r.sm.movement();
-            const uint32_t ignored0 = r.count(Counter::IgnoredEvents);
-            const Event e = makeEvent(r, row.event);
-            r.journal.clear();
-
-            r.handle(e);
-
-            SCOPED_TRACE(where(col, row.event));
-            switch (cell.kind) {
-                case Cell::Ign:
-                    // Ign: counter and log, nothing else (finding N4).
-                    EXPECT_EQ(r.count(Counter::IgnoredEvents), ignored0 + 1) << "expected Ign";
-                    EXPECT_TRUE(r.journal.calls.empty()) << "Ign with side effects:\n" << r.journal.dump();
-                    EXPECT_EQ(r.sm.state(), s0);
-                    EXPECT_EQ(r.sm.movement(), m0);
-                    EXPECT_EQ(r.sm.powerMode(), PowerMode::Normal);
-                    break;
-                case Cell::Same:
-                    EXPECT_EQ(r.count(Counter::IgnoredEvents), ignored0) << "expected handled";
-                    EXPECT_EQ(r.sm.state(), s0);
-                    EXPECT_EQ(r.sm.movement(), m0);
-                    EXPECT_EQ(r.sm.powerMode(), PowerMode::Normal);
-                    break;
-                case Cell::To:
-                    EXPECT_EQ(r.count(Counter::IgnoredEvents), ignored0) << "expected handled";
-                    r.expectPosition(cell.state, cell.movement);
-                    EXPECT_EQ(r.sm.powerMode(), PowerMode::Normal);
-                    break;
-                case Cell::Depleted:
-                    EXPECT_EQ(r.sm.state(), s0);
-                    EXPECT_EQ(r.sm.movement(), m0);
-                    EXPECT_EQ(r.sm.powerMode(), PowerMode::Depleted);
-                    break;
+TEST(Matrix, EveryEventIsOneRow)
+{
+    ASSERT_EQ(std::size(kMatrix), static_cast<size_t>(kEvCount));
+    for (int i = 0; i < kEvCount; ++i)
+    {
+        int rows = 0;
+        for (const Row& row : kMatrix)
+        {
+            if (row.event == static_cast<Ev>(i))
+            {
+                ++rows;
             }
-            EXPECT_EQ(r.count(Counter::MachineProgramError), 0u);
-            EXPECT_TRUE(isValidPair(r.sm.state(), r.sm.movement()));
-            EXPECT_TRUE(r.sm.reasons().isValidFor(r.sm.state())) << reasonsText(r.sm.reasons());
+        }
+        EXPECT_EQ(rows, 1) << evName(static_cast<Ev>(i));
+    }
+}
+
+TEST(Matrix, EveryCell)
+{
+    for (const Row& row : kMatrix)
+    {
+        for (int i = 0; i < kPairCols; ++i)
+        {
+            const Col col = static_cast<Col>(i);
+            SCOPED_TRACE(where(col, row.event));
+            runCell(row, col, col);
+        }
+        for (int i = 0; i < kPairCols; ++i)
+        {
+            const Col frozenIn = static_cast<Col>(i);
+            SCOPED_TRACE(where(Col::Depleted, row.event) + ", frozen in " + colName(frozenIn));
+            runCell(row, Col::Depleted, frozenIn);
         }
     }
 }
 
-// Spec 5.2, section 12, test 1, column "key actions" (finding N5): for the
-// transitions that matter to the owner, the calls that must happen, in
-// order (other calls may be in between). Copied by hand from the notes of
-// section 7.4 and the order of section 9.4.
+// A timer notice whose entry consume() does not release -- not armed, or
+// armed for later -- stops before the cell, in every column: Ign, no call,
+// and a later deadline stays where it was.
+TEST(Matrix, TimerNotDueIsIgnoredBeforeTheCell)
+{
+    for (size_t t = 0; t < kTimerTypeCount; ++t)
+    {
+        const auto type = static_cast<TimerType>(t);
+        for (int i = 0; i < kCols; ++i)
+        {
+            for (const bool later : {false, true})
+            {
+                const Col col = static_cast<Col>(i);
+                SCOPED_TRACE(std::string(colName(col)) + " + " + timerName(type) +
+                             (later ? ", armed for later" : ", not armed"));
+                Rig r;
+                if (col == Col::Depleted)
+                {
+                    r.toGuard();
+                    r.handle(Event::batteryReserve());
+                }
+                else
+                {
+                    reachPair(r, col);
+                }
+                const uint64_t deadline = r.clock.now + 3600 * 1'000'000ULL;
+                r.timers.table[t] = later ? FakeTimers::Entry{true, deadline} : FakeTimers::Entry{};
+                const Trace before = traceOf(r);
+                r.journal.clear();
+
+                r.handle(Event::timer(type));
+
+                EXPECT_TRUE(mismatch(Ign, Ev::BatteryLow, col, before, afterOf(r)).empty())
+                    << mismatch(Ign, Ev::BatteryLow, col, before, afterOf(r));
+                EXPECT_EQ(r.timers.armed(type), later);
+                if (later)
+                {
+                    EXPECT_EQ(r.timers.deadline(type), deadline);
+                }
+            }
+        }
+    }
+}
+
+// A key answer with a number other than the running search's stops before
+// the cell: Ign, no call -- also where a search runs.
+TEST(Matrix, ForeignKeyAnswerIsIgnoredBeforeTheCell)
+{
+    for (int i = 0; i < kPairCols; ++i)
+    {
+        for (const bool found : {true, false})
+        {
+            const Col col = static_cast<Col>(i);
+            SCOPED_TRACE(std::string(colName(col)) + (found ? " + MovementAllowed" : " + MovementUnverifiable"));
+            Rig r;
+            reach(r, col, Ev::MovementAllowed);
+            const AuthOp op = r.sm.fields().authOp + 1;
+            const Trace before = traceOf(r);
+            r.journal.clear();
+
+            r.handle(found ? Event::movementAllowed(op, KeyKind::Token, 7) : Event::movementUnverifiable(op));
+
+            const std::string m = mismatch(Ign, Ev::MovementAllowed, col, before, afterOf(r));
+            EXPECT_TRUE(m.empty()) << m;
+        }
+    }
+}
+
+// The two-way cells, each way. Which way a cell goes depends on what it reads;
+// the pass above takes one way per cell, these take each.
+namespace {
+
+struct Branch {
+    const char* name;
+    Col         col;
+    Ev          event;
+    bool        second;                    // Which outcome of the cell.
+    std::function<void(Rig&)> reach;
+    std::function<void(Rig&)> act;
+};
+
+void fireDue(Rig& r, TimerType t)
+{
+    dueNow(r, t);
+    r.handle(Event::timer(t));
+}
+
+const Branch kBranches[] = {
+    {"StoppedCheckEndsInAnIncident", Col::CheckStopped, Ev::CheckLimit, false,
+     [](Rig& r) { r.toCheckStopped(); },
+     [](Rig& r) { fireDue(r, TimerType::CheckLimit); }},
+    {"StoppedCheckWasAShortMovement", Col::CheckStopped, Ev::CheckLimit, true,
+     [](Rig& r) { r.toCheckMoving(); r.advance(8); r.motionStopped(); },
+     [](Rig& r) { fireDue(r, TimerType::CheckLimit); }},
+    {"UnverifiableStoppedCheckEndsInAnIncident", Col::CheckStopped, Ev::MovementUnverifiable, false,
+     [](Rig& r) { r.toCheckStopped(); },
+     [](Rig& r) { r.unverifiable(); }},
+    {"UnverifiableStoppedCheckWasAShortMovement", Col::CheckStopped, Ev::MovementUnverifiable, true,
+     [](Rig& r) { r.toCheckMoving(); r.advance(8); r.motionStopped(); },
+     [](Rig& r) { r.unverifiable(); }},
+    {"IncidentStops", Col::IncMoving, Ev::MotionStopped, false,
+     [](Rig& r) { r.toIncidentMoving(); },
+     [](Rig& r) { r.motionStopped(); }},
+    {"IncidentWasAShortMovement", Col::IncMoving, Ev::MotionStopped, true,
+     [](Rig& r) { r.toCheckMoving(); r.unverifiable(); r.advance(5); },
+     [](Rig& r) { r.motionStopped(); }},
+    {"UpdateSucceedsAndReboots", Col::Service, Ev::OtaFinished, false,
+     [](Rig& r) { r.toService(); },
+     [](Rig& r) { r.handle(Event::otaFinished(OtaOutcome::Success)); }},
+    {"UpdateFails", Col::Service, Ev::OtaFinished, true,
+     [](Rig& r) { r.toService(); },
+     [](Rig& r) { r.handle(Event::otaFinished(OtaOutcome::Error)); }},
+    {"UpdateStarts", Col::Guard, Ev::CmdOta, false,
+     [](Rig& r) { r.toGuard(); },
+     [](Rig& r) { r.command(EventType::CmdOta); }},
+    {"UpdateRefusedOnALowBattery", Col::Guard, Ev::CmdOta, true,
+     [](Rig& r) { r.toGuard(); r.power.updateAllowed = false; },
+     [](Rig& r) { r.command(EventType::CmdOta); }},
+};
+
+const Row& rowOf(Ev e)
+{
+    for (const Row& row : kMatrix)
+    {
+        if (row.event == e)
+            return row;
+    }
+    ADD_FAILURE() << "no row " << evName(e);
+    return kMatrix[0];
+}
+
+} // namespace
+
+TEST(Matrix, EveryTwoWayCellBothWays)
+{
+    for (const Row& row : kMatrix)
+    {
+        for (int i = 0; i < kCols; ++i)
+        {
+            if (!row.cells[i].isTwoWay())
+                continue;
+            for (const bool second : {false, true})
+            {
+                bool covered = false;
+                for (const Branch& b : kBranches)
+                {
+                    if (b.col == static_cast<Col>(i) && b.event == row.event && b.second == second)
+                    {
+                        covered = true;
+                    }
+                }
+                EXPECT_TRUE(covered) << where(static_cast<Col>(i), row.event)
+                                     << (second ? ": second" : ": first") << " way not driven";
+            }
+        }
+    }
+
+    for (const Branch& b : kBranches)
+    {
+        SCOPED_TRACE(b.name);
+        Rig r;
+        b.reach(r);
+        const Trace before = traceOf(r);
+        r.journal.clear();
+
+        b.act(r);
+
+        const Cell& cell = rowOf(b.event).cells[static_cast<int>(b.col)];
+        ASSERT_TRUE(cell.isTwoWay());
+        const std::string m = mismatch(b.second ? cell.second : cell.first, b.event, b.col, before, afterOf(r));
+        EXPECT_TRUE(m.empty()) << m;
+        expectSound(r);
+    }
+}
+
+// For the cells that matter to the owner, the calls that must happen, in
+// order (other calls may be in between); and for "=" cells, the calls that
+// show the cell itself ran. Copied by hand from the spec's notes and its
+// order of actions in a transition.
 namespace {
 
 struct KeyActions {
@@ -166,17 +475,32 @@ const KeyActions kKeyActions[] = {
                                            "requestSession()"}},
     {Col::TripMoving,   Ev::CmdStolen,    {"persist(Incident/Moving {Stolen}", "enqueue(IncidentStart", "ack(",
                                            "requestSession()"}},
+    // A second tamper loop in an incident: its own message and a session.
+    {Col::IncStopped,   Ev::TamperB,      {"enqueue(Tamper", "requestSession()"}},
     // Into Check: a key search with its limit.
     {Col::Guard,        Ev::MotionStarted, {"persist(Check/Moving {Motion}", "sensor(WaitStop,Ride)",
                                             "arm(CheckLimit,30s)", "requestCheck("}},
     {Col::TripMoving,   Ev::TripRecheck,  {"persist(Check/Moving {TripRecheck}", "arm(CheckLimit", "requestCheck("}},
     // Out of Check: no radio in Trip.
     {Col::CheckMoving,  Ev::MovementAllowed, {"cancelCheck(", "persist(Trip/Moving {Token}", "arm(TripRecheck"}},
+    // The key closes an incident: CLOSED goes out at once, even from Trip.
+    {Col::IncMoving,    Ev::MovementAllowed, {"cancelCheck(", "persist(Trip/Moving {Token}",
+                                              "enqueue(IncidentClosed", "requestSession()"}},
+    // The search in an incident gives up; the incident goes on.
+    {Col::IncMoving,      Ev::CheckLimit,           {"cancelCheck("}},
+    {Col::IncStopped,     Ev::CheckLimit,           {"cancelCheck("}},
+    {Col::IncStopped1Min, Ev::CheckLimit,           {"cancelCheck("}},
+    {Col::IncMoving,      Ev::MovementUnverifiable, {"cancelCheck("}},
+    {Col::IncStopped,     Ev::MovementUnverifiable, {"cancelCheck("}},
+    {Col::IncStopped1Min, Ev::MovementUnverifiable, {"cancelCheck("}},
     // Closing an incident by the owner: snapshot with the command, CLOSED, ACK, session.
     {Col::IncStopped,   Ev::CmdCloseIncident, {"persist(Guard/Stopped {ClosedByOwner}", "enqueue(IncidentClosed",
                                                "ack(", "requestSession()"}},
     {Col::IncMoving,    Ev::CmdCloseIncident, {"persist(Check/Moving {ClosedByOwner}", "enqueue(IncidentClosed",
                                                "ack(", "requestCheck(", "requestSession()"}},
+    // The parking point; a track point on the move.
+    {Col::Guard,        Ev::ParkingFix,   {"captureParkingPoint()"}},
+    {Col::IncMoving,    Ev::Gnss,         {"arm(Gnss", "requestTrackPoint()"}},
     // The ladder: one point at the stop, then the session.
     {Col::IncStopped,   Ev::IncidentTx,   {"arm(IncidentTx,60s)", "requestTrackPoint()", "requestSession()"}},
     // An update.
@@ -191,71 +515,55 @@ const KeyActions kKeyActions[] = {
 
 } // namespace
 
-TEST(Matrix, KeyActionsOfTransitions) {
-    for (const KeyActions& k : kKeyActions) {
+TEST(Matrix, KeyActionsOfCells)
+{
+    for (const KeyActions& k : kKeyActions)
+    {
+        SCOPED_TRACE(where(k.col, k.event));
         Rig r;
-        reach(r, k.col);
-        const Event e = makeEvent(r, k.event);
+        reach(r, k.col, k.event);
+        prepare(r, k.event);
+        const Event e = eventOf(r, k.event);
         r.journal.clear();
         r.handle(e);
-        SCOPED_TRACE(where(k.col, k.event));
         EXPECT_TRUE(r.journal.inOrder(k.calls)) << r.journal.dump();
     }
 }
 
-// 7.0: in Depleted every event but BatteryRecovered is Ign and changes
-// nothing at all: no call of any service.
-TEST(Matrix, DepletedEverythingIgnored) {
-    for (int i = 0; i < kCols; ++i) {
-        const Col col = static_cast<Col>(i);
-        for (const Row& row : kMatrix) {
-            if (row.event == Ev::BatteryRecovered) continue;
+// What a "=" cell changes in the machine's own fields, where no call shows it.
+TEST(Matrix, SearchInAnIncidentGivesUp)
+{
+    for (const Col col : {Col::IncMoving, Col::IncStopped, Col::IncStopped1Min})
+    {
+        for (const Ev ev : {Ev::CheckLimit, Ev::MovementUnverifiable})
+        {
+            SCOPED_TRACE(where(col, ev));
             Rig r;
-            reach(r, col);
-            r.handle(Event::batteryReserve());
-            const State s0 = r.sm.state();
-            const Movement m0 = r.sm.movement();
-            const MachineSnapshot snap0 = r.sm.snapshot();
-            const uint32_t ignored0 = r.count(Counter::IgnoredEvents);
-            r.journal.clear();
-
-            r.handle(makeEvent(r, row.event));
-
-            SCOPED_TRACE(where(col, row.event) + " (depleted)");
-            EXPECT_EQ(r.count(Counter::IgnoredEvents), ignored0 + 1);  // Counted once, like any Ign.
-            EXPECT_EQ(r.sm.state(), s0);
-            EXPECT_EQ(r.sm.movement(), m0);
-            EXPECT_EQ(r.sm.powerMode(), PowerMode::Depleted);
-            EXPECT_TRUE(r.sm.snapshot() == snap0);
-            EXPECT_TRUE(r.journal.calls.empty()) << r.journal.dump();
+            reach(r, col, ev);
+            ASSERT_NE(r.sm.fields().authOp, 0u);
+            const uint32_t stopped = r.count(Counter::KeySearchStopped);
+            r.handle(eventOf(r, ev));
+            EXPECT_EQ(r.count(Counter::KeySearchStopped), stopped + 1);
+            EXPECT_EQ(r.sm.fields().authOp, 0u);
         }
     }
 }
 
-// 7.0 + note 17: BatteryRecovered leaves Depleted through the restore table.
-TEST(Matrix, DepletedRecovered) {
-    for (const RecoveredExpect& x : kRecovered)
+TEST(Matrix, MovementConfirmConfirms)
+{
+    Rig r;
+    reach(r, Col::IncMoving, Ev::MovementConfirm);
+    ASSERT_FALSE(r.sm.fields().movementConfirmed);
+    r.handle(eventOf(r, Ev::MovementConfirm));
+    EXPECT_TRUE(r.sm.fields().movementConfirmed);
+}
+
+TEST(Matrix, AllowedPairsReachable)
+{
+    for (int i = 0; i < kPairCols; ++i)
     {
         Rig r;
-        reach(r, x.col);
-        r.handle(Event::batteryReserve());
-        r.handle(Event::batteryRecovered());
-        SCOPED_TRACE(colName(x.col));
-        r.expectPosition(x.s, x.m);
-        EXPECT_EQ(r.sm.powerMode(), PowerMode::Normal);
-        if (x.s == State::Guard) {
-            EXPECT_TRUE(r.sm.reasons().has(StateReason::Charged));
-        }
-    }
-}
-
-// Spec 5.2, section 12, test 2: handler choice. In Depleted any pair goes to
-// the one Depleted handler; the invalid pairs never appear (checked above
-// and by the random-sequence test).
-TEST(Matrix, AllowedPairsReachable) {
-    for (int i = 0; i < kCols; ++i) {
-        Rig r;
-        reach(r, static_cast<Col>(i));
+        reachPair(r, static_cast<Col>(i));
         SCOPED_TRACE(colName(static_cast<Col>(i)));
         EXPECT_TRUE(isValidPair(r.sm.state(), r.sm.movement()));
         EXPECT_EQ(r.count(Counter::MachineProgramError), 0u);
