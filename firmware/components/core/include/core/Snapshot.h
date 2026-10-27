@@ -1,4 +1,5 @@
 #pragma once
+#include "core/ResetReason.h"
 #include "core/Types.h"
 #include <cstdint>
 #include <type_traits>
@@ -43,24 +44,6 @@ struct RetainedState {
 };
 static_assert(std::is_trivially_copyable_v<RetainedState>);
 
-// The two paths of app_main (spec 5.2, section 8).
-enum class StartKind : uint8_t {
-    ColdOrReset,    // Power-on or any reset: the restore table.
-    DeepSleepWake,  // Wake from deep sleep: the snapshot as it is.
-};
-
-// Why the processor was reset; for HELLO and counters (HLD section 18.1).
-enum class ResetReason : uint8_t {
-    None,       // Not a reset: HELLO after binding.
-    PowerOn,
-    Brownout,
-    Watchdog,
-    Panic,
-    Software,
-    OtaReboot,
-    Other,
-};
-
 struct StartInfo {
     StartKind     kind                 = StartKind::ColdOrReset;
     ResetReason   resetReason          = ResetReason::PowerOn;
@@ -68,7 +51,5 @@ struct StartInfo {
     // power service, HLD section 16.3).
     bool          brownoutLimitReached = false;
 };
-
-const char* resetReasonName(ResetReason r);
 
 } // namespace ubisum

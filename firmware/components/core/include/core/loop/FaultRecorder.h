@@ -1,5 +1,6 @@
 #pragma once
 #include "core/IFaultBacklog.h"
+#include "core/ResetReason.h"
 #include "core/loop/CriticalSection.h"
 #include "core/loop/FaultKind.h"
 #include "core/loop/IBreadcrumb.h"
@@ -176,11 +177,8 @@ public:
     void clearPending() { pending_.store(false, std::memory_order_release); }
 
     // Reads the breadcrumb at start-up, only after a hang -- a watchdog or a
-    // panic reset (isHangReset() in StartFacts.h) -- and clears it in any case
-    // (G7). The recorder takes the answer, not the reset reason: the machine
-    // and the loop each have a ResetReason of their own (finding N2, A2b-2),
-    // and this header is included next to both.
-    std::optional<BreadcrumbAtReset> takeBreadcrumb(bool hangReset);
+    // panic reset (isHangReset()) -- and clears it in any case (G7).
+    std::optional<BreadcrumbAtReset> takeBreadcrumb(ResetReason reason);
 
     // The sending side, when it builds a report: freezes the live rows, the
     // live counts if no frozen set waits for its ack, and adds the new

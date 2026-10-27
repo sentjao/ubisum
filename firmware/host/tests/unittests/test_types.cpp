@@ -2,8 +2,14 @@
 
 #include "Rig.h"
 #include "core/Event.h"
+#include "core/Outbox.h"
+#include "core/Snapshot.h"
+#include "core/loop/StartFacts.h"
 #include "core/Types.h"
 #include <gtest/gtest.h>
+#include <set>
+#include <string>
+#include <type_traits>
 
 using namespace ubisum;
 
@@ -97,4 +103,31 @@ TEST(Event, ExternalPowerEventsCarryNoData) {
     EXPECT_FALSE(Event::externalPowerConnected().isCommand());
     EXPECT_EQ(Event::externalPowerConnected(), Event::externalPowerConnected());
     EXPECT_FALSE(Event::externalPowerConnected() == Event::externalPowerDisconnected());
+}
+
+// Finding N2: the machine and the loop read the same start facts -- one
+// StartKind and one ResetReason, so a value means the same on both sides.
+TEST(Types, MachineAndLoopShareTheStartTypes) {
+    static_assert(std::is_same_v<decltype(StartInfo::kind), decltype(StartFacts::kind)>);
+    static_assert(std::is_same_v<decltype(StartInfo::resetReason), decltype(StartFacts::resetReason)>);
+    static_assert(std::is_same_v<decltype(OutboxItem::resetReason), decltype(StartFacts::resetReason)>);
+    SUCCEED();
+}
+
+TEST(Names, EveryResetAndHelloReasonHasItsOwnName) {
+    std::set<std::string> resets;
+    for (uint8_t v = 0; v <= static_cast<uint8_t>(ResetReason::Other); ++v)
+    {
+        resets.insert(resetReasonName(static_cast<ResetReason>(v)));
+    }
+    EXPECT_EQ(resets.size(), static_cast<size_t>(ResetReason::Other) + 1);
+    EXPECT_EQ(resets.count("?"), 0u);
+
+    std::set<std::string> hellos;
+    for (uint8_t v = 0; v <= static_cast<uint8_t>(HelloReason::Recovered); ++v)
+    {
+        hellos.insert(helloReasonName(static_cast<HelloReason>(v)));
+    }
+    EXPECT_EQ(hellos.size(), static_cast<size_t>(HelloReason::Recovered) + 1);
+    EXPECT_EQ(hellos.count("?"), 0u);
 }

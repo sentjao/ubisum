@@ -239,7 +239,7 @@ void FaultRecorder::endHandling()
     crumb_.crc = crumbCrc(crumb_);
 }
 
-std::optional<BreadcrumbAtReset> FaultRecorder::takeBreadcrumb(bool hangReset)
+std::optional<BreadcrumbAtReset> FaultRecorder::takeBreadcrumb(ResetReason reason)
 {
     const bool crumbValid = crumb_.magic == kCrumbMagic && crumbCrc(crumb_) == crumb_.crc;
     if (!crumbValid)
@@ -247,7 +247,7 @@ std::optional<BreadcrumbAtReset> FaultRecorder::takeBreadcrumb(bool hangReset)
 
     std::optional<BreadcrumbAtReset> at;
     // The breadcrumb explains a hang, so it is read only after one (G7).
-    if (crumb_.active && hangReset)
+    if (crumb_.active && isHangReset(reason))
     {
         at = BreadcrumbAtReset{crumb_.eventType, crumb_.state, crumb_.movement, crumb_.power};
     }

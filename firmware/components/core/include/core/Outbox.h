@@ -1,4 +1,5 @@
 #pragma once
+#include "core/ResetReason.h"
 #include "core/Snapshot.h"
 #include "core/Types.h"
 #include <cstdint>
@@ -20,6 +21,14 @@ enum class MessageType : uint8_t {
     // the fault record's rows and builds the report when it sends (spec
     // change Ch3 10.1, 11.3).
     FaultReport,
+};
+
+// Why the machine says HELLO (finding N2, spec change log 4.16). Only a reset
+// has a reset reason; a binding and leaving Depleted are not resets.
+enum class HelloReason : uint8_t {
+    Binding,    // Setup -> Guard: the device is bound (note 1).
+    Reset,      // The restore table after a power-on or a reset.
+    Recovered,  // The restore table after leaving Depleted (note 17).
 };
 
 // keySeenAgoS when the time of the last key is not known.
@@ -60,12 +69,13 @@ struct OutboxItem {
 
     Antenna       antenna       = Antenna::A;          // Tamper.
     OtaOutcome    ota           = OtaOutcome::Success; // OtaReport.
-    ResetReason   resetReason   = ResetReason::None;    // Hello.
-    bool          charging      = false;               // Hello after Depleted.
+    HelloReason   helloReason   = HelloReason::Reset;  // Hello.
+    ResetReason   resetReason   = ResetReason::Other;  // Hello, only when helloReason is Reset.
     DepletedCause depletedCause = DepletedCause::None; // BatteryDead, Hello.
 };
 static_assert(std::is_trivially_copyable_v<OutboxItem>);
 
 const char* messageName(MessageType t);
+const char* helloReasonName(HelloReason r);
 
 } // namespace ubisum

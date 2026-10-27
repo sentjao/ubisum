@@ -3,6 +3,7 @@
 #include "core/ICommandReply.h"
 #include "core/IMotionSensor.h"
 #include "core/Outbox.h"
+#include "core/ResetReason.h"
 #include "core/Snapshot.h"
 #include "core/Timers.h"
 #include "core/Types.h"
@@ -189,14 +190,15 @@ bool operator==(const Event& a, const Event& b) {
 
 const char* resetReasonName(ResetReason r) {
     switch (r) {
-        case ResetReason::None:      return "None";
-        case ResetReason::PowerOn:   return "PowerOn";
-        case ResetReason::Brownout:  return "Brownout";
-        case ResetReason::Watchdog:  return "Watchdog";
-        case ResetReason::Panic:     return "Panic";
-        case ResetReason::Software:  return "Software";
-        case ResetReason::OtaReboot: return "OtaReboot";
-        case ResetReason::Other:     return "Other";
+        case ResetReason::PowerOn:       return "PowerOn";
+        case ResetReason::DeepSleepWake: return "DeepSleepWake";
+        case ResetReason::Panic:         return "Panic";
+        case ResetReason::Watchdog:      return "Watchdog";
+        case ResetReason::Software:      return "Software";
+        case ResetReason::OtaReboot:     return "OtaReboot";
+        case ResetReason::ForcedSleep:   return "ForcedSleep";
+        case ResetReason::Brownout:      return "Brownout";
+        case ResetReason::Other:         return "Other";
     }
     return "?";
 }
@@ -211,6 +213,15 @@ const char* messageName(MessageType t) {
         case MessageType::OtaReport:      return "OtaReport";
         case MessageType::BatteryDead:    return "BatteryDead";
         case MessageType::FaultReport:    return "FaultReport";
+    }
+    return "?";
+}
+
+const char* helloReasonName(HelloReason r) {
+    switch (r) {
+        case HelloReason::Binding:   return "Binding";
+        case HelloReason::Reset:     return "Reset";
+        case HelloReason::Recovered: return "Recovered";
     }
     return "?";
 }

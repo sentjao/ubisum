@@ -89,7 +89,7 @@ void StateMachine::start(const StartInfo& info, const std::optional<MachineSnaps
         ctx.cancelAllTimers();
         services_.log.info(kTag, "still depleted in %s", stateName(pos_.state));
     } else {
-        restore(ctx, RestoreCause::Reset, info.resetReason);
+        restoreAfterReset(ctx, info.resetReason);
     }
     commit(plan);
 }

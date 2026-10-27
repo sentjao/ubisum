@@ -412,6 +412,7 @@ TEST(Start, IncidentIsRestoredStopped) {
     const OutboxItem* hello = r.outbox.last(MessageType::Hello);
     ASSERT_NE(hello, nullptr);
     EXPECT_EQ(hello->state, State::Incident);
+    EXPECT_EQ(hello->helloReason, HelloReason::Reset);
     EXPECT_EQ(hello->resetReason, ResetReason::Brownout);
     EXPECT_TRUE(r.journal.inOrder({"persist(Incident/Stopped", "enqueue(IncidentStart", "enqueue(Hello", "requestSession()"}))
         << r.journal.dump();
@@ -825,7 +826,7 @@ TEST(Depleted, RecoveredIncidentSameNumberOneHello) {
     EXPECT_EQ(r.sm.fields().incidentId, id);
     EXPECT_EQ(r.outbox.last(MessageType::IncidentStart)->incidentId, id);
     EXPECT_EQ(r.outbox.countOf(MessageType::Hello), hellos + 1);
-    EXPECT_TRUE(r.outbox.last(MessageType::Hello)->charging);
+    EXPECT_EQ(r.outbox.last(MessageType::Hello)->helloReason, HelloReason::Recovered);
     EXPECT_TRUE(r.timers.armed(TimerType::Heartbeat));
     r.motionStarted();
     EXPECT_FALSE(r.auth.isSearching());  // Stolen.
@@ -1064,7 +1065,20 @@ TEST(Commands, HelloAfterBindingIsNotAReset) {
     r.toGuard();
     const OutboxItem* hello = r.outbox.last(MessageType::Hello);
     ASSERT_NE(hello, nullptr);
-    EXPECT_EQ(hello->resetReason, ResetReason::None);
+    EXPECT_EQ(hello->helloReason, HelloReason::Binding);
+}
+
+// Finding N2: a forced-sleep wake is a reset of its own kind, and HELLO names
+// it -- the machine's reason list now has every value the loop knows.
+TEST(Commands, HelloAfterForcedSleepNamesIt) {
+    Rig r;
+    r.toGuard();
+    r.reset(ResetReason::ForcedSleep);
+    const OutboxItem* hello = r.outbox.last(MessageType::Hello);
+    ASSERT_NE(hello, nullptr);
+    EXPECT_EQ(hello->helloReason, HelloReason::Reset);
+    EXPECT_EQ(hello->resetReason, ResetReason::ForcedSleep);
+    EXPECT_EQ(r.sm.state(), State::Guard);
 }
 
 // Restore from a snapshot written by hand (no history).

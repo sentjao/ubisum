@@ -6,7 +6,7 @@ namespace ubisum::handlers {
 // Note 17: Normal, then the restore table from "not bound".
 void recoverCharge(Ctx& c, const Event& /*e*/) {
     c.setPowerMode(PowerMode::Normal);
-    restore(c, RestoreCause::Recovered, ResetReason::None);
+    restoreAfterDepleted(c);
 }
 
 // Not accepted: no reply, no snapshot, the command counter stays; the cloud

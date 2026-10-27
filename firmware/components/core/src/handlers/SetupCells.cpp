@@ -2,12 +2,12 @@
 
 namespace ubisum::handlers {
 
-// Note 1: Guard, HELLO with the state. Not a reset: ResetReason::None lets the
-// cloud tell a binding from a reboot (open question 13).
+// Note 1: Guard, HELLO with the state. HelloReason::Binding lets the cloud
+// tell a binding from a reboot (open question 13); no reset reason.
 void bind(Ctx& c, const Event& /*e*/) {
     c.go(State::Guard, Movement::Stopped, StateReason::Bound);
     OutboxItem hello = c.item(MessageType::Hello);
-    hello.resetReason = ResetReason::None;
+    hello.helloReason = HelloReason::Binding;
     c.enqueue(hello);
     c.session();
 }

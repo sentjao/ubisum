@@ -76,13 +76,10 @@ void closeIncidentByOwner(Ctx& c, CmdSeq seq);          // (c), note 28.
 
 // --- Restore (spec 5.2, section 8; part II, 18.6) ---
 
-enum class RestoreCause : uint8_t {
-    Reset,      // Power-on or reset.
-    Recovered,  // Leaving Depleted (note 17).
-};
-
-// The restore table from the row "not bound": one function for a reset and
-// for leaving Depleted.
-void restore(Ctx& c, RestoreCause cause, ResetReason resetReason);
+// The restore table from the row "not bound", then HELLO -- after a power-on
+// or a reset, and after leaving Depleted (note 17). The same table; HELLO
+// differs: only a reset has a reset reason (finding N2).
+void restoreAfterReset(Ctx& c, ResetReason resetReason);
+void restoreAfterDepleted(Ctx& c);
 
 } // namespace ubisum

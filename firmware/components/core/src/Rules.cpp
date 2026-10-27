@@ -297,7 +297,15 @@ void closeIncidentByOwner(Ctx& c, CmdSeq seq) {
 
 // --- Restore ---
 
-void restore(Ctx& c, RestoreCause cause, ResetReason resetReason) {
+namespace {
+
+enum class RestoreReason : uint8_t {
+    Reset,      // Power-on or reset.
+    Recovered,  // Leaving Depleted (note 17).
+};
+
+// The restore table itself. False: not registered -- no messages.
+bool restorePosition(Ctx& c, RestoreReason reason) {
     MachineFields& f = c.st();
     // Nothing of the movement, the trip or operations survives.
     f.motionStartValid = false;
@@ -305,8 +313,6 @@ void restore(Ctx& c, RestoreCause cause, ResetReason resetReason) {
     f.otaActive = false;
     f.keyKind = KeyKind::None;
     f.keyId = 0;
-
-    const DepletedCause wasDepleted = f.depletedCause;
     f.depletedCause = DepletedCause::None;
 
     const Position p = c.pos();
@@ -316,7 +322,7 @@ void restore(Ctx& c, RestoreCause cause, ResetReason resetReason) {
             // was not there (commit() compares).
             c.restoreInto(State::Setup, Movement::Stopped,
                           StateReasons::of(StateReason::Unbound), StateReason::Unbound);
-            return;
+            return false;
 
         case State::Incident: {
             // The same reasons, number and movementConfirmed; a repeated
@@ -337,16 +343,37 @@ void restore(Ctx& c, RestoreCause cause, ResetReason resetReason) {
         case State::Service: {
             // A trip, a check and an update lose their meaning after a reset
             // or a discharge (K8).
-            const StateReason r = cause == RestoreCause::Reset ? StateReason::Boot : StateReason::Charged;
+            const StateReason r = reason == RestoreReason::Reset ? StateReason::Boot : StateReason::Charged;
             c.restoreInto(State::Guard, Movement::Stopped, StateReasons::of(r), r);
             break;
         }
     }
+    return true;
+}
 
-    // HELLO in an incident is "a reboot in the middle of an incident".
+} // namespace
+
+// HELLO in an incident is "a reboot in the middle of an incident".
+void restoreAfterReset(Ctx& c, ResetReason resetReason) {
+    const DepletedCause wasDepleted = c.st().depletedCause;
+    if (!restorePosition(c, RestoreReason::Reset))
+        return;
+
     OutboxItem hello = c.item(MessageType::Hello);
+    hello.helloReason = HelloReason::Reset;
     hello.resetReason = resetReason;
-    hello.charging = cause == RestoreCause::Recovered;
+    hello.depletedCause = wasDepleted;
+    c.enqueue(hello);
+    c.session();
+}
+
+void restoreAfterDepleted(Ctx& c) {
+    const DepletedCause wasDepleted = c.st().depletedCause;
+    if (!restorePosition(c, RestoreReason::Recovered))
+        return;
+
+    OutboxItem hello = c.item(MessageType::Hello);
+    hello.helloReason = HelloReason::Recovered;
     hello.depletedCause = wasDepleted;
     c.enqueue(hello);
     c.session();

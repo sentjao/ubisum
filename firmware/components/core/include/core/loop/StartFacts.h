@@ -1,33 +1,8 @@
 #pragma once
+#include "core/ResetReason.h"
 #include <cstdint>
 
 namespace ubisum {
-
-// How this run of app_main began (decision F4, F11).
-enum class StartKind : uint8_t {
-    ColdOrReset,   // Power-on, panic, watchdog, software reset, forced-sleep wake.
-    DeepSleepWake, // Ordinary timer/sensor wake from a regular deep sleep.
-};
-
-// Why the chip reset or woke. New values go to the end only.
-enum class ResetReason : uint8_t {
-    PowerOn,
-    DeepSleepWake,
-    Panic,
-    Watchdog,
-    Software,     // Our own intentional restart.
-    OtaReboot,    // Rebooted into a new image awaiting verification (F11).
-    ForcedSleep,  // Woke from a forced sleep (F4).
-    Brownout,
-    Other,
-    // Keep faultName-style helpers out: ResetReason has no exhaustive switch
-    // that must stay complete, and the server treats unknown values as Other.
-};
-
-// A reset that a hang caused: the breadcrumb then says where (decision G7).
-constexpr bool isHangReset(ResetReason r) {
-    return r == ResetReason::Watchdog || r == ResetReason::Panic;
-}
 
 // Which hardware signalled the wake-up (a mask: several at once are possible).
 enum class WakeCause : uint32_t {
