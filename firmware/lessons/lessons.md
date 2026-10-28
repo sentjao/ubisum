@@ -356,12 +356,13 @@ BLDO1, BLDO2, **CPUSLDO**, DLDO1, DLDO2, затем `enableBLDO1()` обратн
 
 ### Структура: драйвер стал компонентом
 
-`pmu.cpp` и `pmu.h` переехали из `main` в `firmware/components/pmu/`, потому что
-понадобились двум проектам сразу. Подключение — строка в корневом
+`pmu.cpp` и `pmu.h` переехали из `main` в `firmware/lessons/components/pmu/`, потому что
+понадобились двум проектам сразу. (Сначала лежали в `firmware/components/pmu/`; 28.10 перенесены
+к урокам: `firmware/` стал проектом прошивки изделия и подхватывал бы учебный компонент — PL-8.) Подключение — строка в корневом
 `CMakeLists.txt` каждого проекта, **до** `include(project.cmake)`:
 
 ```cmake
-set(EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/../../components")
+set(EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/../components")
 ```
 
 и `REQUIRES pmu` в `main/CMakeLists.txt`.
