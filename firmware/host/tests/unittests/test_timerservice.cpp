@@ -1,6 +1,7 @@
 // TimerService: the machine's timers and the services' periodic jobs in one
-// table (event loop spec 5.7, 8, 15; decisions F3, G14, H3, I4, I6, J2, J3, J9,
-// J10, L1, L5, L6, L8).
+// table (event loop spec 5.7, 8, 15; decisions F3, G14, H3, I4, I6, J2, J3,
+// J10, L1, L5, L6, L8). There is no alarm: the loop waits until
+// nextLayoutDeadline() and lays out itself.
 #include "core/loop/LoopConfig.h"
 #include "core/loop/TimerService.h"
 #include "LoopFakes.h"
@@ -44,15 +45,13 @@ struct Fix {
     ActivityRig    r;
     TimerTableData data;
     HostLock       lock;
-    FakeAlarm      alarm;
     FakePortLock   plock;
     TypeSetPort    port{plock};
-    TimerService   ts{TimerServiceDeps{data, lock, alarm, port, r.wake, r.clock, r.faults, r.faults, r.tasks}};
+    TimerService   ts{TimerServiceDeps{data, lock, port, r.wake, r.clock, r.faults, r.tasks}};
     HostLock       ownerLock;
     JobOwner       owner{r.deps, ownerLock, ts};
 
     Fix() {
-        alarm.lockHeld = &lock.held;
         ts.bindOwner(ServiceTimer::BatteryCheck, owner, owner);
         owner.start();
         ts.clearOnResetPath();
@@ -69,13 +68,14 @@ TEST(TimerService, MachineArmLayoutConsume) {
     Fix f;
     f.ts.arm(TimerType::Gnss, 1 * kSec);
     EXPECT_TRUE(f.ts.isArmed(TimerType::Gnss));
-    EXPECT_EQ(*f.alarm.armedAt, 1 * kSec);
+    EXPECT_EQ(*f.ts.nextLayoutDeadline(), 1 * kSec);
     EXPECT_EQ(*f.ts.nextDeadline(), 1 * kSec);
 
     f.r.clock.now = 1 * kSec;
     f.ts.layoutExpired();
     EXPECT_TRUE(f.port.contains(TimerType::Gnss));
     EXPECT_FALSE(f.ts.nextDeadline().has_value());   // held by the non-empty port
+    EXPECT_FALSE(f.ts.nextLayoutDeadline().has_value());   // laid out: no longer ends a wait
 
     EXPECT_EQ(*f.port.take(), TimerType::Gnss);
     EXPECT_TRUE(f.ts.consume(TimerType::Gnss));
@@ -83,69 +83,93 @@ TEST(TimerService, MachineArmLayoutConsume) {
     EXPECT_FALSE(f.ts.consume(TimerType::Gnss));     // a second notice is stale
 }
 
-// The alarm is set outside the service's mutex (J9).
-TEST(TimerService, AlarmIsSetOutsideTheMutex) {
-    Fix f;
-    f.ts.arm(TimerType::Heartbeat, 10 * kSec);
-    f.ts.arm(ServiceTimer::BatteryCheck, 5 * kSec);
-    f.r.clock.now = 5 * kSec;
-    f.ts.layoutExpired();
-    f.ts.onAlarm();
-    EXPECT_GT(f.alarm.setCount, 0);
-    EXPECT_FALSE(f.alarm.calledUnderLock);
-}
-
-TEST(TimerService, AlarmTargetsEarliestFutureAndSkipsLaidOut) {
+// The loop waits until the earliest entry that still has to be laid out; a
+// laid-out entry no longer counts.
+TEST(TimerService, LayoutDeadlineIsTheEarliestEntryNotLaidOut) {
     Fix f;
     f.ts.arm(TimerType::Gnss, 1 * kSec);
     f.ts.arm(TimerType::Heartbeat, 5 * kSec);
-    EXPECT_EQ(*f.alarm.armedAt, 1 * kSec);
+    EXPECT_EQ(*f.ts.nextLayoutDeadline(), 1 * kSec);
     f.r.clock.now = 1 * kSec;
     f.ts.layoutExpired();
-    EXPECT_EQ(*f.alarm.armedAt, 5 * kSec);           // re-targeted past the laid-out one
+    EXPECT_EQ(*f.ts.nextLayoutDeadline(), 5 * kSec);
 }
 
-// H3 rule 1: an early alarm lays out nothing and re-arms for the remainder.
-TEST(TimerService, EarlyAlarmReArms) {
+// The wait ended early (the tick clock runs ahead of IClock). The
+// pass lays out nothing; the entry still ends the next wait, for the remainder.
+TEST(TimerService, EarlyWakeLaysOutNothingAndKeepsTheDeadline) {
     Fix f;
     f.ts.arm(TimerType::Autosleep, 10 * kSec);
-    f.r.clock.now = 6 * kSec;                        // the alarm fired early (clocks drift)
-    f.ts.onAlarm();
+    f.r.clock.now = 6 * kSec;
+    f.ts.layoutExpired();
     EXPECT_FALSE(f.port.nonEmpty());
-    EXPECT_EQ(*f.alarm.armedAt, 10 * kSec);
+    EXPECT_EQ(*f.ts.nextLayoutDeadline(), 10 * kSec);
 }
 
-// J2: the alarm (crystal) lags IClock (RC) by a minute. The loop lays the entry
-// out itself on its first pass after the deadline; nothing is dropped; the late
-// alarm then finds it laid out and does nothing.
-TEST(TimerService, LateAlarmLosesNothing) {
+// The wait ended a minute late against IClock (RC). The first pass after
+// the deadline lays the entry out; nothing is dropped.
+TEST(TimerService, LateWakeLosesNothing) {
     Fix f;
     f.ts.arm(TimerType::Heartbeat, 3600 * kSec);
-    f.r.clock.now = 3600 * kSec + 10 * kSec;        // past the deadline + kStaleEntryUs; alarm silent
+    f.r.clock.now = 3600 * kSec + 60 * kSec;
     f.ts.layoutExpired();
     EXPECT_TRUE(f.port.contains(TimerType::Heartbeat));
     EXPECT_EQ(f.stale(), 0);
-    const int rings = f.r.wake.ringCount;
-    f.r.clock.now = 3600 * kSec + 60 * kSec;
-    f.ts.onAlarm();                                  // the late alarm
-    EXPECT_EQ(f.r.wake.ringCount, rings);            // nothing new put, no ring
     EXPECT_EQ(*f.port.take(), TimerType::Heartbeat);
     EXPECT_TRUE(f.ts.consume(TimerType::Heartbeat));
     EXPECT_EQ(f.stale(), 0);
 }
 
-// The alarm's own lay-out rings the loop; the loop's own does not need to.
-TEST(TimerService, AlarmLayoutRingsLoopLayoutDoesNot) {
+// Lay-out runs on the loop task: it never rings the loop.
+TEST(TimerService, LayoutDoesNotRing) {
     Fix f;
     f.ts.arm(TimerType::Gnss, 1 * kSec);
-    f.ts.arm(TimerType::Still, 2 * kSec);
+    f.ts.arm(ServiceTimer::BatteryCheck, 1 * kSec);
     const int rings = f.r.wake.ringCount;
     f.r.clock.now = 1 * kSec;
     f.ts.layoutExpired();
+    EXPECT_TRUE(f.port.contains(TimerType::Gnss));
+    EXPECT_EQ(f.owner.due, 1);
     EXPECT_EQ(f.r.wake.ringCount, rings);
-    f.r.clock.now = 2 * kSec;
-    f.ts.onAlarm();
-    EXPECT_EQ(f.r.wake.ringCount, rings + 1);
+}
+
+// An arm from the loop task needs no ring: the loop computes its next wait
+// after it.
+TEST(TimerService, ArmOnTheLoopTaskDoesNotRing) {
+    Fix f;
+    const int rings = f.r.wake.ringCount;
+    f.ts.arm(TimerType::Gnss, 1 * kSec);
+    f.ts.arm(ServiceTimer::BatteryCheck, 1 * kSec);
+    EXPECT_EQ(f.r.wake.ringCount, rings);
+}
+
+// An arm from another task -- the owner inside its own operation -- rings the
+// loop: the loop may wait until a moment computed before this arm.
+TEST(TimerService, ArmFromAnotherTaskRingsTheLoop) {
+    Fix f;
+    f.ts.arm(TimerType::Heartbeat, 100 * kSec);
+    f.owner.run(OperationKind::BatteryCheck, 10 * kSec, [&](OpToken) {
+        f.r.tasks.id = 2;                            // the service task
+        const int rings = f.r.wake.ringCount;
+        f.ts.arm(ServiceTimer::BatteryCheck, 5 * kSec);   // earlier than the loop's wait
+        EXPECT_EQ(f.r.wake.ringCount, rings + 1);
+        f.r.tasks.id = 1;
+    });
+    EXPECT_EQ(*f.ts.nextLayoutDeadline(), 5 * kSec);
+    EXPECT_EQ(f.r.faults.countContract(ContractId::ArmOutsideLoopOrBusy), 0);
+}
+
+// A cancel only moves the next lay-out later: an old, earlier wait ends once
+// for nothing, harmlessly. No ring.
+TEST(TimerService, CancelDoesNotRing) {
+    Fix f;
+    f.ts.arm(ServiceTimer::BatteryCheck, 5 * kSec);
+    const int rings = f.r.wake.ringCount;
+    f.r.tasks.id = 2;
+    f.ts.cancel(ServiceTimer::BatteryCheck);
+    f.r.tasks.id = 1;
+    EXPECT_EQ(f.r.wake.ringCount, rings);
+    EXPECT_FALSE(f.ts.nextLayoutDeadline().has_value());
 }
 
 TEST(TimerService, GnssBeforeIncidentTxOnATie) {
@@ -247,8 +271,10 @@ TEST(TimerService, BusyOwnerWithoutPassesIsNotStale) {
     f.ts.arm(ServiceTimer::BatteryCheck, 1 * kSec);
     f.owner.run(OperationKind::Session, 120 * kSec, [&](OpToken) {
         f.r.clock.now = 1 * kSec;
-        f.ts.onAlarm();                              // notified while the owner is busy
-        EXPECT_EQ(f.owner.due, 1);
+        f.ts.layoutExpired();                        // the loop's wait ended at the job's deadline
+        EXPECT_EQ(f.owner.due, 1);                   // notified while the owner is busy
+        EXPECT_FALSE(f.ts.nextLayoutDeadline().has_value());   // no wake every tick
+        EXPECT_EQ(*f.ts.nextDeadline(), 1 * kSec);   // but it still blocks sleep
         f.r.clock.now = 91 * kSec;                   // 90 s of Session, no passes
     });
     f.ts.layoutExpired();               // the pass rung by the end of Session
@@ -262,7 +288,7 @@ TEST(TimerService, BusyOwnerWithoutPassesIsNotStale) {
 TEST(TimerService, NotNotifiedEntryIsNeverStale) {
     Fix f;
     f.ts.arm(ServiceTimer::BatteryCheck, 1 * kSec);
-    f.r.clock.now = 1 * kSec + 60 * kSec;            // the alarm is a minute late
+    f.r.clock.now = 1 * kSec + 60 * kSec;            // the wait ended a minute late
     f.ts.layoutExpired();               // first notice now
     EXPECT_EQ(f.stale(), 0);
     EXPECT_EQ(f.owner.due, 1);
@@ -293,30 +319,32 @@ TEST(TimerService, ArmOutsideLoopOrBusyIsRecorded) {
     EXPECT_EQ(f.r.faults.countContract(ContractId::ArmOutsideLoopOrBusy), 0);
 
     f.r.tasks.id = 7;                                // some other task, owner free
+    const int rings = f.r.wake.ringCount;
     f.ts.arm(ServiceTimer::BatteryCheck, 20 * kSec);
     f.ts.arm(TimerType::Gnss, 20 * kSec);
     EXPECT_EQ(f.r.faults.countContract(ContractId::ArmOutsideLoopOrBusy), 2);
     EXPECT_TRUE(f.ts.isArmed(TimerType::Gnss));      // the arm still happens
+    EXPECT_EQ(f.r.wake.ringCount, rings + 2);        // and the loop still hears of it
     f.r.tasks.id = 1;
 }
 
 // --- start, sleep, reset ---------------------------------------------------------
 
 // After a deep sleep RAM is gone, the table (RTC) is not: a new TimerService
-// over the same data lays out what expired during the sleep. This is also why an
-// onAlarm() between the last check and the sleep loses nothing (L8): lay-out
+// over the same data lays out what expired during the sleep. This is also why a
+// lay-out between the last check and the sleep loses nothing (L8): lay-out
 // does not touch the table.
 TEST(TimerService, StartLaysOutWhatExpiredDuringSleep) {
     Fix before;
     before.ts.arm(TimerType::Heartbeat, 100 * kSec);
     before.ts.arm(ServiceTimer::BatteryCheck, 50 * kSec);
     before.r.clock.now = 100 * kSec;
-    before.ts.onAlarm();                             // laid out into a port that RAM will lose
+    before.ts.layoutExpired();                       // laid out into a port that RAM will lose
 
     ActivityRig r;
     r.clock.now = 200 * kSec;                        // woke later
-    HostLock lock; FakeAlarm alarm; FakePortLock plock; TypeSetPort port{plock};
-    TimerService ts{TimerServiceDeps{before.data, lock, alarm, port, r.wake, r.clock, r.faults, r.faults, r.tasks}};
+    HostLock lock; FakePortLock plock; TypeSetPort port{plock};
+    TimerService ts{TimerServiceDeps{before.data, lock, port, r.wake, r.clock, r.faults, r.tasks}};
     HostLock ownerLock;
     JobOwner owner{r.deps, ownerLock, ts};
     ts.bindOwner(ServiceTimer::BatteryCheck, owner, owner);
@@ -324,7 +352,7 @@ TEST(TimerService, StartLaysOutWhatExpiredDuringSleep) {
     ts.start();                                      // last among the services (J10)
     EXPECT_TRUE(port.contains(TimerType::Heartbeat));
     EXPECT_EQ(owner.due, 1);
-    EXPECT_GE(r.wake.ringCount, 1);
+    EXPECT_EQ(*ts.nextDeadline(), 50 * kSec);        // the notified job still blocks sleep
 }
 
 TEST(TimerService, ForeignFormatReadsAsEmpty) {
@@ -332,8 +360,8 @@ TEST(TimerService, ForeignFormatReadsAsEmpty) {
     f.ts.arm(TimerType::Heartbeat, 100 * kSec);
     f.data.formatVersion = 1;                        // written by an older firmware
     ActivityRig r;
-    HostLock lock; FakeAlarm alarm; FakePortLock plock; TypeSetPort port{plock};
-    TimerService ts{TimerServiceDeps{f.data, lock, alarm, port, r.wake, r.clock, r.faults, r.faults, r.tasks}};
+    HostLock lock; FakePortLock plock; TypeSetPort port{plock};
+    TimerService ts{TimerServiceDeps{f.data, lock, port, r.wake, r.clock, r.faults, r.tasks}};
     HostLock ownerLock;
     JobOwner owner{r.deps, ownerLock, ts};
     ts.bindOwner(ServiceTimer::BatteryCheck, owner, owner);
@@ -352,8 +380,8 @@ TEST(TimerService, FormatTwoBeforeTheFaultReportTimerReadsAsEmpty)
     f.data.entries[entryId(TimerType::FaultReport)] = TimerEntry{100 * kSec, true};  // old BatteryCheck
     f.data.formatVersion = 2;
     ActivityRig r;
-    HostLock lock; FakeAlarm alarm; FakePortLock plock; TypeSetPort port{plock};
-    TimerService ts{TimerServiceDeps{f.data, lock, alarm, port, r.wake, r.clock, r.faults, r.faults, r.tasks}};
+    HostLock lock; FakePortLock plock; TypeSetPort port{plock};
+    TimerService ts{TimerServiceDeps{f.data, lock, port, r.wake, r.clock, r.faults, r.tasks}};
     HostLock ownerLock;
     JobOwner owner{r.deps, ownerLock, ts};
     ts.bindOwner(ServiceTimer::BatteryCheck, owner, owner);
@@ -368,7 +396,7 @@ TEST(TimerService, ResetPathClearsTheTable) {
     f.ts.arm(ServiceTimer::BatteryCheck, 100 * kSec);
     f.ts.clearOnResetPath();
     EXPECT_FALSE(f.ts.nextDeadline().has_value());
-    EXPECT_FALSE(f.alarm.armedAt.has_value());
+    EXPECT_FALSE(f.ts.nextLayoutDeadline().has_value());
 }
 
 // --- review-3 (P1, P3, P4) -------------------------------------------------------
@@ -381,8 +409,8 @@ TEST(TimerService, NoticeNewerThanTheCheckIsNotStale)
 {
     Fix f;
     f.ts.arm(TimerType::Gnss, 1 * kSec);
-    f.r.clock.now = 1 * kSec + 3'000;               // the alarm task notices at 1.003 s
-    f.ts.onAlarm();
+    f.r.clock.now = 1 * kSec + 3'000;               // a lay-out at 1.003 s
+    f.ts.layoutExpired();
     ASSERT_TRUE(f.port.contains(TimerType::Gnss));
     f.r.clock.now = 1 * kSec;                        // a check with an older moment
     f.ts.layoutExpired();
@@ -396,31 +424,23 @@ TEST(TimerService, ElapsedIsNeverNegative)
     EXPECT_EQ(elapsedUs(3, 5), 0u);
 }
 
-// P3: an early alarm at deadline - 60 ms lays out nothing (outside the 50 ms
-// tolerance); 15 ms later its re-arm sees the entry as expired and would skip
-// it. Instead it rings the loop, whose own lay-out takes the entry, and counts
-// the case for the health report.
-TEST(TimerService, EntryRipeningBetweenLayoutAndReArmRingsTheLoop)
+// The pass lays out at deadline - 60 ms, outside the 50 ms tolerance:
+// nothing. The pass then takes 15 ms; when the loop asks for its wait, the
+// entry has ripened but is not laid out. It must still end the wait -- with a
+// moment in the past, one tick -- or nothing would wake the loop for it.
+TEST(TimerService, EntryRipeningAfterTheLayoutStillEndsTheWait)
 {
     Fix f;
     f.ts.arm(TimerType::Autosleep, 10 * kSec);
     f.r.clock.now = 10 * kSec - 60'000;
-    const int ringsBefore = f.r.wake.ringCount;
-    const int firstRead = f.r.clock.reads + 1;      // onAlarm's lay-out read
-    f.r.clock.afterRead = [&](int n)
-    {
-        if (n == firstRead)
-        {
-            f.r.clock.now = f.r.clock.now + 15'000;  // preempted between the two reads
-        }
-    };
-    f.ts.onAlarm();
-    f.r.clock.afterRead = nullptr;
-    EXPECT_FALSE(f.port.contains(TimerType::Autosleep));   // the alarm laid out nothing
-    EXPECT_EQ(f.r.wake.ringCount, ringsBefore + 1);        // but rang the loop
-    EXPECT_EQ(f.r.faults.ripened, 1);
-    f.ts.layoutExpired();                                  // the pass that ring starts
+    f.ts.layoutExpired();
+    EXPECT_FALSE(f.port.contains(TimerType::Autosleep));
+    f.r.clock.now = 10 * kSec - 45'000;              // ripened within the tolerance
+    ASSERT_TRUE(f.ts.nextLayoutDeadline().has_value());
+    EXPECT_EQ(*f.ts.nextLayoutDeadline(), 10 * kSec);
+    f.ts.layoutExpired();                            // the pass that wait ends in
     EXPECT_TRUE(f.port.contains(TimerType::Autosleep));
+    EXPECT_FALSE(f.ts.nextLayoutDeadline().has_value());
 }
 
 // P4: told while free at 1 s; at 9 s the owner runs an operation that does not

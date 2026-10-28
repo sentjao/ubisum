@@ -717,27 +717,21 @@ TEST(FaultRecorder, HealthCountersDoNotRingAndSaturate)
     f.fr().noteGuardLateness(1'500'000);
     f.fr().noteGuardLateness(400'000);
     f.fr().noteGuardLateness(400'000'000);   // 400 s: saturates at 65 535 ms
-    f.fr().noteRipenedUnnotified();
-    f.fr().noteRipenedUnnotified();
     EXPECT_EQ(f.b.wake.ringCount, 0);
     EXPECT_FALSE(f.b.port.nonEmpty());
     EXPECT_FALSE(f.fr().hasOutstandingRows()) << "they do not start a report";
     const auto s = f.fr().freezeForReport();
     EXPECT_EQ(s.accumulators.maxGuardLateMs, 0xFFFF);
-    EXPECT_EQ(s.accumulators.ripenedUnnotified, 2);
 }
 
 TEST(FaultRecorder, HealthValueMeasuredDuringSessionSurvivesAck)
 {
     Fix f;
-    f.fr().noteRipenedUnnotified();
     f.fr().noteGuardLateness(2'000'000);
     const auto s = f.fr().freezeForReport();
-    f.fr().noteRipenedUnnotified();          // during the session
-    f.fr().noteGuardLateness(700'000);
+    f.fr().noteGuardLateness(700'000);       // during the session
     f.fr().markReported(s.recordId, idsOf(s));
-    EXPECT_EQ(f.rec.frozen.ripenedUnnotified, 0);
-    EXPECT_EQ(f.rec.live.ripenedUnnotified, 1);
+    EXPECT_EQ(f.rec.frozen.maxGuardLateMs, 0);
     EXPECT_EQ(f.rec.live.maxGuardLateMs, 700);
 }
 
@@ -779,13 +773,13 @@ TEST(FaultRecorder, AckWithoutTheAccumulatorsIdLeavesThemFrozen)
     f.fr().record(FaultKind::OperationTimeout, 1);
     const auto rowsOnly = f.fr().freezeForReport();   // no accumulators yet
     EXPECT_EQ(rowsOnly.accumulatorsId, 0u);
-    f.fr().noteRipenedUnnotified();
+    f.fr().noteGuardLateness(1'000'000);
     const auto withSet = f.fr().freezeForReport();
     ASSERT_NE(withSet.accumulatorsId, 0u);
 
     f.fr().markReported(rowsOnly.recordId, idsOf(rowsOnly));   // the late ack
     EXPECT_EQ(f.rec.frozenId, withSet.accumulatorsId);
-    EXPECT_EQ(f.rec.frozen.ripenedUnnotified, 1);
+    EXPECT_EQ(f.rec.frozen.maxGuardLateMs, 1000);
 }
 
 TEST(FaultRecorder, NothingMeasuredMeansNoAccumulatorsInTheReport)
@@ -816,7 +810,7 @@ TEST(FaultRecorder, UnacknowledgedFrozenOverflowIsStillOutstanding)
 TEST(FaultRecorder, FrozenHealthCountersAloneDoNotStartAReport)
 {
     Fix f;
-    f.fr().noteRipenedUnnotified();
+    f.fr().noteGuardLateness(1'000'000);
     f.fr().freezeForReport();   // the set is frozen, no ack
     EXPECT_FALSE(f.fr().hasOutstandingRows());
 }

@@ -74,7 +74,7 @@ TEST(Composition, DischargedOnChargerChecksEveryFiveMinutes) {
     EXPECT_EQ(a->sm.powerMode(), PowerMode::Depleted);
 }
 
-// J1: the job's alarm fires right after the plan; the service task comes after
+// J1: the job's deadline passes right after the plan; the service task comes after
 // close() and waits at the gate WITHOUT consuming -- the entry stays in RTC and
 // the sleep is planned for exactly that deadline, so it wakes at once: one extra
 // boot, nothing lost.

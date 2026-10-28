@@ -18,7 +18,6 @@
 #include "core/loop/IGateSync.h"
 #include "core/loop/ILock.h"
 #include "core/loop/IMachine.h"
-#include "core/loop/IOneShotAlarm.h"
 #include "core/loop/IPortLock.h"
 #include "core/loop/IPorts.h"
 #include "core/loop/IRadioPower.h"
@@ -47,7 +46,7 @@ namespace ubisum {
 
 using Log = std::vector<std::string>;
 
-// --- clock, alarm ---------------------------------------------------------
+// --- clock -----------------------------------------------------------------
 
 // The loop's clock: atomic, for the multi-threaded tests. Not named FakeClock:
 // FakeServices.h has the machine's FakeClock, and a test of the whole
@@ -70,20 +69,6 @@ public:
         }
         return t;
     }
-};
-
-// A manual alarm. `lockHeld`, if set, is checked on every call: the timer
-// service must call setAt()/clear() outside its mutex (decision J9).
-class FakeAlarm : public IOneShotAlarm {
-public:
-    std::optional<uint64_t> armedAt;
-    int setCount = 0, clearCount = 0;
-    const std::atomic<bool>* lockHeld = nullptr;
-    bool calledUnderLock = false;
-    void setAt(uint64_t monotonicUs) override { check(); armedAt = monotonicUs; ++setCount; }
-    void clear() override { check(); armedAt.reset(); ++clearCount; }
-private:
-    void check() { if (lockHeld && lockHeld->load()) calledUnderLock = true; }
 };
 
 // --- doorbell --------------------------------------------------------------
@@ -367,6 +352,11 @@ public:
     explicit FakeTimerLayout(Log* log = nullptr) : log_(log) {}
     int calls = 0;
     std::function<void()> onLayout;
+    std::optional<uint64_t> layoutDeadline;   // What nextLayoutDeadline() answers.
+    std::optional<uint64_t> nextLayoutDeadline() const override
+    {
+        return layoutDeadline;
+    }
     void layoutExpired() override
     {
         ++calls;
@@ -437,7 +427,6 @@ public:
     mutable std::mutex m;
     uint64_t maxLateUs = 0;
     int      lateNotes = 0;
-    int      ripened = 0;
     IFaultSink*      forwardTo = nullptr;
     IHealthCounters* forwardHealthTo = nullptr;
     void noteGuardLateness(uint64_t lateUs) override
@@ -453,17 +442,6 @@ public:
         if (forwardHealthTo)
         {
             forwardHealthTo->noteGuardLateness(lateUs);
-        }
-    }
-    void noteRipenedUnnotified() override
-    {
-        {
-            std::lock_guard<std::mutex> g(m);
-            ++ripened;
-        }
-        if (forwardHealthTo)
-        {
-            forwardHealthTo->noteRipenedUnnotified();
         }
     }
     void record(FaultKind kind, uint16_t detail) override {

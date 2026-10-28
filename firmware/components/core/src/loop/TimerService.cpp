@@ -25,8 +25,8 @@ TimerType machineOf(TimerEntryId id) {
 }  // namespace
 
 TimerService::TimerService(const TimerServiceDeps& d)
-    : table_(d.data), data_(d.data), lock_(d.lock), alarm_(d.alarm), port_(d.port),
-      wake_(d.wake), clock_(d.clock), faults_(d.faults), health_(d.health), tasks_(d.tasks),
+    : table_(d.data), data_(d.data), lock_(d.lock), port_(d.port),
+      wake_(d.wake), clock_(d.clock), faults_(d.faults), tasks_(d.tasks),
       loopTask_(d.tasks.current()) {}
 
 void TimerService::bindOwner(ServiceTimer t, IServiceTimerSink& sink, const ActivitySource& owner) {
@@ -34,13 +34,9 @@ void TimerService::bindOwner(ServiceTimer t, IServiceTimerSink& sink, const Acti
 }
 
 void TimerService::clearOnResetPath() {
-    {
-        LockGuard g(lock_);
-        table_.clear();
-        notes_ = {};
-        ++alarmGen_;
-    }
-    applyAlarm();
+    LockGuard g(lock_);
+    table_.clear();
+    notes_ = {};
 }
 
 void TimerService::start() {
@@ -53,23 +49,8 @@ void TimerService::start() {
         LockGuard g(lock_);
         if (data_.formatVersion != kTimerTableFormat) table_.clear();  // Another firmware's table.
         r = layoutLocked(clock_.nowMonotonicUs());
-        ++alarmGen_;
     }
-    finishLayout(r, /*fromLoop*/ false);
-    applyAlarm();
-}
-
-void TimerService::onAlarm() {
-    // Early alarm (H3 rule 1): nothing expired yet, applyAlarm() re-arms for the
-    // remainder. Late alarm (rule 2): the loop may already have laid it out.
-    LayoutResult r;
-    {
-        LockGuard g(lock_);
-        r = layoutLocked(clock_.nowMonotonicUs());
-        ++alarmGen_;
-    }
-    finishLayout(r, /*fromLoop*/ false);
-    applyAlarm(/*fromAlarm*/ true);
+    finishLayout(r);
 }
 
 void TimerService::layoutExpired() {
@@ -82,13 +63,28 @@ void TimerService::layoutExpired() {
         const uint64_t nowUs = clock_.nowMonotonicUs();
         r = layoutLocked(nowUs);
         dropped = staleCheckLocked(nowUs);
-        if (r.posted || r.notifyMask || dropped) ++alarmGen_;
     }
     for (TimerEntryId id = 0; id < kTimerEntryCount; ++id) {
         if (dropped & (1u << id)) faults_.record(FaultKind::StaleTimerEntry, id);  // Outside the mutex.
     }
-    finishLayout(r, /*fromLoop*/ true);
-    if (r.posted || r.notifyMask || dropped) applyAlarm();  // Re-target past laid-out entries.
+    finishLayout(r);
+}
+
+std::optional<uint64_t> TimerService::nextLayoutDeadline() const
+{
+    LockGuard g(lock_);
+    std::optional<uint64_t> earliest;
+    for (TimerEntryId id = 0; id < kTimerEntryCount; ++id)
+    {
+        if (!table_.isArmed(id) || isLaidOutLocked(id))
+            continue;
+        const uint64_t d = table_.deadline(id);
+        if (!earliest || d < *earliest)
+        {
+            earliest = d;
+        }
+    }
+    return earliest;
 }
 
 TimerService::LayoutResult TimerService::layoutLocked(uint64_t nowUs) {
@@ -175,26 +171,17 @@ void TimerService::observeOwnerLocked(Notice& note, const ActivitySource* owner,
     }
 }
 
-// An entry that counts as expired but was never laid out (P3): the alarm's
-// lay-out read the clock a moment before it ripened, and the re-arm, a moment
-// later, skips it as expired.
-bool TimerService::anyRipenedUnnotifiedLocked(uint64_t nowUs) const
+// Laid out: a machine entry has been put into the port (it stays marked until
+// consume() or a re-arm), a service entry's owner has been told.
+bool TimerService::isLaidOutLocked(TimerEntryId id) const
 {
-    for (TimerEntryId id = 0; id < kTimerEntryCount; ++id)
-    {
-        if (!table_.isExpired(id, nowUs))
-            continue;
-        const Notice& note = notes_[id];
-        const bool laidOut = isMachineEntry(id) ? note.notifiedAtUs.has_value() : note.notified;
-        if (!laidOut)
-            return true;
-    }
-    return false;
+    const Notice& note = notes_[id];
+    return isMachineEntry(id) ? note.notifiedAtUs.has_value() : note.notified;
 }
 
-void TimerService::finishLayout(const LayoutResult& r, bool fromLoop) {
-    // The loop is already in a pass when it lays out itself: no ring needed.
-    if (r.posted && !fromLoop) wake_.ring();
+void TimerService::finishLayout(const LayoutResult& r) {
+    // Lay-out runs on the loop task only, inside a pass or before the loop
+    // starts: the loop takes what was put on its own, no ring is needed.
     for (size_t i = 0; i < kServiceTimerCount; ++i) {
         if (r.notifyMask & (1u << i)) {
             owners_[i].sink->onServiceTimerDue(static_cast<ServiceTimer>(i));  // Outside the mutex.
@@ -202,47 +189,15 @@ void TimerService::finishLayout(const LayoutResult& r, bool fromLoop) {
     }
 }
 
-std::optional<uint64_t> TimerService::nextFutureLocked(uint64_t nowUs) const {
-    std::optional<uint64_t> earliest;
-    for (TimerEntryId id = 0; id < kTimerEntryCount; ++id) {
-        if (table_.isArmed(id) && !table_.isExpired(id, nowUs)) {
-            const uint64_t d = table_.deadline(id);
-            if (!earliest || d < *earliest) earliest = d;
-        }
-    }
-    return earliest;
-}
-
-void TimerService::applyAlarm(bool fromAlarm) {
-    // setAt() goes outside the mutex (J9). If another task changed the table
-    // between our read and our setAt, the generation moved: compute again, so the
-    // last setAt always reflects the latest table.
-    for (;;) {
-        uint32_t gen;
-        std::optional<uint64_t> target;
-        bool ripened = false;
-        {
-            LockGuard g(lock_);
-            gen = alarmGen_;
-            const uint64_t nowUs = clock_.nowMonotonicUs();
-            target = nextFutureLocked(nowUs);
-            ripened = anyRipenedUnnotifiedLocked(nowUs);
-        }
-        if (target) alarm_.setAt(*target);
-        else        alarm_.clear();
-        if (ripened)
-        {
-            // The alarm will not come for it: the loop's own lay-out (J2) takes
-            // it in the pass this ring starts (P3).
-            wake_.ring();
-            if (fromAlarm)
-            {
-                health_.noteRipenedUnnotified();
-            }
-        }
-        LockGuard g(lock_);
-        if (gen == alarmGen_) return;
-    }
+// The loop may be waiting until a moment computed before this arm. A ring cuts
+// that wait short, and the next pass takes the new deadline into account. On
+// the loop task the next wait is computed after the arm anyway. Called after
+// the mutex is released.
+void TimerService::ringIfArmedFromAnotherTask()
+{
+    if (tasks_.current() == loopTask_)
+        return;
+    wake_.ring();
 }
 
 bool TimerService::armAllowed(std::optional<ServiceTimer> service) const {
@@ -260,29 +215,20 @@ void TimerService::arm(TimerType type, uint64_t delayUs) {
         LockGuard g(lock_);
         table_.arm(type, clock_.nowMonotonicUs() + delayUs);
         resetNotice(entryId(type));
-        ++alarmGen_;
     }
-    applyAlarm();
+    ringIfArmedFromAnotherTask();
 }
 
 void TimerService::cancel(TimerType type) {
-    {
-        LockGuard g(lock_);
-        table_.cancel(type);
-        resetNotice(entryId(type));
-        ++alarmGen_;
-    }
-    applyAlarm();
+    LockGuard g(lock_);
+    table_.cancel(type);
+    resetNotice(entryId(type));
 }
 
 void TimerService::cancelAll() {
-    {
-        LockGuard g(lock_);
-        table_.cancelAllMachine();
-        for (size_t i = 0; i < kTimerTypeCount; ++i) resetNotice(static_cast<TimerEntryId>(i));
-        ++alarmGen_;
-    }
-    applyAlarm();
+    LockGuard g(lock_);
+    table_.cancelAllMachine();
+    for (size_t i = 0; i < kTimerTypeCount; ++i) resetNotice(static_cast<TimerEntryId>(i));
 }
 
 bool TimerService::isArmed(TimerType type) const {
@@ -305,19 +251,14 @@ void TimerService::arm(ServiceTimer t, uint64_t delayUs) {
         LockGuard g(lock_);
         table_.arm(entryId(t), clock_.nowMonotonicUs() + delayUs);
         resetNotice(entryId(t));  // A re-armed entry is notified afresh (L5).
-        ++alarmGen_;
     }
-    applyAlarm();
+    ringIfArmedFromAnotherTask();
 }
 
 void TimerService::cancel(ServiceTimer t) {
-    {
-        LockGuard g(lock_);
-        table_.cancel(entryId(t));
-        resetNotice(entryId(t));
-        ++alarmGen_;
-    }
-    applyAlarm();
+    LockGuard g(lock_);
+    table_.cancel(entryId(t));
+    resetNotice(entryId(t));
 }
 
 bool TimerService::consume(ServiceTimer t) {

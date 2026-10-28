@@ -15,10 +15,6 @@ public:
     // The guard warned an operation this late after its deadline: the loop was
     // busy or starved (P8). The report keeps the maximum of the period.
     virtual void noteGuardLateness(uint64_t lateUs) = 0;
-
-    // The alarm found an entry that ripened between its lay-out and its re-arm
-    // and rang the loop instead (P3). Grows on a board whose alarm is often early.
-    virtual void noteRipenedUnnotified() = 0;
 };
 
 } // namespace ubisum

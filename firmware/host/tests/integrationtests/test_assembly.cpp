@@ -221,8 +221,8 @@ bool needsSearch(Ev e)
     return e == Ev::MovementAllowed || e == Ev::MovementUnverifiable || e == Ev::CheckLimit;
 }
 
-// A timer of the machine, armed for now in the timer service: the alarm lays
-// its notice into the port, the loop delivers it, consume() takes it.
+// A timer of the machine, armed for now in the timer service: the loop's next
+// lay-out puts its notice into the port, the loop delivers it, consume() takes it.
 void dueNow(Assembly& a, TimerType t)
 {
     a.ts.arm(t, 0);
@@ -545,7 +545,7 @@ TEST(MatrixLoopNotice, StaleNoticeIsIgnoredBeforeTheCell)
                 }
                 a->expectNothingDueLeft();
                 dueNow(*a, type);
-                a->ts.onAlarm();   // The notice lies in the port.
+                a->ts.layoutExpired();   // The notice lies in the port.
                 ASSERT_TRUE(a->tport.contains(type));
                 if (later)
                 {

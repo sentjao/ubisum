@@ -218,17 +218,6 @@ void FaultRecorder::noteGuardLateness(uint64_t lateUs)
     rec_.crc = recordCrc(rec_);
 }
 
-void FaultRecorder::noteRipenedUnnotified()
-{
-    CriticalGuard g(cs_);
-    if (!isRecordValid())
-    {
-        restartCorruptRecord();
-    }
-    rec_.live.ripenedUnnotified = addSaturated(rec_.live.ripenedUnnotified, 1);
-    rec_.crc = recordCrc(rec_);
-}
-
 void FaultRecorder::beginHandling(EventType eventType, State state, Movement movement, PowerMode power)
 {
     crumb_.magic = kCrumbMagic;
@@ -310,7 +299,7 @@ void FaultRecorder::freezeAccumulators()
     if (rec_.frozenId != 0)
         return;
     const FaultAccumulators& l = rec_.live;
-    const bool empty = l.overflowCount == 0 && l.maxGuardLateMs == 0 && l.ripenedUnnotified == 0;
+    const bool empty = l.overflowCount == 0 && l.maxGuardLateMs == 0;
     if (empty)
         return;
     // No id left (2^32 in one life cannot happen): the values stay live.

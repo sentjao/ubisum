@@ -2,10 +2,8 @@
 #include "core/IClock.h"
 #include "core/loop/ActivitySource.h"
 #include "core/loop/IFaultSink.h"
-#include "core/loop/IHealthCounters.h"
 #include "core/loop/ILock.h"
 #include "core/loop/IMachineTimers.h"
-#include "core/loop/IOneShotAlarm.h"
 #include "core/loop/IServiceTimers.h"
 #include "core/loop/ITaskIdentity.h"
 #include "core/loop/ITimerSchedule.h"
@@ -21,28 +19,31 @@ namespace ubisum {
 struct TimerServiceDeps {
     TimerTableData&      data;    // RTC_DATA_ATTR on the board.
     ILock&               lock;    // The service's mutex.
-    IOneShotAlarm&       alarm;   // esp_timer: only wakes the loop (J2).
     TypeSetPort&         port;    // The timer port.
     IWakeSignal&         wake;
     const IClock&        clock;   // The one clock of deadlines (F8, H3).
     IFaultSink&          faults;
-    IHealthCounters&     health;
     const ITaskIdentity& tasks;
 };
 
 // The timers of the machine and the periodic jobs of the services in one table
-// (event loop spec 8, 5.7; decisions F3, G14, H3, I4, I6, J2, J3, J9, L1, L5,
+// (event loop spec 8, 5.7; decisions F3, G14, H3, I4, I6, J2, J3, L1, L5,
 // L6). A source of events, like a sensor. The table is the single source of
-// truth about deadlines; the alarm and the loop's pass are only ways to notice
-// an expiry sooner.
+// truth about deadlines.
 //
-// Lay-out of what expired (start(), onAlarm(), layoutExpired()): in deadline
-// order, Gnss before IncidentTx on a tie (HLD B.2), then by id.
+// Lay-out of what expired (start(), layoutExpired()): in deadline order, Gnss
+// before IncidentTx on a tie (HLD B.2), then by id.
 //   - a machine entry not yet in the port -> into the timer port;
 //   - a service entry not yet notified    -> its owner's onServiceTimerDue(),
 //     called after the mutex is released.
-// The alarm never re-arms for expired entries; the loop's own pass lays them out
-// (J2), so a late alarm loses nothing.
+// Both run on the loop task. While awake, nothing else lays out: the loop
+// waits until nextLayoutDeadline() and lays out in its next pass, so a timer
+// is noticed by the loop's own wait, not by a separate alarm.
+//
+// Waking the loop: an arm from another task (a service inside its own
+// operation) rings the loop after the mutex, so a wait computed before that
+// arm is cut short and the new deadline is taken into account. An arm from the
+// loop task needs no ring: the loop computes its next wait after it.
 //
 // Untaken entries (checked in layoutExpired()):
 //   - machine: not consumed for kStaleEntryUs after the first lay-out -- an
@@ -59,8 +60,7 @@ struct TimerServiceDeps {
 // ContractViolation(ArmOutsideLoopOrBusy) and the arm still happens.
 //
 // Lock order: this mutex -> the timer port's lock; this mutex -> an owner's
-// operation lock (busy()). IOneShotAlarm::setAt() is called OUTSIDE the mutex
-// (J9); owners and faults are called outside it too.
+// operation lock (busy()). Owners, faults and the ring are called outside it.
 class TimerService : public IMachineTimers,
                      public IServiceTimers,
                      public ITimerSchedule,
@@ -78,14 +78,12 @@ public:
     void clearOnResetPath();
 
     // Last among the services, before the machine starts (J10): lays out what
-    // expired during the sleep and sets the alarm.
+    // expired during the sleep. Runs on the loop task, before the loop.
     void start();
-
-    // From the esp_timer task.
-    void onAlarm();
 
     // ITimerLayout -- the loop's line (J2). Reads the clock under the mutex (P1).
     void layoutExpired() override;
+    std::optional<uint64_t> nextLayoutDeadline() const override;
 
     // IMachineTimers
     void arm(TimerType type, uint64_t delayUs) override;
@@ -122,29 +120,25 @@ private:
 
     LayoutResult layoutLocked(uint64_t nowUs);
     uint32_t     staleCheckLocked(uint64_t nowUs);  // Mask of entry ids dropped.
-    std::optional<uint64_t> nextFutureLocked(uint64_t nowUs) const;
     void observeOwnerLocked(Notice& note, const ActivitySource* owner, uint64_t nowUs);
-    bool anyRipenedUnnotifiedLocked(uint64_t nowUs) const;
-    void finishLayout(const LayoutResult& r, bool fromLoop);
-    void applyAlarm(bool fromAlarm = false);
+    bool isLaidOutLocked(TimerEntryId id) const;
+    void finishLayout(const LayoutResult& r);
+    void ringIfArmedFromAnotherTask();
     void resetNotice(TimerEntryId id) { notes_[id] = Notice{}; }
     bool armAllowed(std::optional<ServiceTimer> service) const;
 
     TimerTable           table_;
     TimerTableData&      data_;
     ILock&               lock_;
-    IOneShotAlarm&       alarm_;
     TypeSetPort&         port_;
     IWakeSignal&         wake_;
     const IClock&        clock_;
     IFaultSink&          faults_;
-    IHealthCounters&     health_;
     const ITaskIdentity& tasks_;
     const TaskId         loopTask_;
 
     std::array<Notice, kTimerEntryCount>  notes_{};
     std::array<Owner, kServiceTimerCount> owners_{};
-    uint32_t alarmGen_ = 0;  // Bumped by every table change: setAt runs outside the mutex (J9).
 };
 
 } // namespace ubisum

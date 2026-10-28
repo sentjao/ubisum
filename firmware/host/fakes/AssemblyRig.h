@@ -16,8 +16,8 @@
 //     the same World.
 //
 // Time is virtual. The loop waits through IWakeSignal; in the single-threaded
-// rig the wait moves the clock to the moment the loop asked for or to the
-// one-shot alarm the timer service set, whichever is earlier -- what the
+// rig the wait moves the clock to the moment the loop asked for -- the
+// earliest of the planners' checks and the next timer to lay out -- what the
 // board's wait does. run() stops at a horizon: the loop is still awake then,
 // and the test looks at it. Stopping is a C++ exception thrown from the wait
 // and caught in run(): the loop is between passes there, so nothing is half
@@ -360,11 +360,7 @@ public:
             battery.serviceTask();          // The services' tasks run while the loop waits.
             if (ports.anyNonEmpty())
                 return;
-            std::optional<uint64_t> next = fakeWake.waits.back();
-            if (alarm.armedAt && (!next || *alarm.armedAt < *next))
-            {
-                next = alarm.armedAt;
-            }
+            const std::optional<uint64_t> next = fakeWake.waits.back();
             if (!next || (stopAt && *next > *stopAt))
             {
                 if (!stopAt)
@@ -380,11 +376,6 @@ public:
             if (*next > w.clock.now)
             {
                 w.clock.now = *next;
-            }
-            if (alarm.armedAt && *alarm.armedAt <= w.clock.now)
-            {
-                alarm.armedAt.reset();
-                ts.onAlarm();               // The esp_timer task.
             }
         };
         // A loop that never waits -- an event that comes back as soon as it
@@ -599,10 +590,9 @@ public:
 
     // The timer service and its port.
     HostLock     tsLock;
-    FakeAlarm    alarm;
     FakePortLock tportLock;
     TypeSetPort  tport{tportLock};
-    TimerService ts{TimerServiceDeps{w.rtc, tsLock, alarm, tport, wake_, w.clock, faults, faults, tasks_}};
+    TimerService ts{TimerServiceDeps{w.rtc, tsLock, tport, wake_, w.clock, faults, tasks_}};
 
     // The ports, in the order of the port table: the round-robin walk follows
     // it. Each source port is the real one, behind its narrow interface.

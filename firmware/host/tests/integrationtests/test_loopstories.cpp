@@ -1,5 +1,5 @@
 // Stories of the loop and the machine together that no business process
-// names, but where the two can disagree: a second alarm for one deadline, a
+// names, but where the two can disagree: a second lay-out of one deadline, a
 // deadline re-armed to 0, a wake-up late past a deadline, a reset or Depleted
 // while a notice waits in the timer port, a ride longer than the awake
 // ceiling, and a forced sleep with an event still in a port.
@@ -27,22 +27,22 @@ uint64_t heartbeatDeadline(const World& w)
 
 }  // namespace
 
-// The alarm rings twice for one deadline (the esp_timer task and a late
-// wake-up): one notice in the port, one HEARTBEAT.
-TEST(LoopStory, SecondAlarmForOneDeadlineIsNotASecondNotice)
+// One deadline laid out twice before the loop takes it: one notice in the
+// port, one HEARTBEAT.
+TEST(LoopStory, SecondLayoutOfOneDeadlineIsNotASecondNotice)
 {
     World w;
     auto a = boot(w);
     a->toGuard();
     const int beats = a->countOf(MessageType::Heartbeat);
     ASSERT_TRUE(a->makeDue(TimerType::Heartbeat));
-    a->ts.onAlarm();
-    a->ts.onAlarm();
+    a->ts.layoutExpired();
+    a->ts.layoutExpired();
     a->settle();
     EXPECT_EQ(a->countOf(MessageType::Heartbeat), beats + 1);
     EXPECT_EQ(a->timerTap[TimerType::Heartbeat], 1);
 
-    a->ts.onAlarm();   // after the handling: the entry lies 12 hours ahead
+    a->ts.layoutExpired();   // after the handling: the entry lies 12 hours ahead
     a->settle();
     EXPECT_EQ(a->countOf(MessageType::Heartbeat), beats + 1);
     a->expectNothingDueLeft();

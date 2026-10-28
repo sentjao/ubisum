@@ -35,7 +35,7 @@ struct TimerTableData {
 inline constexpr uint16_t kTimerTableFormat = 3;
 
 // The table itself: a pure value over the storage -- no threads, no OS, time
-// passed in. TimerService wraps it with a mutex, an alarm and the timer port.
+// passed in. TimerService wraps it with a mutex and the timer port.
 // No arming numbers: whether a notice is current is decided by the deadline
 // against the clock (decision G14).
 class TimerTable {
@@ -53,7 +53,7 @@ public:
     uint64_t deadline(TimerEntryId id) const { return d_.entries[id].deadlineUs; }
 
     // Armed and its deadline passed, within the tolerance that absorbs the
-    // alarm/clock rounding (F8).
+    // wait/clock rounding (F8).
     bool isExpired(TimerEntryId id, uint64_t nowUs) const;
 
     // Expired -> disarm and true; no entry or not yet expired -> false (the

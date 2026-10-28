@@ -63,8 +63,7 @@ struct FaultRow {
 struct FaultAccumulators {
     uint16_t overflowCount     = 0;   // Faults that found no row, saturated.
     uint16_t maxGuardLateMs    = 0;   // The latest guard warning after a deadline (P8), saturated.
-    uint16_t ripenedUnnotified = 0;   // Alarm found an entry ripened, not laid out (P3), saturated.
-    uint8_t  reserved[2] = {};
+    uint8_t  reserved[4] = {};
 };
 
 // The degraded mask: a protection-degrading fault that found no row sets one
@@ -164,7 +163,6 @@ public:
     // IHealthCounters: in the same record and section, without the doorbell --
     // nothing broke, they travel with the next report.
     void noteGuardLateness(uint64_t lateUs) override;
-    void noteRipenedUnnotified() override;
 
     // Breadcrumb, written ahead of handle() and cleared after (loop task only).
     void beginHandling(EventType eventType, State state, Movement movement, PowerMode power) override;
@@ -212,8 +210,10 @@ public:
 
     // Format magics (I7). A2b: summary rows with ids, recordId, live and frozen
     // counts with their own id, the degraded mask apart (A2b review) -- a new
-    // record magic. The breadcrumb's format did not change.
-    static constexpr uint32_t kRecordMagic = 0x55B1C0F3u;
+    // record magic. The health counter of early alarms is gone with the alarm;
+    // its two bytes are reserved now -- a new record magic again. The
+    // breadcrumb's format did not change.
+    static constexpr uint32_t kRecordMagic = 0x55B1C0F4u;
     static constexpr uint32_t kCrumbMagic  = 0x55B1CB05u;
 
 private:

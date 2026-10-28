@@ -7,7 +7,8 @@ namespace ubisum {
 
 // The loop's doorbell (event loop spec 5.1, decision I1, I5, J4). There is no
 // shared queue: every port has its own buffer, and this one signal says
-// "something appeared in some port, or some operation ended".
+// "something appeared in some port, some operation ended, or a timer was armed
+// from another task".
 //
 // Three ordering rules prove there is no lost wake-up (spec 5.1):
 //   1. A source puts the event, releases the port lock, THEN rings.

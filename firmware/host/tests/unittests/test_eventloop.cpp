@@ -110,6 +110,39 @@ TEST(EventLoop, NoMomentMeansWaitWithoutDeadline) {
     EXPECT_FALSE(f.wake.waits[0].has_value());
 }
 
+// The next timer to lay out ends the wait too: the earliest of the three
+// moments, whichever gives it.
+TEST(EventLoop, WaitsUntilTheNextTimerToLayOut)
+{
+    for (const uint64_t timer : {300u, 700u, 2000u})
+    {
+        SCOPED_TRACE(timer);
+        Fix f;
+        f.forced.timeout = 1000;
+        f.regular.timeout = 500;
+        f.timers.layoutDeadline = timer;
+        f.regular.script = {std::nullopt};
+        f.regular.result = regularPlan();
+        f.loop.runUntilSleep();
+        ASSERT_EQ(f.wake.waits.size(), 1u);
+        EXPECT_EQ(*f.wake.waits[0], std::min<uint64_t>(timer, 500u));
+    }
+}
+
+// No planner moment at all (a position without guards, sleep not allowed): the
+// timer alone bounds the wait, so the loop cannot sleep through it.
+TEST(EventLoop, TimerAloneBoundsTheWait)
+{
+    Fix f;
+    f.timers.layoutDeadline = 42;
+    f.regular.script = {std::nullopt};
+    f.regular.result = regularPlan();
+    f.loop.runUntilSleep();
+    ASSERT_EQ(f.wake.waits.size(), 1u);
+    ASSERT_TRUE(f.wake.waits[0].has_value());
+    EXPECT_EQ(*f.wake.waits[0], 42u);
+}
+
 // OperationStuck already has OperationTimeout from checkGuards (J11).
 TEST(EventLoop, OperationStuckDoesNotRecordAwakeLimit) {
     Fix f;

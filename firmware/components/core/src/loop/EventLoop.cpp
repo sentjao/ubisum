@@ -30,8 +30,12 @@ SleepPlan EventLoop::runUntilSleep() {
         if (auto event = ports_.takeNext()) { deliver(*event); continue; }   // I1: round-robin
         if ((plan = regular_.plan(now))) break;                        // reads only; four conditions (11.3)
         watch.unsubscribe();                 // the wait is not watched
-        wake_.waitUntil(earliest(forced_.nextCheckTimeout(now),
-                                 regular_.nextCheckTimeout(now)));    // I5: an absolute moment; J14
+        // An absolute moment: the earliest of the planners' checks and the
+        // next timer to lay out. That one may already be past -- it ripened
+        // after this pass's lay-out -- and then the wait is one tick.
+        const std::optional<uint64_t> checkBy =
+            earliest(forced_.nextCheckTimeout(now), regular_.nextCheckTimeout(now));
+        wake_.waitUntil(earliest(checkBy, timers_.nextLayoutDeadline()));
     }
     return prepareSleep(*plan);              // watched; unsubscribed on return
 }

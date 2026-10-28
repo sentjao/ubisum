@@ -26,9 +26,10 @@ public:
     virtual bool consume(ServiceTimer t) = 0;
 };
 
-// What the owner of a job receives: "the job's time has come". Called from the
-// loop task, the esp_timer task or TimerService::start(), always OUTSIDE the
-// timer service's mutex. Must not block: only set an order bit for the
+// What the owner of a job receives: "the job's time has come". Called on the
+// loop task -- from its lay-out or from TimerService::start() -- always OUTSIDE
+// the timer service's mutex. It may come a pass later than the deadline: a job
+// that needs a tighter response needs its own mechanism, not this table. Must not block: only set an order bit for the
 // service's own task (spec 5.8 p.8).
 class IServiceTimerSink : Interface {
 public:
