@@ -50,7 +50,7 @@ inline const char* colName(Col c)
 // The rows: every event type, with Timer split by TimerType.
 enum class Ev {
     BindingComplete, MotionStarted, MotionStopped, MovementAllowed, MovementUnverifiable,
-    TamperA, TamperB, BatteryLow, BatteryReserve, BatteryRecovered, OtaFinished,
+    TamperA, TamperB, BatteryReserve, BatteryRecovered, OtaFinished,
     CheckLimit, TripRecheck, Autosleep, ParkingFix, Heartbeat, Gnss, IncidentTx, Still,
     MovementConfirm, OtaTimeout,
     CmdStolen, CmdCloseIncident, CmdSetConfig, CmdOta, CmdPing,
@@ -69,7 +69,6 @@ inline const char* evName(Ev e)
         case Ev::MovementUnverifiable:      return "MovementUnverifiable";
         case Ev::TamperA:                   return "TamperA";
         case Ev::TamperB:                   return "TamperB";
-        case Ev::BatteryLow:                return "BatteryLow";
         case Ev::BatteryReserve:            return "BatteryReserve";
         case Ev::BatteryRecovered:          return "BatteryRecovered";
         case Ev::OtaFinished:               return "OtaFinished";
@@ -118,7 +117,6 @@ inline std::optional<TimerType> timerOf(Ev e)
         case Ev::MovementUnverifiable:
         case Ev::TamperA:
         case Ev::TamperB:
-        case Ev::BatteryLow:
         case Ev::BatteryReserve:
         case Ev::BatteryRecovered:
         case Ev::OtaFinished:
@@ -132,6 +130,18 @@ inline std::optional<TimerType> timerOf(Ev e)
         case Ev::FaultRecorded:             return std::nullopt;
     }
     return std::nullopt;
+}
+
+// The row of a timer.
+inline Ev rowOf(TimerType t)
+{
+    for (int i = 0; i < kEvCount; ++i)
+    {
+        const Ev e = static_cast<Ev>(i);
+        if (timerOf(e) == t)
+            return e;
+    }
+    return Ev::FaultReport;
 }
 
 // One outcome of a cell, in the words of the spec's matrix.
@@ -221,7 +231,6 @@ inline constexpr Row kMatrix[] = {
                                 Ign}},
     {Ev::TamperB,              {Ign, go(In,St), go(In,Mv), go(In,St), go(In,Mv), go(In,St), Eq, Eq, Eq, go(In,St),
                                 Ign}},
-    {Ev::BatteryLow,           {Ign, Ign, Ign, Ign, Ign, Ign, Ign, Ign, Ign, Ign, Ign}},
     {Ev::BatteryReserve,       {Depl, Depl, Depl, Depl, Depl, Depl, Depl, Depl, Depl, Depl, Ign}},
     {Ev::BatteryRecovered,     {Ign, Ign, Ign, Ign, Ign, Ign, Ign, Ign, Ign, Ign, Restore}},
     {Ev::OtaFinished,          {Ign, Ign, Ign, Ign, Ign, Ign, Ign, Ign, Ign, either(Reboot, go(Gu,St)), Ign}},

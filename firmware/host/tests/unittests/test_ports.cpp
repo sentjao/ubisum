@@ -96,19 +96,19 @@ TEST(TimerEventPort, TakesABareNotice) {
 // Round-robin from where the last take stopped: a chatty port does not starve
 // the others; every event waits at most one round (I1).
 TEST(PortSet, RoundRobinIsFair) {
-    FakeEventPort a{EventType::MotionStarted}, b{EventType::TamperA}, c{EventType::BatteryLow};
+    FakeEventPort a{EventType::MotionStarted}, b{EventType::TamperA}, c{EventType::BatteryReserve};
     PortSet ports;
     ports.add(a); ports.add(b); ports.add(c);
     for (int i = 0; i < 5; ++i) a.items.push_back(Event::createMotionStarted());
     b.items.push_back(Event::createTamperA());
-    c.items.push_back(Event::createBatteryLow());
+    c.items.push_back(Event::createBatteryReserve());
 
     std::vector<EventType> order;
     while (auto e = ports.takeNext()) order.push_back(e->type());
     ASSERT_GE(order.size(), 3u);
     EXPECT_EQ(order[0], EventType::MotionStarted);
     EXPECT_EQ(order[1], EventType::TamperA);       // not starved by a's five
-    EXPECT_EQ(order[2], EventType::BatteryLow);
+    EXPECT_EQ(order[2], EventType::BatteryReserve);
     EXPECT_EQ(order.size(), 7u);
 }
 

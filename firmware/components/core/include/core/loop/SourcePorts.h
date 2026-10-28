@@ -135,7 +135,7 @@ private:
     bool bFirst_ = false;   // Loop task only.
 };
 
-// Two states, a buffer each: the charge (low, reserve, recovered) and
+// Two states, a buffer each: the charge (reserve, recovered) and
 // external power. Within a buffer the latest replaces the earlier one.
 class PowerPort : public IPowerEvents, public IEventPort {
 public:
@@ -144,7 +144,6 @@ public:
     {
     }
 
-    void batteryLow() override { detail::put(charge_, Event::createBatteryLow()); }
     void batteryReserve() override { detail::put(charge_, Event::createBatteryReserve()); }
     void batteryRecovered() override { detail::put(charge_, Event::createBatteryRecovered()); }
     void externalPowerConnected() override { detail::put(external_, Event::createExternalPowerConnected()); }
@@ -154,7 +153,7 @@ public:
     bool nonEmpty() const override { return charge_.nonEmpty() || external_.nonEmpty(); }
     bool owns(EventType t) const override
     {
-        return t == EventType::BatteryLow || t == EventType::BatteryReserve || t == EventType::BatteryRecovered ||
+        return t == EventType::BatteryReserve || t == EventType::BatteryRecovered ||
                t == EventType::ExternalPowerConnected || t == EventType::ExternalPowerDisconnected;
     }
 

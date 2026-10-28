@@ -17,7 +17,6 @@ enum class EventKey : uint8_t {
     MovementUnverifiable,
     TamperA,
     TamperB,
-    BatteryLow,
     BatteryReserve,
     BatteryRecovered,
     OtaFinished,

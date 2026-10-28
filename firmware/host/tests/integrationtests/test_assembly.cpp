@@ -317,7 +317,6 @@ void arrive(Assembly& a, Ev e)
         case Ev::MovementUnverifiable:      keyAnswer(false); return;
         case Ev::TamperA:                   a.post(Event::createTamperA()); return;
         case Ev::TamperB:                   a.post(Event::createTamperB()); return;
-        case Ev::BatteryLow:                a.post(Event::createBatteryLow()); return;
         case Ev::BatteryReserve:            a.post(Event::createBatteryReserve()); return;
         case Ev::BatteryRecovered:          a.post(Event::createBatteryRecovered()); return;
         case Ev::OtaFinished:               a.post(Event::createOtaFinished(OtaOutcome::Error)); return;
@@ -564,7 +563,7 @@ TEST(MatrixLoopNotice, StaleNoticeIsIgnoredBeforeTheCell)
                 a->settle();
 
                 EXPECT_EQ(a->timerTap[type], taken + 1) << "the notice was not delivered";
-                const std::string m = mismatch(Ign, Ev::BatteryLow, col, before, afterOf(*a));
+                const std::string m = mismatch(Ign, rowOf(type), col, before, afterOf(*a));
                 EXPECT_TRUE(m.empty()) << m;
                 EXPECT_EQ(a->ts.isArmed(type), later);
                 if (later)

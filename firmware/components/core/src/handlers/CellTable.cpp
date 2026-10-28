@@ -115,20 +115,6 @@ constexpr CellRow kRows[] = {
         /* Service             */ tamperB,
         /* Depleted            */ ignore,
     }},
-    // BatteryLow -- Only the comm policy cares.
-    {EventKey::BatteryLow, {
-        /* Setup               */ ignore,
-        /* Guard               */ ignore,
-        /* CheckMoving         */ ignore,
-        /* CheckStopped        */ ignore,
-        /* TripMoving          */ ignore,
-        /* TripStopped         */ ignore,
-        /* IncidentMoving      */ ignore,
-        /* IncidentStopped     */ ignore,
-        /* IncidentStopped1Min */ ignore,
-        /* Service             */ ignore,
-        /* Depleted            */ ignore,
-    }},
     // BatteryReserve -- Note 16.
     {EventKey::BatteryReserve, {
         /* Setup               */ batteryReserve,

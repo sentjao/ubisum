@@ -100,7 +100,7 @@ private:
             case 5:  return Event::createMovementAllowed(op, pick(2) == 0 ? KeyKind::Token : KeyKind::Phone, 7);
             case 6:  return Event::createMovementUnverifiable(op);
             case 7:  return pick(2) == 0 ? Event::createTamperA() : Event::createTamperB();
-            case 8:  return Event::createBatteryLow();
+            case 8:  return Event::createBatteryRecovered();
             case 9:  return pick(4) == 0 ? Event::createBatteryReserve() : Event::createBatteryRecovered();
             case 10: return Event::createOtaFinished(static_cast<OtaOutcome>(pick(5)));
             case 11: return Event::createCommand(static_cast<EventType>(

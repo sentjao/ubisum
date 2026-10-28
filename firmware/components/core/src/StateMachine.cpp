@@ -107,7 +107,6 @@ bool StateMachine::isStaleAuthResult(const Event& e) const {
         case EventType::TamperA:
         case EventType::TamperB:
         case EventType::Timer:
-        case EventType::BatteryLow:
         case EventType::BatteryReserve:
         case EventType::BatteryRecovered:
         case EventType::OtaFinished:

@@ -17,7 +17,6 @@ enum class EventType : uint8_t {
     TamperA,               // Antenna loop A broken (confirmed).
     TamperB,               // Antenna loop B broken (confirmed).
     Timer,                 // A timer fired; see timer().
-    BatteryLow,            // Charge is low. Only the comm policy cares.
     BatteryReserve,        // Charge below the reserve: freeze.
     BatteryRecovered,      // Voltage back above the reserve plus hysteresis.
     OtaFinished,           // The update service is done; see ota().
@@ -51,7 +50,6 @@ constexpr const char* eventName(EventType e) {
         case EventType::TamperA:              return "TamperA";
         case EventType::TamperB:              return "TamperB";
         case EventType::Timer:                return "Timer";
-        case EventType::BatteryLow:           return "BatteryLow";
         case EventType::BatteryReserve:       return "BatteryReserve";
         case EventType::BatteryRecovered:     return "BatteryRecovered";
         case EventType::OtaFinished:          return "OtaFinished";
@@ -97,7 +95,6 @@ public:
     static Event createMotionStopped()             { return Event(EventType::MotionStopped); }
     static Event createTamperA()                   { return Event(EventType::TamperA); }
     static Event createTamperB()                   { return Event(EventType::TamperB); }
-    static Event createBatteryLow()                { return Event(EventType::BatteryLow); }
     static Event createBatteryReserve()            { return Event(EventType::BatteryReserve); }
     static Event createBatteryRecovered()          { return Event(EventType::BatteryRecovered); }
     static Event createExternalPowerConnected()    { return Event(EventType::ExternalPowerConnected); }
@@ -150,7 +147,6 @@ public:
             case EventType::TamperA:
             case EventType::TamperB:
             case EventType::Timer:
-            case EventType::BatteryLow:
             case EventType::BatteryReserve:
             case EventType::BatteryRecovered:
             case EventType::OtaFinished:

@@ -43,7 +43,7 @@ public:
     virtual void tamperB() = 0;
 };
 
-// The charge (low, reserve, recovered) and external power are each one state:
+// The charge (reserve, recovered) and external power are each one state:
 // the latest event replaces an earlier one not yet taken. At every
 // measurement the power service compares the charge with the machine's power
 // mode: Normal below the reserve threshold puts BatteryReserve, Depleted at or
@@ -53,7 +53,6 @@ public:
 class IPowerEvents : Interface {
 public:
     virtual ~IPowerEvents() = default;
-    virtual void batteryLow() = 0;
     virtual void batteryReserve() = 0;
     virtual void batteryRecovered() = 0;
     virtual void externalPowerConnected() = 0;

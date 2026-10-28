@@ -58,8 +58,6 @@ const std::vector<Method>& methods()
          [](Ports& p) -> IEventPort& { return p.tamper; }, Event::createTamperA()},
         {"tamperB", [](Ports& p) { p.tamper.tamperB(); },
          [](Ports& p) -> IEventPort& { return p.tamper; }, Event::createTamperB()},
-        {"batteryLow", [](Ports& p) { p.power.batteryLow(); },
-         [](Ports& p) -> IEventPort& { return p.power; }, Event::createBatteryLow()},
         {"batteryReserve", [](Ports& p) { p.power.batteryReserve(); },
          [](Ports& p) -> IEventPort& { return p.power; }, Event::createBatteryReserve()},
         {"batteryRecovered", [](Ports& p) { p.power.batteryRecovered(); },
@@ -191,7 +189,7 @@ TEST(SourcePorts, TamperLoopsDoNotReplaceEachOther)
     EXPECT_NE(taken[0], taken[1]);
 }
 
-// The charge is one state: the latest of low, reserve and recovered is what
+// The charge is one state: the latest of reserve and recovered is what
 // the loop takes. External power is another state, beside it.
 TEST(SourcePorts, ChargeIsOneState)
 {
@@ -208,7 +206,7 @@ TEST(SourcePorts, ChargeIsOneState)
     EXPECT_TRUE((taken[0] == EventType::BatteryRecovered && taken[1] == EventType::ExternalPowerConnected) ||
                 (taken[1] == EventType::BatteryRecovered && taken[0] == EventType::ExternalPowerConnected));
 
-    p.power.batteryLow();
+    p.power.batteryRecovered();
     p.power.batteryReserve();
     EXPECT_EQ(p.power.take()->type(), EventType::BatteryReserve);
     EXPECT_FALSE(p.power.nonEmpty());
@@ -223,7 +221,7 @@ TEST(SourcePorts, TwoBuffersOfAPortAreTakenInTurn)
     std::vector<EventType> taken;
     for (int i = 0; i < 3; ++i)
     {
-        p.power.batteryLow();   // the charge always has something
+        p.power.batteryReserve();   // the charge always has something
         taken.push_back(p.power.take()->type());
     }
     ASSERT_EQ(taken.size(), 3u);

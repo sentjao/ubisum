@@ -86,7 +86,6 @@ TEST(Dispatch, KeyOfCoversEveryEventAndTimer) {
         {Event::createMovementUnverifiable(1),                   EventKey::MovementUnverifiable},
         {Event::createTamperA(),                                 EventKey::TamperA},
         {Event::createTamperB(),                                 EventKey::TamperB},
-        {Event::createBatteryLow(),                              EventKey::BatteryLow},
         {Event::createBatteryReserve(),                          EventKey::BatteryReserve},
         {Event::createBatteryRecovered(),                        EventKey::BatteryRecovered},
         {Event::createOtaFinished(OtaOutcome::Error),            EventKey::OtaFinished},

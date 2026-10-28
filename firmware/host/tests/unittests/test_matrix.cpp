@@ -130,7 +130,6 @@ Event eventOf(Rig& r, Ev e)
         case Ev::MovementUnverifiable:      return Event::createMovementUnverifiable(op);
         case Ev::TamperA:                   return Event::createTamperA();
         case Ev::TamperB:                   return Event::createTamperB();
-        case Ev::BatteryLow:                return Event::createBatteryLow();
         case Ev::BatteryReserve:            return Event::createBatteryReserve();
         case Ev::BatteryRecovered:          return Event::createBatteryRecovered();
         case Ev::OtaFinished:               return Event::createOtaFinished(OtaOutcome::Error);
@@ -155,7 +154,7 @@ Event eventOf(Rig& r, Ev e)
         case Ev::FaultReport:               break;   // Timers: above.
     }
     ADD_FAILURE() << "no event for " << evName(e);
-    return Event::createBatteryLow();
+    return Event::createBindingComplete();
 }
 
 Trace traceOf(const Rig& r)
@@ -307,8 +306,8 @@ TEST(Matrix, TimerNotDueIsIgnoredBeforeTheCell)
 
                 r.handle(Event::createTimer(type));
 
-                EXPECT_TRUE(mismatch(Ign, Ev::BatteryLow, col, before, afterOf(r)).empty())
-                    << mismatch(Ign, Ev::BatteryLow, col, before, afterOf(r));
+                EXPECT_TRUE(mismatch(Ign, rowOf(type), col, before, afterOf(r)).empty())
+                    << mismatch(Ign, rowOf(type), col, before, afterOf(r));
                 EXPECT_EQ(r.timers.armed(type), later);
                 if (later)
                 {

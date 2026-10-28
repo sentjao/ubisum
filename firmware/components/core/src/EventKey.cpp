@@ -35,7 +35,6 @@ EventKey keyOf(const Event& e) {
         case EventType::TamperA:                   return EventKey::TamperA;
         case EventType::TamperB:                   return EventKey::TamperB;
         case EventType::Timer:                     return timerKey(e.timer().type);
-        case EventType::BatteryLow:                return EventKey::BatteryLow;
         case EventType::BatteryReserve:            return EventKey::BatteryReserve;
         case EventType::BatteryRecovered:          return EventKey::BatteryRecovered;
         case EventType::OtaFinished:               return EventKey::OtaFinished;

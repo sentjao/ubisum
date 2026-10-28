@@ -177,7 +177,6 @@ bool operator==(const Event& a, const Event& b) {
         case EventType::MotionStopped:
         case EventType::TamperA:
         case EventType::TamperB:
-        case EventType::BatteryLow:
         case EventType::BatteryReserve:
         case EventType::BatteryRecovered:
         case EventType::ExternalPowerConnected:

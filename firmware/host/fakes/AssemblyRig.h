@@ -432,7 +432,6 @@ public:
             case EventType::MovementUnverifiable:      keyPort.movementUnverifiable(e.authOp()); return;
             case EventType::TamperA:                   tamperPort.tamperA(); return;
             case EventType::TamperB:                   tamperPort.tamperB(); return;
-            case EventType::BatteryLow:                powerPort.batteryLow(); return;
             case EventType::BatteryReserve:            powerPort.batteryReserve(); return;
             case EventType::BatteryRecovered:          powerPort.batteryRecovered(); return;
             case EventType::OtaFinished:               otaPort.otaFinished(e.ota()); return;
