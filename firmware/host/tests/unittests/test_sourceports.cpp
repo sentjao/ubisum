@@ -145,14 +145,14 @@ TEST(SourcePorts, MessagePortsRecordAReplacement)
     p.key.movementAllowed(2, KeyKind::Token, 3);
     p.ota.otaFinished(OtaOutcome::Error);
     p.ota.otaFinished(OtaOutcome::Success);
-    p.commands.cmdPing(1);
-    p.commands.cmdStolen(2);
-    ASSERT_EQ(p.faults.records.size(), 4u);
-    EXPECT_EQ(p.faults.records[0].kind, FaultKind::SourceLimit);
+    ASSERT_EQ(p.faults.records.size(), 3u);
+    for (const FakeFaultSink::Entry& r : p.faults.records)
+    {
+        EXPECT_EQ(r.kind, FaultKind::SourceLimit);
+    }
     EXPECT_EQ(p.faults.records[0].detail, static_cast<uint16_t>(EventType::BindingComplete));
     EXPECT_EQ(p.faults.records[1].detail, static_cast<uint16_t>(EventType::MovementAllowed));
     EXPECT_EQ(p.faults.records[2].detail, static_cast<uint16_t>(EventType::OtaFinished));
-    EXPECT_EQ(p.faults.records[3].detail, static_cast<uint16_t>(EventType::CmdStolen));
     EXPECT_TRUE(*p.key.take() == Event::createMovementAllowed(2, KeyKind::Token, 3)) << "the newer one stays";
 }
 
@@ -231,19 +231,90 @@ TEST(SourcePorts, TwoBuffersOfAPortAreTakenInTurn)
         << "external power waited behind the charge";
 }
 
-// The receipt: not handled from the moment a command is put until the loop
-// calls delivered() for a command; another event's receipt does not count.
+// The five command methods, for the receipt tests.
+const std::vector<Method>& commandMethods()
+{
+    static const std::vector<Method> m = [] {
+        std::vector<Method> c;
+        for (const Method& x : methods())
+        {
+            if (x.expected.isCommand())
+            {
+                c.push_back(x);
+            }
+        }
+        return c;
+    }();
+    return m;
+}
+
+// The receipt of every command: not handled from the moment it is put until
+// the loop calls delivered() for it; another event's receipt does not count.
 TEST(SourcePorts, CommandReceipt)
 {
+    ASSERT_EQ(commandMethods().size(), 5u);
+    for (const Method& m : commandMethods())
+    {
+        SCOPED_TRACE(m.name);
+        Ports p;
+        EXPECT_TRUE(p.commands.lastCommandHandled()) << "nothing put yet";
+        m.call(p);
+        EXPECT_FALSE(p.commands.lastCommandHandled());
+        const std::optional<Event> e = p.commands.take();
+        ASSERT_TRUE(e.has_value());
+        EXPECT_FALSE(p.commands.lastCommandHandled()) << "taken, not yet handled";
+        p.commands.delivered(Event::createMotionStarted());
+        EXPECT_FALSE(p.commands.lastCommandHandled());
+        p.commands.delivered(*e);
+        EXPECT_TRUE(p.commands.lastCommandHandled());
+        EXPECT_TRUE(p.faults.records.empty());
+    }
+}
+
+// The processor breaks its rule while the loop is inside handle() of the last
+// command: the port had room, so nothing is replaced. The early command is
+// still recorded, and the late receipt of the first command does not answer
+// for the second.
+TEST(SourcePorts, EarlyCommandKeepsTheReceiptForTheLastOne)
+{
     Ports p;
-    EXPECT_TRUE(p.commands.lastCommandHandled()) << "nothing put yet";
     p.commands.cmdPing(1);
+    const std::optional<Event> first = p.commands.take();
+    ASSERT_TRUE(first.has_value());
+    p.commands.cmdStolen(2);
+    ASSERT_EQ(p.faults.records.size(), 1u);
+    EXPECT_EQ(p.faults.records[0].kind, FaultKind::SourceLimit);
+    EXPECT_EQ(p.faults.records[0].detail, static_cast<uint16_t>(EventType::CmdStolen));
+
+    p.commands.delivered(*first);
+    EXPECT_FALSE(p.commands.lastCommandHandled()) << "the first command's receipt answered for the second";
+    const std::optional<Event> second = p.commands.take();
+    ASSERT_TRUE(second.has_value());
+    EXPECT_TRUE(*second == Event::createCommand(EventType::CmdStolen, 2));
     EXPECT_FALSE(p.commands.lastCommandHandled());
+    p.commands.delivered(*second);
+    EXPECT_TRUE(p.commands.lastCommandHandled());
+    EXPECT_EQ(p.faults.records.size(), 1u);
+}
+
+// The processor breaks its rule before the loop took the last command: the
+// newer one replaces it. Both facts are recorded -- the broken rule and the
+// replacement -- and the receipt waits for the newer one.
+TEST(SourcePorts, EarlyCommandIntoAFullPortReplacesTheLastOne)
+{
+    Ports p;
+    p.commands.cmdPing(1);
+    p.commands.cmdStolen(2);
+    ASSERT_EQ(p.faults.records.size(), 2u);
+    for (const FakeFaultSink::Entry& r : p.faults.records)
+    {
+        EXPECT_EQ(r.kind, FaultKind::SourceLimit);
+        EXPECT_EQ(r.detail, static_cast<uint16_t>(EventType::CmdStolen));
+    }
     const std::optional<Event> e = p.commands.take();
     ASSERT_TRUE(e.has_value());
-    EXPECT_FALSE(p.commands.lastCommandHandled()) << "taken, not yet handled";
-    p.commands.delivered(Event::createMotionStarted());
-    EXPECT_FALSE(p.commands.lastCommandHandled());
+    EXPECT_TRUE(*e == Event::createCommand(EventType::CmdStolen, 2)) << "the newer one stays";
+    EXPECT_FALSE(p.commands.nonEmpty());
     p.commands.delivered(*e);
     EXPECT_TRUE(p.commands.lastCommandHandled());
 }

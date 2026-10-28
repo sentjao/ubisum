@@ -44,8 +44,11 @@ public:
 };
 
 // The charge (low, reserve, recovered) and external power are each one state:
-// the latest event replaces an earlier one not yet taken. The power service
-// puts the current charge at every measurement, not only on a change, so a
+// the latest event replaces an earlier one not yet taken. At every
+// measurement the power service compares the charge with the machine's power
+// mode: Normal below the reserve threshold puts BatteryReserve, Depleted at or
+// above the recovery threshold puts BatteryRecovered, anything else puts
+// nothing -- between the two thresholds the mode stays as it is. So a
 // replaced or lost event is put right by the next measurement.
 class IPowerEvents : Interface {
 public:
@@ -64,8 +67,9 @@ public:
 };
 
 // The command processor puts the next command only after the last one was
-// handled: lastCommandHandled(). A command put before that replaces the one
-// in the port, and the replacement is recorded as a source fault.
+// handled: lastCommandHandled(). A command put before that is the
+// processor's bug and is recorded as a source fault; the receipt still waits
+// for the command put last.
 class ICommandEvents : Interface {
 public:
     virtual ~ICommandEvents() = default;

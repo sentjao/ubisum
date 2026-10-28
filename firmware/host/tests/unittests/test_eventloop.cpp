@@ -1,7 +1,9 @@
 // EventLoop mechanics with scripted planners (event loop spec 7, 15; decisions
 // F4, F10, G7, G13, I1, I5, J2, J11, J16).
 #include "core/loop/EventLoop.h"
+#include "core/loop/EventPorts.h"
 #include "core/loop/FaultDetail.h"
+#include "core/loop/SourcePorts.h"
 #include "LoopFakes.h"
 #include <gtest/gtest.h>
 
@@ -143,4 +145,60 @@ TEST(EventLoop, BreadcrumbCarriesEventAndPosition) {
     EXPECT_EQ(f.crumb.lastEventType, static_cast<uint16_t>(EventType::TamperA));
     EXPECT_EQ(f.crumb.lastState, static_cast<uint8_t>(State::Incident));
     EXPECT_EQ(f.crumb.lastMovement, static_cast<uint8_t>(Movement::Moving));
+}
+
+// The command receipt through the loop, with the real command port: still
+// "not handled" while the machine handles the command, "handled" right after.
+TEST(EventLoop, CommandReceiptComesAfterHandle)
+{
+    struct Put {
+        const char* name;
+        void (*call)(ICommandEvents&);
+    };
+    const Put commands[] = {
+        {"cmdStolen", [](ICommandEvents& c) { c.cmdStolen(7); }},
+        {"cmdCloseIncident", [](ICommandEvents& c) { c.cmdCloseIncident(7); }},
+        {"cmdSetConfig", [](ICommandEvents& c) { c.cmdSetConfig(7); }},
+        {"cmdOta", [](ICommandEvents& c) { c.cmdOta(7); }},
+        {"cmdPing", [](ICommandEvents& c) { c.cmdPing(7); }},
+    };
+    for (const Put& put : commands)
+    {
+        SCOPED_TRACE(put.name);
+        Log              log;
+        FakeWakeSignal   wake{&log};
+        FakePortLock     lock;
+        FakeFaultSink    faults;
+        CommandPort      port{lock, wake, faults};
+        PortSet          ports;
+        FakeTimerLayout  timers{&log};
+        FakeMachine      machine{&log};
+        HostLock         regLock;
+        ActivityRegistry reg{faults, faults, regLock};
+        FakeSleepPlanner forced;
+        FakeSleepPlanner regular;
+        FakeLoopClock    clock;
+        FakeWatchdog     wd{&log};
+        FakeBreadcrumb   crumb{&log};
+        FakeRadioPower   radio{&log};
+        ForcedSleepData  fsd;
+        ForcedSleepState forcedState{fsd};
+        EventLoop loop{EventLoopDeps{wake, ports, timers, machine, reg, forced, regular, clock, wd, crumb, faults,
+                                     radio, forcedState}};
+        ports.add(port);
+        regular.result = regularPlan();
+
+        int handledInside = 0;
+        machine.onHandle = [&](const Event& e) {
+            EXPECT_TRUE(e.isCommand());
+            EXPECT_FALSE(port.lastCommandHandled()) << "the receipt came before handle() ended";
+            ++handledInside;
+        };
+        put.call(port);
+        loop.runUntilSleep();
+
+        EXPECT_EQ(handledInside, 1);
+        EXPECT_TRUE(port.lastCommandHandled()) << "no receipt after handle()";
+        EXPECT_TRUE(faults.records.empty());
+    }
 }

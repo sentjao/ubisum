@@ -38,14 +38,23 @@ void put(EventBuffer<N, Kind>& buffer, const Event& e)
 template <class A, class B>
 std::optional<Event> takeInTurn(A& a, B& b, bool& bFirst)
 {
-    std::optional<Event> e = bFirst ? b.take() : a.take();
+    std::optional<Event> e;
+    if (bFirst)
+    {
+        e = b.take();
+    }
+    else
+    {
+        e = a.take();
+    }
     if (e)
     {
         bFirst = !bFirst;
         return e;
     }
-    e = bFirst ? a.take() : b.take();
-    return e;
+    if (bFirst)
+        return a.take();
+    return b.take();
 }
 
 } // namespace detail
@@ -169,20 +178,34 @@ private:
     detail::EventBuffer<1, PortKind::Message> buffer_;
 };
 
-// The command in work, and the receipt: the loop calls delivered() after
-// handle(), and the command processor waits for it before the next command.
+// The command in work, and its receipt. The port numbers every command it is
+// given; the receipt names the number the loop has handled, so a late
+// receipt of an earlier command never answers for a later one. The loop calls
+// delivered() after handle().
 class CommandPort : public ICommandEvents, public IEventPort {
 public:
-    CommandPort(IPortLock& lock, IWakeSignal& wake, IFaultSink& faults) : buffer_(lock, wake, faults) {}
+    CommandPort(IPortLock& lock, IWakeSignal& wake, IFaultSink& faults) : buffer_(lock, wake, faults), faults_(faults)
+    {
+    }
 
     void cmdStolen(CmdSeq seq) override { putCommand(EventType::CmdStolen, seq); }
     void cmdCloseIncident(CmdSeq seq) override { putCommand(EventType::CmdCloseIncident, seq); }
     void cmdSetConfig(CmdSeq seq) override { putCommand(EventType::CmdSetConfig, seq); }
     void cmdOta(CmdSeq seq) override { putCommand(EventType::CmdOta, seq); }
     void cmdPing(CmdSeq seq) override { putCommand(EventType::CmdPing, seq); }
-    bool lastCommandHandled() const override { return handled_.load(std::memory_order_acquire); }
+    bool lastCommandHandled() const override
+    {
+        return handledNumber_.load(std::memory_order_acquire) == putNumber_.load(std::memory_order_acquire);
+    }
 
-    std::optional<Event> take() override { return buffer_.take(); }
+    std::optional<Event> take() override
+    {
+        const std::optional<Numbered> n = buffer_.take();
+        if (!n)
+            return std::nullopt;
+        takenNumber_ = n->number;
+        return n->event;
+    }
     bool nonEmpty() const override { return buffer_.nonEmpty(); }
     bool owns(EventType t) const override
     {
@@ -193,21 +216,37 @@ public:
     {
         if (e.isCommand())
         {
-            handled_.store(true, std::memory_order_release);
+            handledNumber_.store(takenNumber_, std::memory_order_release);
         }
     }
 
 private:
-    // Not handled from before it is put: the processor never sees "handled"
-    // for a command still in the port.
+    struct Numbered {
+        Event    event;
+        uint32_t number;
+    };
+
+    // The number is published before the command is put: the processor never
+    // sees "handled" for a command still in the port. A command put before
+    // the last one was handled breaks the processor's rule; it is recorded
+    // even when the buffer had room and nothing was replaced.
     void putCommand(EventType type, CmdSeq seq)
     {
-        handled_.store(false, std::memory_order_release);
-        detail::put(buffer_, Event::createCommand(type, seq));
+        const uint32_t last = putNumber_.load(std::memory_order_relaxed);   // Processor task only.
+        const bool lastHandled = handledNumber_.load(std::memory_order_acquire) == last;
+        putNumber_.store(last + 1, std::memory_order_release);
+        buffer_.post(Numbered{Event::createCommand(type, seq), last + 1}, static_cast<uint16_t>(type));
+        if (!lastHandled)
+        {
+            faults_.record(FaultKind::SourceLimit, static_cast<uint16_t>(type));
+        }
     }
 
-    detail::EventBuffer<1, PortKind::Message> buffer_;
-    std::atomic<bool> handled_{true};
+    CircularPortBuffer<Numbered, 1, PortKind::Message> buffer_;
+    IFaultSink&           faults_;
+    std::atomic<uint32_t> putNumber_{0};
+    std::atomic<uint32_t> handledNumber_{0};
+    uint32_t              takenNumber_ = 0;   // Loop task only.
 };
 
 // The fault port: a flag, set by the fault record after its critical section,

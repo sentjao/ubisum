@@ -460,6 +460,12 @@ void runCell(const Row& row, Col col, Col frozenIn)
             EXPECT_EQ(a->crumb.beginCount, delivered0 + 1) << "an Ign cell led to more events";
         }
     }
+    if (isCommand(row.event))
+    {
+        // Whatever the cell did -- accepted, refused, ignored -- the command
+        // processor may put the next one.
+        EXPECT_TRUE(a->commandPort.lastCommandHandled()) << "no receipt for the command";
+    }
     expectSound(*a);
     a->expectNothingDueLeft();
     expectSleepAgrees(*a, plan);
