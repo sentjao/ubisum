@@ -3,6 +3,7 @@
 #include "core/Snapshot.h"
 #include "core/StateMachine.h"
 #include "core/assembly/CoreInfrastructure.h"
+#include "core/loop/CrashGuard.h"
 #include "core/loop/ActivitySource.h"
 #include "core/loop/EventLoop.h"
 #include "core/loop/ForcedSleepPlanner.h"
@@ -12,6 +13,10 @@
 #include "core/loop/IWatchdog.h"
 #include "core/loop/LastSleepCheck.h"
 #include "core/loop/RegularSleepPlanner.h"
+#include "core/loop/SleepPlan.h"
+#include "core/loop/StartFacts.h"
+#include "core/loop/StartFactsReader.h"
+#include <optional>
 #include <span>
 
 namespace ubisum {
@@ -41,14 +46,29 @@ public:
     CoreAssembly& operator=(const CoreAssembly&) = delete;
 
     // The start order, up to the first pass of the loop:
-    //   1. the fault record (every source of faults starts after it);
-    //   2. on the reset path, the timer table is cleared;
-    //   3. the services, in the given order;
-    //   4. the timer service, last among the services: it hands expired jobs
+    //   1. the facts of this start, read once, and a line with them in the log
+    //      before any decision: in a fault loop it is the line most needed;
+    //   2. the fault record (every source of faults starts after it);
+    //   3. the crash guard: counts the fault, writes the count if it changed;
+    //      on a fault loop the start ends here with the safe-mode plan: the
+    //      radio is switched off, the forced-sleep mark is set last;
+    //   4. on the recovery path, the timer table is cleared and the
+    //      forced-sleep mark taken off;
+    //   5. the services, in the given order;
+    //   6. the timer service, last among the services: it hands expired jobs
     //      to their owners, which must be running by then;
-    //   5. the state machine, from the stored snapshot;
-    //   6. after a deep sleep, an urgent fault the sleep cut off is told again.
-    void start(const StartInfo& info);
+    //   7. on the recovery path, the flag of the fault port is taken off: the
+    //      faults recorded so far go with the HELLO, as the restore arms no
+    //      report;
+    //   8. the state machine, from the stored snapshot;
+    //   9. after a deep sleep, an urgent fault the sleep cut off is told again.
+    //
+    // A plan back means safe mode: the caller puts the device to sleep at
+    // once and the loop never runs. No plan: run the loop.
+    std::optional<SleepPlan> start();
+
+    const StartFacts& startFacts() const { return facts_; }
+    const CrashGuard& crashGuard() const { return crashGuard_; }
 
     StateMachine&        machine() { return machine_; }
     EventLoop&           loop() { return loop_; }
@@ -64,11 +84,17 @@ private:
     const std::span<ActivitySource* const> services_;
 
     ForcedSleepState    forcedSleepState_;
+    StartFactsReader    startFactsReader_;
+    CrashGuard          crashGuard_;
+    StartFacts          facts_;
     StateMachine        machine_;
     ForcedSleepPlanner  forcedPlanner_;
     RegularSleepPlanner regularPlanner_;
     EventLoop           loop_;
     LastSleepCheck      lastSleepCheck_;
+
+    void logStartFacts();
+    SleepPlan enterSafeMode();
 };
 
 } // namespace ubisum

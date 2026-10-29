@@ -12,6 +12,8 @@
 #include "core/loop/ActivitySource.h"
 #include "core/loop/CriticalSection.h"
 #include "core/loop/IBreadcrumb.h"
+#include "core/loop/IChipStartReasons.h"
+#include "core/loop/ICrashCounterStore.h"
 #include "core/loop/IExternalPower.h"
 #include "core/loop/IFaultSink.h"
 #include "core/loop/IHealthCounters.h"
@@ -491,6 +493,19 @@ public:
         std::lock_guard<std::mutex> g(m);
         int n = 0; for (auto& e : records) if (e.kind == k) ++n; return n;
     }
+    // The detail of the last fault of this kind; 0xFFFF when there is none.
+    uint16_t lastDetail(FaultKind k) const {
+        std::lock_guard<std::mutex> g(m);
+        uint16_t d = 0xFFFF;
+        for (auto& e : records)
+        {
+            if (e.kind == k)
+            {
+                d = e.detail;
+            }
+        }
+        return d;
+    }
     int countContract(ContractId id) const {
         std::lock_guard<std::mutex> g(m);
         int n = 0;
@@ -509,6 +524,68 @@ public:
     void forceOff() override { ++forceOffCount; if (log_) log_->push_back("forceOff"); }
 private:
     Log* log_;
+};
+
+// --- start facts and the crash counter -----------------------------------
+
+// The chip's account of a start, set by the test.
+class FakeChipStartReasons : public IChipStartReasons {
+public:
+    ResetReason      reason = ResetReason::PowerOn;
+    uint32_t         wake = 0;
+    bool             pendingVerify = false;
+    ImageFingerprint image = {0xA1, 0xB2, 0xC3, 0xD4, 0x01, 0x02, 0x03, 0x04};
+    std::function<void()> onRead;   // Optional: told when the reset reason is read.
+
+    ResetReason resetReason() const override
+    {
+        if (onRead)
+        {
+            onRead();
+        }
+        return reason;
+    }
+    uint32_t wakeReasons() const override { return wake; }
+    bool imagePendingVerify() const override { return pendingVerify; }
+    ImageFingerprint imageFingerprint() const override { return image; }
+};
+
+// The crash counter in NVS. The next `failWrites` writes fail; a set
+// `loadError` makes every read fail.
+class FakeCrashCounterStore : public ICrashCounterStore {
+public:
+    std::optional<CrashGuardData> stored;
+    std::optional<int32_t>        loadError;
+    int     failWrites = 0;
+    int32_t writeError = 0x1105;
+    int     loads = 0;
+    int     saves = 0;   // Attempts, failed ones too.
+    std::function<void()> onLoad;   // Optional: told on every read.
+
+    CrashCounterLoad load() override
+    {
+        ++loads;
+        if (onLoad)
+        {
+            onLoad();
+        }
+        if (loadError)
+            return CrashCounterLoad::failed(*loadError);
+        if (stored)
+            return CrashCounterLoad::found(*stored);
+        return CrashCounterLoad::absent();
+    }
+    int32_t save(const CrashGuardData& d) override
+    {
+        ++saves;
+        if (failWrites > 0)
+        {
+            --failWrites;
+            return writeError;
+        }
+        stored = d;
+        return 0;
+    }
 };
 
 // --- power status / timer schedule ---------------------------------------

@@ -2,60 +2,106 @@
 
 namespace ubisum {
 
-CrashGuard::CrashGuard(CrashGuardData& data, FaultRecorder& faults, ForcedSleepState& forced)
-    : d_(data), faults_(faults), forced_(forced) {}
+CrashGuard::CrashGuard(ICrashCounterStore& store, IFaultSink& faults, ForcedSleepState& forced)
+    : store_(store), faults_(faults), forced_(forced)
+{
+}
 
-void CrashGuard::countFault(ResetReason reason, FaultKind kind) {
+bool CrashGuard::load()
+{
+    const CrashCounterLoad loaded = store_.load();
+    switch (loaded.outcome) {
+        case CrashCounterLoad::Outcome::Found:
+            if (loaded.data.formatMagic == kFormatMagic)
+            {
+                d_ = loaded.data;
+                return true;
+            }
+            break;
+        case CrashCounterLoad::Outcome::Absent:
+            break;
+        case CrashCounterLoad::Outcome::Failed:
+            faults_.record(FaultKind::StorageReadFailed, static_cast<uint16_t>(loaded.errorCode));
+            d_ = CrashGuardData{};
+            d_.formatMagic = kFormatMagic;
+            return false;
+    }
+    d_ = CrashGuardData{};
+    d_.formatMagic = kFormatMagic;
+    return true;
+}
+
+void CrashGuard::takeOverIfConfirmedImage(const StartFacts& facts)
+{
+    if (facts.imagePendingVerify || d_.ownerImage == facts.image)
+        return;
+    d_.ownerImage = facts.image;
+    d_.faultsInRow = 0;
+}
+
+void CrashGuard::countFault(ResetReason reason, FaultKind kind)
+{
     d_.lastReasons[2] = d_.lastReasons[1];
     d_.lastReasons[1] = d_.lastReasons[0];
     d_.lastReasons[0] = reason;
-    if (d_.faultsInRow < 0xFF) ++d_.faultsInRow;
+    if (d_.faultsInRow < 0xFF)
+    {
+        ++d_.faultsInRow;
+    }
     faults_.record(kind, static_cast<uint16_t>(reason));
 }
 
-bool CrashGuard::onStart(const StartFacts& facts) {
-    if (d_.formatMagic != kFormatMagic) {  // Another format, or never written (I7).
-        d_ = CrashGuardData{};
-        d_.formatMagic = kFormatMagic;
-    }
-    bool faulted = false;
+bool CrashGuard::count(const StartFacts& facts)
+{
     switch (facts.resetReason) {
         case ResetReason::Panic:
             countFault(ResetReason::Panic, FaultKind::PanicReset);
-            faulted = true;
-            break;
+            return true;
         case ResetReason::Watchdog:
             countFault(ResetReason::Watchdog, FaultKind::WatchdogReset);
-            faulted = true;
-            break;
+            return true;
         case ResetReason::DeepSleepWake:
-            // A normal deep-sleep wake (no forced mark): the previous cycle
-            // reached a regular sleep, so it was normal (decision G1).
-            if (!facts.forcedSleepMark) {
-                d_.faultsInRow = 0;
-                forced_.reset();
-            }
-            break;
-        case ResetReason::OtaReboot:
-            // A new firmware starts its own count (I7). Without this a device
-            // that faulted twice before the update would enter safe mode on the
-            // first fault of the new firmware.
+            // Only an ordinary wake has this reason; a wake with the
+            // forced-sleep mark comes as ForcedSleep.
             d_.faultsInRow = 0;
-            break;
+            forced_.reset();
+            return false;
         case ResetReason::PowerOn:
         case ResetReason::Software:
+        case ResetReason::OtaReboot:
         case ResetReason::ForcedSleep:
         case ResetReason::Brownout:
         case ResetReason::Other:
-            // Not a program fault; brownouts have their own counter (HLD 16.3).
-            break;
+            return false;
     }
-    // Safe mode is entered only on the start that *counted* a fault (spec 12.5,
-    // and spec 6 step 3 "faultsInRow >= 3 after a fault"). The wake after a
-    // safe-mode pause (DeepSleepWake+mark, or ForcedSleep, or PowerOn) is not a
-    // fault, so it gets one normal attempt; a fresh fault then trips safe mode
-    // at once because the counter was not reset. Returning on the counter alone
-    // would lock the device in safe mode forever (K1).
+    return false;
+}
+
+void CrashGuard::saveIfChanged(const CrashGuardData& stored)
+{
+    if (d_ == stored)
+        return;
+    int32_t code = 0;
+    for (int attempt = 0; attempt < kWriteAttempts; ++attempt)
+    {
+        code = store_.save(d_);
+        if (code == 0)
+            return;
+    }
+    faults_.record(FaultKind::StorageWriteFailed, static_cast<uint16_t>(code));
+}
+
+bool CrashGuard::onStart(const StartFacts& facts)
+{
+    if (!load())
+    {
+        count(facts);
+        return false;
+    }
+    const CrashGuardData stored = d_;
+    takeOverIfConfirmedImage(facts);
+    const bool faulted = count(facts);
+    saveIfChanged(stored);
     return faulted && d_.faultsInRow >= kSafeModeThreshold;
 }
 

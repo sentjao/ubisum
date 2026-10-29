@@ -95,6 +95,7 @@ add_library(core
     ${CORE_DIR}/src/loop/RegularSleepPlanner.cpp
     ${CORE_DIR}/src/loop/SleepGate.cpp
     ${CORE_DIR}/src/loop/SleepPolicy.cpp
+    ${CORE_DIR}/src/loop/StartFactsReader.cpp
     ${CORE_DIR}/src/loop/TimerService.cpp
     ${CORE_DIR}/src/loop/TimerTable.cpp
     # The two layers of the core and the start order.
@@ -140,6 +141,7 @@ add_executable(ubisum_tests
     tests/unittests/test_faultreportcells.cpp
     tests/unittests/test_faultrecorder_stress.cpp
     tests/unittests/test_crashguard.cpp
+    tests/unittests/test_startfacts.cpp
     tests/unittests/test_policy.cpp
     tests/unittests/test_faultdetail.cpp
     # Integration tests: the real core pieces wired together, only the

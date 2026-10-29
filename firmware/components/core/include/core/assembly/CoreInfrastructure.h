@@ -8,6 +8,8 @@
 #include "core/loop/FaultRecorder.h"
 #include "core/loop/ForcedSleepState.h"
 #include "core/loop/IBreadcrumb.h"
+#include "core/loop/IChipStartReasons.h"
+#include "core/loop/ICrashCounterStore.h"
 #include "core/loop/IFaultSink.h"
 #include "core/loop/IGateSync.h"
 #include "core/loop/ILock.h"
@@ -33,6 +35,8 @@ struct CorePlatform {
     ITaskIdentity&      tasks;
     IRecordLifeCounter& recordLives;
     IRandomSource&      random;
+    IChipStartReasons&  chip;
+    ICrashCounterStore& crashCounter;
     ICoreTrace&         trace;
 };
 

@@ -1069,8 +1069,8 @@ TEST(Commands, HelloAfterBindingIsNotAReset) {
     EXPECT_EQ(hello->helloReason, HelloReason::Binding);
 }
 
-// Finding N2: a forced-sleep wake is a reset of its own kind, and HELLO names
-// it -- the machine's reason list now has every value the loop knows.
+// A forced-sleep wake is a reset of its own kind, and HELLO names it: the
+// machine's reason list has every value the loop knows.
 TEST(Commands, HelloAfterForcedSleepNamesIt) {
     Rig r;
     r.toGuard();

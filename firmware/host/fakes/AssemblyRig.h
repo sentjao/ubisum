@@ -65,6 +65,9 @@ struct World {
     FaultRecordData       faultRecord;
     Breadcrumb            faultCrumb;
     FakeRecordLifeCounter faultLives;
+    // NVS: the crash counter. And the chip's account of the next start.
+    FakeCrashCounterStore crashCounter;
+    FakeChipStartReasons  chip;
     // What left the device, and the counters, kept across lives so that a
     // test sees the whole story.
     FakeOutbox        outbox{journal};
@@ -328,7 +331,9 @@ public:
 
     // Boots through the core's own start order (CoreAssembly::start). Before
     // a reset boot the test calls World::loseRtc(): RTC memory does not
-    // survive it.
+    // survive it. `info` is told to the chip as the chip would tell it: the
+    // core reads the start's facts itself. A start that ends in safe mode
+    // leaves its plan in startPlan.
     Assembly(World& w, StartInfo info, Options o) : w(w), opts_(o),
         gateSync_(o.threaded ? static_cast<IGateSync&>(hostGate_) : fakeGate_),
         tasks_(o.threaded ? static_cast<ITaskIdentity&>(threadTasks_) : fakeTasks_),
@@ -352,7 +357,12 @@ public:
         auth.onStarted = [this] { startSteps.emplace_back("key search started"); };
         battery.onDue = [this] { startSteps.emplace_back("battery job handed over"); };
         w.nvs.onLoad = [this] { startSteps.emplace_back("machine started from the snapshot"); };
-        core.start(info);
+        w.chip.onRead = [this] { startSteps.emplace_back("start facts read"); };
+        w.crashCounter.onLoad = [this] { startSteps.emplace_back("crash counter read"); };
+        tellTheChip(info);
+        startPlan = core.start();
+        w.chip.onRead = nullptr;
+        w.crashCounter.onLoad = nullptr;
         w.faultLives.onTake = nullptr;
         w.nvs.onLoad = nullptr;
         battery.onStarted = nullptr;
@@ -389,6 +399,8 @@ public:
     }
 
     // --- Running the loop ---
+
+    std::optional<SleepPlan> startPlan;   // Set: the start ended in safe mode.
 
     // Runs the loop until it plans a sleep, or until it would wait past
     // `forUs` from now -- then the clock stands at that horizon and nothing
@@ -610,6 +622,34 @@ public:
 private:
     struct StopRun {};
 
+    // The chip's view of a start the test names. A forced sleep is a wake
+    // from deep sleep with the mark set; an OTA reboot, a software restart
+    // into an image waiting to be confirmed.
+    void tellTheChip(const StartInfo& info) {
+        w.chip.wake = 0;
+        w.chip.pendingVerify = false;
+        if (info.kind == StartKind::DeepSleepWake)
+        {
+            w.chip.reason = ResetReason::DeepSleepWake;
+            w.chip.wake = static_cast<uint32_t>(WakeReason::Timer);
+            return;
+        }
+        if (info.resetReason == ResetReason::ForcedSleep)
+        {
+            w.chip.reason = ResetReason::DeepSleepWake;
+            w.chip.wake = static_cast<uint32_t>(WakeReason::Timer);
+            w.forcedSleep.mark = true;
+            return;
+        }
+        if (info.resetReason == ResetReason::OtaReboot)
+        {
+            w.chip.reason = ResetReason::Software;
+            w.chip.pendingVerify = true;
+            return;
+        }
+        w.chip.reason = info.resetReason;
+    }
+
 public:
     World&  w;
 
@@ -649,7 +689,7 @@ public:
 
     // The lower layer of the core, over the World's memory.
     CoreInfrastructure infra{
-        CorePlatform{w.clock, wake_, gateSync_, tasks_, w.faultLives, faultRandom, trace},
+        CorePlatform{w.clock, wake_, gateSync_, tasks_, w.faultLives, faultRandom, w.chip, w.crashCounter, trace},
         CoreMemory{w.rtc, w.forcedSleep, w.faultRecord, w.faultCrumb},
         CoreLocks{regLock, tsLock, tportLock, portLocks[0], portLocks[1], portLocks[2], portLocks[3],
                   portLocks[4], portLocks[5], portLocks[6], portLocks[7], portLocks[8], faultCs}};

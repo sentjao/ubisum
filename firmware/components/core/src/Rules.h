@@ -78,7 +78,7 @@ void closeIncidentByOwner(Ctx& c, CmdSeq seq);          // (c), note 28.
 
 // The restore table from the row "not bound", then HELLO -- after a power-on
 // or a reset, and after leaving Depleted (note 17). The same table; HELLO
-// differs: only a reset has a reset reason (finding N2).
+// differs: only a reset has a reset reason.
 void restoreAfterReset(Ctx& c, ResetReason resetReason);
 void restoreAfterDepleted(Ctx& c);
 

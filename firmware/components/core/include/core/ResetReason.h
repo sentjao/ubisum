@@ -3,9 +3,9 @@
 
 namespace ubisum {
 
-// How and why the chip started: one definition for the machine and the loop
-// (finding N2, spec change log 4.16). The platform turns hardware facts into
-// these values; the core never reads the hardware.
+// How and why the chip started: one definition for the machine and the loop,
+// so a value means the same on both sides. The platform reports the chip's
+// facts; the core turns them into these values and never reads the hardware.
 
 // The two paths of app_main (spec 5.2, section 8; decisions F4, F11).
 enum class StartKind : uint8_t {
@@ -15,7 +15,7 @@ enum class StartKind : uint8_t {
 
 // Why the chip reset or woke; for HELLO, the crash guard and counters
 // (HLD section 18.1). New values go to the end only: the crash guard keeps
-// them in RTC memory, and the server treats unknown values as Other.
+// them in flash (NVS), and the server treats unknown values as Other.
 enum class ResetReason : uint8_t {
     PowerOn,
     DeepSleepWake,

@@ -270,6 +270,10 @@ public:
     bool nonEmpty() const override { return pending_.load(std::memory_order_acquire); }
     bool owns(EventType t) const override { return t == EventType::FaultRecorded; }
 
+    // Takes the flag off without an event: for the start that restores the
+    // machine, which takes the whole record into account anyway.
+    void clear() { pending_.store(false, std::memory_order_release); }
+
 private:
     IWakeSignal&      wake_;
     std::atomic<bool> pending_{false};

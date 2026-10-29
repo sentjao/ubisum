@@ -22,6 +22,8 @@ enum class FaultKind : uint8_t {
     StaleTimerEntry,   // An owner was told and, while free, did not take its entry (J2, J3, L1).
     ContractViolation, // A contract broken and handled explicitly, without a reboot (I9).
     ServiceDegraded,   // A hardware service gave up after its recovery ladder; detail: its OperationKind.
+    StorageReadFailed, // The flash store could not be read; detail: the platform's error code.
+    StorageWriteFailed,// A write to the flash store failed after three retries; detail: the error code.
     // New values go to the end only, and update kFaultKindCount below.
 };
 
@@ -36,11 +38,13 @@ constexpr const char* faultName(FaultKind k) {
         case FaultKind::StaleTimerEntry:   return "StaleTimerEntry";
         case FaultKind::ContractViolation: return "ContractViolation";
         case FaultKind::ServiceDegraded:   return "ServiceDegraded";
+        case FaultKind::StorageReadFailed: return "StorageReadFailed";
+        case FaultKind::StorageWriteFailed: return "StorageWriteFailed";
     }
     return "?";
 }
 
-inline constexpr size_t kFaultKindCount = static_cast<size_t>(FaultKind::ServiceDegraded) + 1;
+inline constexpr size_t kFaultKindCount = static_cast<size_t>(FaultKind::StorageWriteFailed) + 1;
 
 static_assert(faultName(static_cast<FaultKind>(kFaultKindCount))[0] == '?',
               "kFaultKindCount is out of date");
@@ -48,11 +52,14 @@ static_assert(faultName(static_cast<FaultKind>(kFaultKindCount))[0] == '?',
 // "Protection is broken": a fault of these kinds makes the fault report urgent
 // (spec change Ch3 10.3, kProtectionDegradingFaults). A service that gave up
 // leaves the bike unguarded in that respect; safe mode means the device keeps
-// failing to run at all.
+// failing to run at all; a store that fails cannot keep what the device must
+// remember, so the device is not ready.
 constexpr bool isProtectionDegrading(FaultKind k) {
     switch (k) {
         case FaultKind::ServiceDegraded:
         case FaultKind::SafeMode:
+        case FaultKind::StorageReadFailed:
+        case FaultKind::StorageWriteFailed:
             return true;
         case FaultKind::SourceLimit:
         case FaultKind::OperationTimeout:

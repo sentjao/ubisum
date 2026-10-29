@@ -106,8 +106,8 @@ TEST(Event, ExternalPowerEventsCarryNoData) {
     EXPECT_FALSE(Event::createExternalPowerConnected() == Event::createExternalPowerDisconnected());
 }
 
-// Finding N2: the machine and the loop read the same start facts -- one
-// StartKind and one ResetReason, so a value means the same on both sides.
+// The machine and the loop read the same start facts -- one StartKind and one
+// ResetReason, so a value means the same on both sides.
 TEST(Types, MachineAndLoopShareTheStartTypes) {
     static_assert(std::is_same_v<decltype(StartInfo::kind), decltype(StartFacts::kind)>);
     static_assert(std::is_same_v<decltype(StartInfo::resetReason), decltype(StartFacts::resetReason)>);

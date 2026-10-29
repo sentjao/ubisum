@@ -9,6 +9,8 @@ CoreAssembly::CoreAssembly(CoreInfrastructure& infra, const Services& machineSer
       seams_(seams),
       services_(services),
       forcedSleepState_(infra_.memory().forcedSleep),
+      startFactsReader_(infra_.platform().chip, infra_.memory().forcedSleep),
+      crashGuard_(infra_.platform().crashCounter, infra_.faultSink(), forcedSleepState_),
       machine_(machineServices_),
       forcedPlanner_(machine_, seams_.externalPower, infra_.registry(), forcedSleepState_),
       regularPlanner_(infra_.ports(), infra_.registry(), machine_, seams_.externalPower, infra_.timers()),
@@ -19,23 +21,58 @@ CoreAssembly::CoreAssembly(CoreInfrastructure& infra, const Services& machineSer
 {
 }
 
-void CoreAssembly::start(const StartInfo& info)
+void CoreAssembly::logStartFacts()
 {
+    const ImageFingerprint& i = facts_.image;
+    machineServices_.log.info("start", "reason %s, wake 0x%02x, image %02x%02x%02x%02x%s",
+                              resetReasonName(facts_.resetReason), static_cast<unsigned>(facts_.wake),
+                              static_cast<unsigned>(i[0]), static_cast<unsigned>(i[1]), static_cast<unsigned>(i[2]),
+                              static_cast<unsigned>(i[3]), facts_.imagePendingVerify ? " waiting to be confirmed" : "");
+}
+
+SleepPlan CoreAssembly::enterSafeMode()
+{
+    infra_.faultSink().record(FaultKind::SafeMode, crashGuard_.faultsInRow());
+    machineServices_.log.warn("start", "safe mode: %u faults in a row",
+                              static_cast<unsigned>(crashGuard_.faultsInRow()));
+    seams_.radio.forceOff();
+    const SleepPlan plan = SleepPlan::safeMode(infra_.platform().clock.nowMonotonicUs() + forcedSleepState_.pauseUs());
+    forcedSleepState_.markAndStepUp();
+    return plan;
+}
+
+std::optional<SleepPlan> CoreAssembly::start()
+{
+    facts_ = startFactsReader_.read();
+    logStartFacts();
     infra_.faultRecord().initialize();
-    if (info.kind == StartKind::ColdOrReset)
+    if (crashGuard_.onStart(facts_))
+        return enterSafeMode();
+
+    if (facts_.kind == StartKind::ColdOrReset)
     {
         infra_.timers().clearOnResetPath();
+        forcedSleepState_.clearMark();
     }
     for (ActivitySource* service : services_)
     {
         service->start();
     }
     infra_.timers().start();
+    if (facts_.kind == StartKind::ColdOrReset)
+    {
+        infra_.faultPort().clear();
+    }
+
+    StartInfo info;
+    info.kind = facts_.kind;
+    info.resetReason = facts_.resetReason;
     machine_.start(info, machineServices_.snapshots.load());
-    if (info.kind == StartKind::DeepSleepWake)
+    if (facts_.kind == StartKind::DeepSleepWake)
     {
         infra_.faultRecord().announceUrgentFaultLostInSleep();
     }
+    return std::nullopt;
 }
 
 } // namespace ubisum

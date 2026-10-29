@@ -23,8 +23,8 @@ enum class MessageType : uint8_t {
     FaultReport,
 };
 
-// Why the machine says HELLO (finding N2, spec change log 4.16). Only a reset
-// has a reset reason; a binding and leaving Depleted are not resets.
+// Why the machine says HELLO. Only a reset has a reset reason; a binding and
+// leaving Depleted are not resets.
 enum class HelloReason : uint8_t {
     Binding,    // Setup -> Guard: the device is bound (note 1).
     Reset,      // The restore table after a power-on or a reset.

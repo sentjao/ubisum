@@ -33,6 +33,7 @@ idf_component_register(
         "src/loop/RegularSleepPlanner.cpp"
         "src/loop/SleepGate.cpp"
         "src/loop/SleepPolicy.cpp"
+        "src/loop/StartFactsReader.cpp"
         "src/loop/TimerService.cpp"
         "src/loop/TimerTable.cpp"
         # The two layers of the core and the start order (CoreAssembly).

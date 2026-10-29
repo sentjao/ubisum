@@ -23,13 +23,15 @@ Assembly::Options batteryJob() {
 
 }  // namespace
 
-// A new device: the fault record is empty, so it begins a new life before
-// anything that may record a fault starts. The services start in the given
+// A new device: the facts of the start are read first. The fault record is
+// empty, so it begins a new life before anything that may record a fault
+// starts: the crash guard is the first. The services start in the given
 // order; the machine comes last.
-TEST(StartOrder, FaultRecordFirstThenServicesThenMachine) {
+TEST(StartOrder, FactsThenFaultRecordThenCrashGuardThenServicesThenMachine) {
     World w;
     Assembly a{w, Assembly::fresh(), {}};
-    EXPECT_EQ(a.startSteps, (Steps{"fault record: new life", "battery service started", "key search started",
+    EXPECT_EQ(a.startSteps, (Steps{"start facts read", "fault record: new life", "crash counter read",
+                                   "battery service started", "key search started",
                                    "machine started from the snapshot"}));
 }
 
@@ -45,6 +47,84 @@ TEST(StartOrder, TimerServiceAfterTheServicesAndBeforeTheMachine) {
     w.clock.now += kBatteryPeriodUs + kAsmSec;   // asleep past the job's deadline
 
     Assembly b{w, Assembly::deepSleepWake(), batteryJob()};
-    EXPECT_EQ(b.startSteps, (Steps{"battery service started", "key search started", "battery job handed over",
+    EXPECT_EQ(b.startSteps, (Steps{"start facts read", "crash counter read", "battery service started",
+                                   "key search started", "battery job handed over",
                                    "machine started from the snapshot"}));
+}
+
+// The third panic in a row: the start ends in safe mode before any service or
+// the machine starts. The facts are in the log first; the radio is switched
+// off; the count is written before the branch; the forced-sleep mark is set.
+TEST(StartOrder, ThirdFaultInARowEndsTheStartInSafeMode) {
+    World w;
+    for (int i = 0; i < 2; ++i)
+    {
+        w.loseRtc();
+        Assembly a{w, Assembly::resetInfo(ResetReason::Panic), {}};
+        ASSERT_FALSE(a.startPlan.has_value());
+    }
+    w.loseRtc();
+    Assembly a{w, Assembly::resetInfo(ResetReason::Panic), {}};
+    ASSERT_TRUE(a.startPlan.has_value());
+    EXPECT_EQ(a.startPlan->reason(), SleepReason::SafeMode);
+    EXPECT_EQ(a.startPlan->wakeAtUs(), w.clock.now + forcedBackoffUs(0));
+    EXPECT_EQ(a.startSteps, (Steps{"start facts read", "crash counter read"}));   // the record kept its life
+    EXPECT_EQ(a.radio.forceOffCount, 1);
+    EXPECT_TRUE(w.forcedSleep.mark);
+    EXPECT_EQ(w.forcedSleep.backoffStep, 1);
+    EXPECT_EQ(a.faults.count(FaultKind::SafeMode), 1);
+    EXPECT_EQ(a.faults.lastDetail(FaultKind::SafeMode), 3);
+    ASSERT_TRUE(w.crashCounter.stored.has_value());
+    EXPECT_EQ(w.crashCounter.stored->faultsInRow, 3);
+    ASSERT_FALSE(a.log.lines.empty());
+    EXPECT_NE(a.log.lines.front().find("reason Panic"), std::string::npos) << a.log.lines.front();
+}
+
+// The wake after the safe-mode pause is the recovery path: one normal attempt,
+// the mark taken off, the count kept.
+TEST(StartOrder, WakeAfterSafeModeIsANormalAttempt) {
+    World w;
+    for (int i = 0; i < 3; ++i)
+    {
+        w.loseRtc();
+        Assembly a{w, Assembly::resetInfo(ResetReason::Panic), {}};
+    }
+    ASSERT_TRUE(w.forcedSleep.mark);
+
+    Assembly b{w, Assembly::deepSleepWake(), {}};
+    EXPECT_FALSE(b.startPlan.has_value());
+    EXPECT_EQ(b.core.startFacts().resetReason, ResetReason::ForcedSleep);
+    EXPECT_FALSE(w.forcedSleep.mark);
+    EXPECT_EQ(b.core.crashGuard().faultsInRow(), 3);
+    EXPECT_EQ(b.startSteps.back(), "machine started from the snapshot");
+}
+
+// Faults recorded during the start of the recovery path go with the HELLO:
+// the flag of the fault port is taken off, no report is armed. The urgent one
+// as well: the HELLO goes in this very start.
+TEST(StartOrder, FaultsOfARecoveryStartGoWithHello) {
+    World w;
+    w.crashCounter.failWrites = 100;   // the count cannot be written: an urgent fault
+    Assembly a{w, Assembly::resetInfo(ResetReason::Watchdog), {}};
+    EXPECT_EQ(a.faults.count(FaultKind::WatchdogReset), 1);
+    EXPECT_EQ(a.faults.count(FaultKind::StorageWriteFailed), 1);
+    EXPECT_FALSE(a.faultPort.nonEmpty());
+    EXPECT_TRUE(a.recorder.hasOutstandingRows());
+}
+
+// After an ordinary deep sleep the flag stays: an urgent fault of the start
+// is reported in this wake.
+TEST(StartOrder, UrgentFaultOfADeepSleepWakeIsReported) {
+    World w;
+    {
+        w.loseRtc();
+        Assembly a{w, Assembly::resetInfo(ResetReason::Panic), {}};
+        a.toGuard();
+    }
+    w.crashCounter.failWrites = 100;   // the count goes back to 0 and cannot be written
+    Assembly b{w, Assembly::deepSleepWake(), {}};
+    EXPECT_EQ(b.faults.count(FaultKind::StorageWriteFailed), 1);
+    EXPECT_TRUE(b.faultPort.nonEmpty());
+    b.settle();
+    EXPECT_GE(b.countOf(MessageType::FaultReport), 1);
 }
