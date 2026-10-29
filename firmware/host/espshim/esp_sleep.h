@@ -1,0 +1,25 @@
+#pragma once
+// Host stand-in: copied from ESP-IDF 6.1, components/esp_hw_support/include/esp_sleep.h,
+// with the conditional values resolved for the ESP32-S3.
+#include "esp_err.h"
+
+typedef enum {
+    ESP_SLEEP_WAKEUP_UNDEFINED,
+    ESP_SLEEP_WAKEUP_ALL,
+    ESP_SLEEP_WAKEUP_EXT0,
+    ESP_SLEEP_WAKEUP_EXT1,
+    ESP_SLEEP_WAKEUP_TIMER,
+    ESP_SLEEP_WAKEUP_TOUCHPAD,
+    ESP_SLEEP_WAKEUP_ULP,
+    ESP_SLEEP_WAKEUP_GPIO,
+    ESP_SLEEP_WAKEUP_UART0,
+    ESP_SLEEP_WAKEUP_UART = ESP_SLEEP_WAKEUP_UART0,
+    ESP_SLEEP_WAKEUP_UART1,
+    ESP_SLEEP_WAKEUP_WIFI,
+    ESP_SLEEP_WAKEUP_COCPU,
+    ESP_SLEEP_WAKEUP_COCPU_TRAP_TRIG,
+    ESP_SLEEP_WAKEUP_BT,
+    ESP_SLEEP_WAKEUP_VAD,
+    ESP_SLEEP_WAKEUP_VBAT_UNDER_VOLT,
+    ESP_SLEEP_WAKEUP_USB,
+} esp_sleep_source_t;

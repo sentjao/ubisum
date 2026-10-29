@@ -112,6 +112,20 @@ target_include_directories(core PUBLIC ${CORE_DIR}/include PRIVATE ${CORE_DIR}/s
 target_include_directories(core SYSTEM PUBLIC ${ETL_DIR}/include)
 target_compile_options(core PRIVATE ${UBISUM_WARNINGS})
 
+# The platform's mappers: ESP-IDF's codes into the core's values. On the host
+# they build against copies of the few ESP-IDF definitions they use (espshim);
+# the firmware build uses the real headers.
+set(PLATFORM_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../components/platform)
+add_library(platform_mappers
+    ${PLATFORM_DIR}/src/NvsReadMapper.cpp
+    ${PLATFORM_DIR}/src/ResetReasonMapper.cpp
+    ${PLATFORM_DIR}/src/WaitTicksMapper.cpp
+    ${PLATFORM_DIR}/src/WakeReasonMapper.cpp
+)
+target_include_directories(platform_mappers PUBLIC ${PLATFORM_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/espshim)
+target_link_libraries(platform_mappers PUBLIC core)
+target_compile_options(platform_mappers PRIVATE ${UBISUM_WARNINGS})
+
 # The loop stress tests use std::thread.
 find_package(Threads REQUIRED)
 
@@ -153,11 +167,13 @@ add_executable(ubisum_tests
     tests/integrationtests/test_processes.cpp
     tests/integrationtests/test_loopstories.cpp
     tests/integrationtests/test_startorder.cpp
+    # The platform's mappers, without ESP-IDF.
+    tests/platformtests/test_mappers.cpp
 )
 target_include_directories(ubisum_tests PRIVATE fakes tests/unittests)
 # White-box tests of the dispatch (test_dispatch.cpp) see the core's private headers.
 target_include_directories(ubisum_tests PRIVATE ${CORE_DIR}/src)
-target_link_libraries(ubisum_tests PRIVATE core GTest::gtest_main Threads::Threads)
+target_link_libraries(ubisum_tests PRIVATE core platform_mappers GTest::gtest_main Threads::Threads)
 target_compile_options(ubisum_tests PRIVATE ${UBISUM_WARNINGS})
 
 include(GoogleTest)
