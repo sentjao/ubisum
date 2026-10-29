@@ -31,20 +31,15 @@
 #include "FakeServices.h"
 #include "LoopFakes.h"
 #include "core/StateMachine.h"
-#include "core/loop/EventLoop.h"
-#include "core/loop/EventPorts.h"
-#include "core/loop/FaultRecorder.h"
-#include "core/loop/ForcedSleepPlanner.h"
-#include "core/loop/ForcedSleepState.h"
-#include "core/loop/LastSleepCheck.h"
-#include "core/loop/RegularSleepPlanner.h"
-#include "core/loop/SourcePorts.h"
-#include "core/loop/TimerService.h"
+#include "core/assembly/CoreAssembly.h"
+#include "core/assembly/CoreInfrastructure.h"
+#include "core/assembly/ICoreTrace.h"
 #include <gtest/gtest.h>
 
 #include <array>
 #include <chrono>
 #include <condition_variable>
+#include <functional>
 #include <cstdint>
 #include <mutex>
 #include <optional>
@@ -114,27 +109,67 @@ private:
 // one on the same World after World::loseRtc().
 struct PowerCut {};
 
-// The real timer port, with a count of the notices the loop took, per type:
-// how often the machine saw each timer.
-class TimerPortTap : public IEventPort {
+// The machine's view of the timer service, with a count of the timer notices
+// the machine handled, per type: how often it saw each timer. The machine asks
+// consume() once for every timer notice it is handed, so the count is the
+// count of notices the loop delivered.
+class TimerConsumeTap : public IMachineTimers {
 public:
-    explicit TimerPortTap(IEventPort& inner) : inner_(inner) {}
+    explicit TimerConsumeTap(IMachineTimers& inner) : inner_(inner) {}
     std::array<int, kTimerTypeCount> taken{};
-    std::optional<Event> take() override {
-        std::optional<Event> e = inner_.take();
-        if (e)
-        {
-            ++taken[timerIndex(e->timer().type)];
-        }
-        return e;
+    void arm(TimerType t, uint64_t delayUs) override { inner_.arm(t, delayUs); }
+    void cancel(TimerType t) override { inner_.cancel(t); }
+    void cancelAll() override { inner_.cancelAll(); }
+    bool isArmed(TimerType t) const override { return inner_.isArmed(t); }
+    bool consume(TimerType t) override {
+        ++taken[timerIndex(t)];
+        return inner_.consume(t);
     }
-    bool nonEmpty() const override { return inner_.nonEmpty(); }
-    bool owns(EventType t) const override { return inner_.owns(t); }
-    void delivered(const Event& e) override { inner_.delivered(e); }
     int operator[](TimerType t) const { return taken[timerIndex(t)]; }
 
 private:
-    IEventPort& inner_;
+    IMachineTimers& inner_;
+};
+
+// The core's trace, laid onto the fakes the tests look at: the faults the core
+// recorded into `faults` (kept there, not passed on again: the fault record
+// already has them), each handled event into `crumb` and its hooks.
+class RigTrace : public ICoreTrace {
+public:
+    RigTrace(FakeFaultSink& faults, FakeBreadcrumb& crumb) : faults_(faults), crumb_(crumb) {}
+    void faultRecorded(FaultKind kind, uint16_t detail) override { faults_.keep(kind, detail); }
+    void handling(EventType t, State s, Movement m, PowerMode p) override { crumb_.beginHandling(t, s, m, p); }
+
+private:
+    FakeFaultSink&  faults_;
+    FakeBreadcrumb& crumb_;
+};
+
+// The fault record and the breadcrumb of the World, as they stood when a life
+// ended. Restored after every member of the life is gone: the sources leaving
+// the registry report that they were destroyed after the loop started, which
+// on the board never happens (they are static). That report is an artefact of
+// the rig and must not reach the next life.
+class EndOfLifeRecord {
+public:
+    explicit EndOfLifeRecord(World& w) : w_(w) {}
+    void capture() {
+        record_ = w_.faultRecord;
+        crumb_ = w_.faultCrumb;
+        captured_ = true;
+    }
+    ~EndOfLifeRecord() {
+        if (!captured_)
+            return;
+        w_.faultRecord = record_;
+        w_.faultCrumb = crumb_;
+    }
+
+private:
+    World&          w_;
+    FaultRecordData record_;
+    Breadcrumb      crumb_;
+    bool            captured_ = false;
 };
 
 // The key search service: an ActivitySource (A4) behind the machine's
@@ -167,6 +202,8 @@ public:
 
     // The machine's view: a search ordered and not cancelled or answered.
     AuthOp order() const { return order_; }
+
+    std::function<void()> onStarted;   // Optional: told when the service starts.
 
     // The service answers the current order.
     void answerFound(KeyKind kind = KeyKind::Token, KeyId keyId = 7) {
@@ -204,7 +241,12 @@ public:
     }
 
 protected:
-    void onStart() override {}
+    void onStart() override {
+        if (onStarted)
+        {
+            onStarted();
+        }
+    }
 
 private:
     IKeySearchEvents& port_;
@@ -226,10 +268,19 @@ public:
     {
     }
     std::optional<uint64_t> periodUs;
+    bool armOnStart = false;  // The reset path: the service arms its job when it starts.
     bool order = false;  // The order bit (spec 5.8 p. 8).
     int  measurements = 0;
+    std::function<void()> onStarted;   // Optional: told when the service starts.
+    std::function<void()> onDue;       // Optional: told when its job comes due.
 
-    void onServiceTimerDue(ServiceTimer) override { order = true; }
+    void onServiceTimerDue(ServiceTimer) override {
+        order = true;
+        if (onDue)
+        {
+            onDue();
+        }
+    }
     // The service's own task: runs the job, if ordered.
     void serviceTask() {
         if (!order)
@@ -247,7 +298,16 @@ public:
     }
 
 protected:
-    void onStart() override {}
+    void onStart() override {
+        if (onStarted)
+        {
+            onStarted();
+        }
+        if (armOnStart && periodUs)
+        {
+            timers_.arm(ServiceTimer::BatteryCheck, *periodUs);
+        }
+    }
 
 private:
     IServiceTimers& timers_;
@@ -266,59 +326,48 @@ public:
         bool armBatteryOnReset = false;
     };
 
-    // Boots: services first, the timer service last among them (J10), then
-    // the machine from NVS. Before a reset boot the test calls
-    // World::loseRtc(): RTC memory does not survive it.
+    // Boots through the core's own start order (CoreAssembly::start). Before
+    // a reset boot the test calls World::loseRtc(): RTC memory does not
+    // survive it.
     Assembly(World& w, StartInfo info, Options o) : w(w), opts_(o),
         gateSync_(o.threaded ? static_cast<IGateSync&>(hostGate_) : fakeGate_),
         tasks_(o.threaded ? static_cast<ITaskIdentity&>(threadTasks_) : fakeTasks_),
         wake_(o.threaded ? static_cast<IWakeSignal&>(hostWake) : fakeWake)
     {
-        // The fault record first: every fault source starts after it. The
-        // loop's, the registry's and the timer service's faults reach it
-        // through the fake sink, which also keeps them for the tests (M5).
-        recorder.initialize();
+        // A fault a test records through `faults` reaches the real record, as
+        // a fault of the core would.
         faults.forwardTo = &recorder;
         faults.forwardHealthTo = &recorder;
-        for (IEventPort* p : std::initializer_list<IEventPort*>{
-                 &bindingPort, &motionPort, &keyPort, &tamperPort, &powerPort, &otaPort, &commandPort,
-                 &timerTap, &faultPort})
-        {
-            ports.add(*p);
-        }
         policy.heartbeatUs = o.heartbeatUs;
         external.external = o.externalPower;
         battery.periodUs = o.batteryPeriodUs;
+        battery.armOnStart = info.kind == StartKind::ColdOrReset && o.armBatteryOnReset;
 
         ts.bindOwner(ServiceTimer::BatteryCheck, battery, battery);
-        const bool resetPath = info.kind == StartKind::ColdOrReset;
-        if (resetPath)
-        {
-            ts.clearOnResetPath();
-        }
-        battery.start();
-        auth.start();
-        if (resetPath && o.armBatteryOnReset && o.batteryPeriodUs)
-        {
-            ts.arm(ServiceTimer::BatteryCheck, *o.batteryPeriodUs);
-        }
-        ts.start();
-        sm.start(info, w.nvs.load());
-        if (info.kind == StartKind::DeepSleepWake)
-        {
-            recorder.announceUrgentFaultLostInSleep();
-        }
+
+        // The steps of the start, in the order they happened. The hooks on
+        // the World's fakes are taken off again: the World outlives this life.
+        w.faultLives.onTake = [this] { startSteps.emplace_back("fault record: new life"); };
+        battery.onStarted = [this] { startSteps.emplace_back("battery service started"); };
+        auth.onStarted = [this] { startSteps.emplace_back("key search started"); };
+        battery.onDue = [this] { startSteps.emplace_back("battery job handed over"); };
+        w.nvs.onLoad = [this] { startSteps.emplace_back("machine started from the snapshot"); };
+        core.start(info);
+        w.faultLives.onTake = nullptr;
+        w.nvs.onLoad = nullptr;
+        battery.onStarted = nullptr;
+        auth.onStarted = nullptr;
+        battery.onDue = nullptr;
     }
 
     // The end of a life in the rig is the destruction of this object; on the
     // board the chip just sleeps or resets and nothing is destroyed. The
-    // sources registered with the loop report "destroyed after loop start"
-    // (P7) as they go -- a rig artefact, kept out of the World's fault record.
-    // The destructor body runs before the members are destroyed.
+    // destructor body runs before the members are destroyed.
     ~Assembly()
     {
         faults.forwardTo = nullptr;
         faults.forwardHealthTo = nullptr;
+        endOfLife_.capture();
     }
 
     Assembly(const Assembly&) = delete;
@@ -566,6 +615,7 @@ public:
 
 private:
     Options opts_;
+    EndOfLifeRecord endOfLife_{w};   // Destroyed last: after every member of the life.
 
     // Single-threaded and threaded stand-ins; the references pick one.
     FakeGateSync       fakeGate_;
@@ -583,41 +633,43 @@ private:
     IWakeSignal& wake_;
 
 public:
+    std::vector<std::string> startSteps;   // What the start did, in order (see the constructor).
     FakeLog          log;
     FakeFaultSink    faults;
-    HostLock         regLock;   // Before the registry that uses it (P6).
-    ActivityRegistry reg{faults, faults, regLock};
-    SleepGate        gate{gateSync_, tasks_};
-    ActivityDeps     deps{reg, gate, wake_, w.clock};
+    FakeBreadcrumb   crumb;
+    RigTrace         trace{faults, crumb};
 
-    // The timer service and its port.
-    HostLock     tsLock;
-    FakePortLock tportLock;
-    TypeSetPort  tport{tportLock};
-    TimerService ts{TimerServiceDeps{w.rtc, tsLock, tport, wake_, w.clock, faults, tasks_}};
-
-    // The ports, in the order of the port table: the round-robin walk follows
-    // it. Each source port is the real one, behind its narrow interface.
-    FakePortLock  portLocks[9];
-    BindingPort   bindingPort{portLocks[0], wake_, faults};
-    MotionPort    motionPort{portLocks[1], wake_, faults};
-    KeySearchPort keyPort{portLocks[2], wake_, faults};
-    TamperPort    tamperPort{portLocks[3], portLocks[4], wake_, faults};
-    PowerPort     powerPort{portLocks[5], portLocks[6], wake_, faults};
-    OtaPort       otaPort{portLocks[7], wake_, faults};
-    CommandPort   commandPort{portLocks[8], wake_, faults};
-    TimerEventPort timerPort{tport};
-    TimerPortTap   timerTap{timerPort};
-
-    // The fault port, last in the walk, and the fault record that tells it
-    // (the real one, over the World's RTC-no-init memory).
-    FaultEventPort      faultPort{wake_};
+    // The platform's locks: one per guarded thing.
+    HostLock            regLock;
+    HostLock            tsLock;
+    FakePortLock        tportLock;
+    FakePortLock        portLocks[9];
     HostCriticalSection faultCs;
     FakeRandomSource    faultRandom;
-    FaultRecorder       recorder{w.faultRecord, w.faultCrumb, faultCs, faultPort, w.faultLives, faultRandom};
-    PortSet             ports;
 
-    // The services behind the machine.
+    // The lower layer of the core, over the World's memory.
+    CoreInfrastructure infra{
+        CorePlatform{w.clock, wake_, gateSync_, tasks_, w.faultLives, faultRandom, trace},
+        CoreMemory{w.rtc, w.forcedSleep, w.faultRecord, w.faultCrumb},
+        CoreLocks{regLock, tsLock, tportLock, portLocks[0], portLocks[1], portLocks[2], portLocks[3],
+                  portLocks[4], portLocks[5], portLocks[6], portLocks[7], portLocks[8], faultCs}};
+    ActivityRegistry&   reg = infra.registry();
+    SleepGate&          gate = infra.gate();
+    const ActivityDeps& deps = infra.activityDeps();
+    TimerService&       ts = infra.timers();
+    TypeSetPort&        tport = infra.timerPort();
+    BindingPort&        bindingPort = infra.bindingPort();
+    MotionPort&         motionPort = infra.motionPort();
+    KeySearchPort&      keyPort = infra.keySearchPort();
+    TamperPort&         tamperPort = infra.tamperPort();
+    PowerPort&          powerPort = infra.powerPort();
+    OtaPort&            otaPort = infra.otaPort();
+    CommandPort&        commandPort = infra.commandPort();
+    FaultEventPort&     faultPort = infra.faultPort();
+    FaultRecorder&      recorder = infra.faultRecord();
+    PortSet&            ports = infra.ports();
+
+    // The services, built on the lower layer.
     HostLock          authLock;
     KeySearchService  auth{deps, authLock, keyPort, w.journal};
     HostLock          batteryLock;
@@ -630,22 +682,23 @@ public:
     FakeConfigStore   config{w.journal};
     FakePowerStatus   power;
     AssemblyPolicy    policy;
+    TimerConsumeTap   timerTap{ts};
 
-    Services services{w.clock, log, ts, w.nvs, w.retained, w.outbox, sensor, auth, tamper,
+    Services services{w.clock, log, timerTap, w.nvs, w.retained, w.outbox, sensor, auth, tamper,
                       positioning, reply, ota, config, power, w.diagnostics, policy, recorder};
-    StateMachine sm{services};
 
-    // The loop around it.
-    FakeExternalPower   external;
-    ForcedSleepState    forcedState{w.forcedSleep};
-    ForcedSleepPlanner  forced{sm, external, reg, forcedState};
-    RegularSleepPlanner regular{ports, reg, sm, external, ts};
-    FakeWatchdog        watchdog;
-    FakeBreadcrumb      crumb;
-    FakeRadioPower      radio;
-    EventLoop loop{EventLoopDeps{wake_, ports, ts, sm, reg, forced, regular, w.clock, watchdog, crumb,
-                                 faults, radio, forcedState}};
-    LastSleepCheck last{gate, reg, ports, ts, w.clock};
+    // The upper layer of the core: the machine and the loop around it.
+    FakeExternalPower external;
+    FakeWatchdog      watchdog;
+    FakeRadioPower    radio;
+    std::array<ActivitySource*, 2> startOrder{&battery, &auth};
+    CoreAssembly         core{infra, services, LoopSeams{external, watchdog, radio}, startOrder};
+    StateMachine&        sm = core.machine();
+    ForcedSleepState&    forcedState = core.forcedSleepState();
+    ForcedSleepPlanner&  forced = core.forcedPlanner();
+    RegularSleepPlanner& regular = core.regularPlanner();
+    EventLoop&           loop = core.loop();
+    LastSleepCheck&      last = core.lastSleepCheck();
 };
 
 } // namespace ubisum

@@ -23,3 +23,6 @@ firmware/prototypes/phone-key/log_*.txt
 
 # Working folder for CTest
 /Testing/
+
+# Exchange folder with Claude: never in git
+/claude-sync/

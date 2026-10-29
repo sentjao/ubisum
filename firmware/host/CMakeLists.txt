@@ -97,6 +97,9 @@ add_library(core
     ${CORE_DIR}/src/loop/SleepPolicy.cpp
     ${CORE_DIR}/src/loop/TimerService.cpp
     ${CORE_DIR}/src/loop/TimerTable.cpp
+    # The two layers of the core and the start order.
+    ${CORE_DIR}/src/assembly/CoreInfrastructure.cpp
+    ${CORE_DIR}/src/assembly/CoreAssembly.cpp
 )
 # ETL (Embedded Template Library), header-only, a git submodule shared with the
 # firmware build; its profile is ${CORE_DIR}/include/etl_profile.h.
@@ -147,6 +150,7 @@ add_executable(ubisum_tests
     tests/integrationtests/test_faultreport.cpp
     tests/integrationtests/test_processes.cpp
     tests/integrationtests/test_loopstories.cpp
+    tests/integrationtests/test_startorder.cpp
 )
 target_include_directories(ubisum_tests PRIVATE fakes tests/unittests)
 # White-box tests of the dispatch (test_dispatch.cpp) see the core's private headers.

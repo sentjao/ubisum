@@ -111,9 +111,16 @@ public:
         ++writes;
         return true;
     }
-    std::optional<MachineSnapshot> load() override { return stored; }
+    std::optional<MachineSnapshot> load() override {
+        if (onLoad)
+        {
+            onLoad();
+        }
+        return stored;
+    }
 
     std::optional<MachineSnapshot> stored;
+    std::function<void()> onLoad;   // Optional: told on every load.
     int  writes = 0;
     bool fail = false;
     int  failNext = 0;  // The next N writes fail, then they succeed again.

@@ -35,6 +35,9 @@ idf_component_register(
         "src/loop/SleepPolicy.cpp"
         "src/loop/TimerService.cpp"
         "src/loop/TimerTable.cpp"
+        # The two layers of the core and the start order (CoreAssembly).
+        "src/assembly/CoreInfrastructure.cpp"
+        "src/assembly/CoreAssembly.cpp"
     # ETL (Embedded Template Library) is header-only: a git submodule under
     # firmware/third_party/etl; its profile is include/etl_profile.h.
     INCLUDE_DIRS "include" "../../third_party/etl/include"

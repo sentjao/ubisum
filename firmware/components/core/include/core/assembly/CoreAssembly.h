@@ -1,0 +1,74 @@
+#pragma once
+#include "core/Services.h"
+#include "core/Snapshot.h"
+#include "core/StateMachine.h"
+#include "core/assembly/CoreInfrastructure.h"
+#include "core/loop/ActivitySource.h"
+#include "core/loop/EventLoop.h"
+#include "core/loop/ForcedSleepPlanner.h"
+#include "core/loop/ForcedSleepState.h"
+#include "core/loop/IExternalPower.h"
+#include "core/loop/IRadioPower.h"
+#include "core/loop/IWatchdog.h"
+#include "core/loop/LastSleepCheck.h"
+#include "core/loop/RegularSleepPlanner.h"
+#include <span>
+
+namespace ubisum {
+
+// The seams the loop needs besides the lower layer.
+struct LoopSeams {
+    IExternalPower& externalPower;
+    IWatchdog&      watchdog;
+    IRadioPower&    radio;
+};
+
+// The upper layer of the core: the state machine, both sleep planners, the
+// event loop and the last check before sleep. Built last, from the lower
+// layer and the services the composition root built on it.
+//
+// start() is the single place of the start order. The board's app_main and
+// the test rig build this same class, so the order the tests check is the
+// order the board runs.
+class CoreAssembly {
+public:
+    // `services`: the services with operations, in the order they start. The
+    // array is the caller's and must outlive this object.
+    CoreAssembly(CoreInfrastructure& infra, const Services& machineServices, const LoopSeams& seams,
+                 std::span<ActivitySource* const> services);
+
+    CoreAssembly(const CoreAssembly&) = delete;
+    CoreAssembly& operator=(const CoreAssembly&) = delete;
+
+    // The start order, up to the first pass of the loop:
+    //   1. the fault record (every source of faults starts after it);
+    //   2. on the reset path, the timer table is cleared;
+    //   3. the services, in the given order;
+    //   4. the timer service, last among the services: it hands expired jobs
+    //      to their owners, which must be running by then;
+    //   5. the state machine, from the stored snapshot;
+    //   6. after a deep sleep, an urgent fault the sleep cut off is told again.
+    void start(const StartInfo& info);
+
+    StateMachine&        machine() { return machine_; }
+    EventLoop&           loop() { return loop_; }
+    LastSleepCheck&      lastSleepCheck() { return lastSleepCheck_; }
+    ForcedSleepState&    forcedSleepState() { return forcedSleepState_; }
+    ForcedSleepPlanner&  forcedPlanner() { return forcedPlanner_; }
+    RegularSleepPlanner& regularPlanner() { return regularPlanner_; }
+
+private:
+    CoreInfrastructure&                    infra_;
+    const Services                         machineServices_;   // A copy: the argument is usually a temporary.
+    const LoopSeams                        seams_;
+    const std::span<ActivitySource* const> services_;
+
+    ForcedSleepState    forcedSleepState_;
+    StateMachine        machine_;
+    ForcedSleepPlanner  forcedPlanner_;
+    RegularSleepPlanner regularPlanner_;
+    EventLoop           loop_;
+    LastSleepCheck      lastSleepCheck_;
+};
+
+} // namespace ubisum

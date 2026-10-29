@@ -219,9 +219,14 @@ public:
     int calls = 0;
     std::function<bool()> insideSection;
     bool calledInsideSection = false;
+    std::function<void()> onTake;   // Optional: told on every call.
     std::optional<uint32_t> takeNext() override
     {
         ++calls;
+        if (onTake)
+        {
+            onTake();
+        }
         if (insideSection && insideSection())
         {
             calledInsideSection = true;
@@ -471,14 +476,16 @@ public:
         }
     }
     void record(FaultKind kind, uint16_t detail) override {
-        {
-            std::lock_guard<std::mutex> g(m);
-            records.push_back({kind, detail});
-        }
+        keep(kind, detail);
         if (forwardTo)
         {
             forwardTo->record(kind, detail);
         }
+    }
+    // Only keeps it: for a fault the real record already took.
+    void keep(FaultKind kind, uint16_t detail) {
+        std::lock_guard<std::mutex> g(m);
+        records.push_back({kind, detail});
     }
     int count(FaultKind k) const {
         std::lock_guard<std::mutex> g(m);
