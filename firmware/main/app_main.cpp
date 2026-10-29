@@ -1,0 +1,169 @@
+// The composition root: builds the platform, the stubs and the core, and runs
+// the device's life -- work until there is nothing to do, sleep, wake.
+//
+// The start order of the core lives in one place, CoreAssembly::start(), and
+// the host tests go through it too. Here only what the host cannot do: open
+// NVS, place the memory that outlives a boot, enable light sleep, sleep.
+#include "core/StateMachine.h"
+#include "core/assembly/CoreAssembly.h"
+#include "core/assembly/CoreInfrastructure.h"
+#include "esp_attr.h"
+#include "esp_pm.h"
+#include "nvs_flash.h"
+#include "platform/EspChipStartReasons.h"
+#include "platform/EspClock.h"
+#include "platform/EspDeepSleep.h"
+#include "platform/EspGateSync.h"
+#include "platform/EspLocks.h"
+#include "platform/EspLog.h"
+#include "platform/EspRandomSource.h"
+#include "platform/EspTaskIdentity.h"
+#include "platform/EspWakeSignal.h"
+#include "platform/EspWatchdog.h"
+#include "platform/LogCoreTrace.h"
+#include "platform/NvsStores.h"
+#include "platform/PlatformLine.h"
+#include "platform/RtcRetainedStore.h"
+#include "sdkconfig.h"
+#include "stubs/AlwaysBoundStub.h"
+#include "stubs/CommPolicyStub.h"
+#include "stubs/CommandReplyStub.h"
+#include "stubs/ConfigStoreStub.h"
+#include "stubs/DiagnosticsStub.h"
+#include "stubs/KeySearchStub.h"
+#include "stubs/MotionSensorStub.h"
+#include "stubs/OtaStub.h"
+#include "stubs/OutboxStub.h"
+#include "stubs/PositioningStub.h"
+#include "stubs/PowerServiceStub.h"
+#include "stubs/TamperMonitorStub.h"
+#include <array>
+#include <new>
+
+using namespace ubisum;
+
+namespace {
+
+constexpr const char* kTag = "main";
+
+// Memory left as it is by the start: the bytes of the last life, or garbage
+// after a power loss. The object's own initializers would never run here, so
+// it is a block of bytes seen as the object; the core checks it (magic and
+// CRC) before it believes a byte.
+template <typename T>
+struct UninitializedStorage {
+    alignas(T) unsigned char bytes[sizeof(T)];
+    T& object() { return *std::launder(reinterpret_cast<T*>(bytes)); }
+};
+
+// RTC memory: kept through deep sleep, initialized again on any other start.
+RTC_DATA_ATTR TimerTableData  timerTable;
+RTC_DATA_ATTR ForcedSleepData forcedSleep;
+RTC_DATA_ATTR RetainedMemory  retained;
+
+// RTC memory that no start initializes: the fault record survives a reset.
+RTC_NOINIT_ATTR UninitializedStorage<FaultRecordData> faultRecord;
+RTC_NOINIT_ATTR UninitializedStorage<Breadcrumb>      breadcrumb;
+
+// While the loop waits, the chip sleeps lightly between ticks.
+void enableAutomaticLightSleep(ILog& log)
+{
+    esp_pm_config_t config = {};
+    config.max_freq_mhz = CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ;
+    config.min_freq_mhz = CONFIG_XTAL_FREQ;
+    config.light_sleep_enable = true;
+    const esp_err_t err = esp_pm_configure(&config);
+    if (err == ESP_OK)
+        return;
+    log.warn(kTag, "light sleep not enabled: %s", esp_err_to_name(err));
+}
+
+} // namespace
+
+extern "C" void app_main()
+{
+    static EspLog log;
+
+    // Opened once and never erased: a store that cannot be read is reported,
+    // not wiped -- wiping would forget the binding and repeat numbers the
+    // server already has. Every store in NVS gets this result.
+    const esp_err_t nvsStatus = nvs_flash_init();
+    logPlatformLine(log, nvsStatus);
+
+    // The platform. Everything is built here, on the main task: it is the
+    // loop task, and the doorbell, the gate and the timer service remember
+    // the task that builds them.
+    static EspClock             clock;
+    static EspWakeSignal        wake{clock};
+    static EspGateSync          gateSync;
+    static EspTaskIdentity      tasks;
+    static NvsRecordLifeCounter recordLives{nvsStatus, log};
+    static EspRandomSource      random;
+    static EspChipStartReasons  chip;
+    static NvsCrashCounterStore crashCounter{nvsStatus};
+    static LogCoreTrace         trace{log};
+    static EspWatchdog          watchdog{log};
+
+    static EspMutex           registryLock{"registry"};
+    static EspMutex           timersLock{"timers"};
+    static EspPortLock        timerPortLock;
+    static EspPortLock        portLocks[9];
+    static EspCriticalSection faultRecordSection;
+
+    // The lower layer of the core.
+    static CoreInfrastructure infra{
+        CorePlatform{clock, wake, gateSync, tasks, recordLives, random, chip, crashCounter, trace},
+        CoreMemory{timerTable, forcedSleep, faultRecord.object(), breadcrumb.object()},
+        CoreLocks{registryLock, timersLock, timerPortLock, portLocks[0], portLocks[1], portLocks[2], portLocks[3],
+                  portLocks[4], portLocks[5], portLocks[6], portLocks[7], portLocks[8], faultRecordSection}};
+
+    // The services, built on it. For now all of them are stubs but the stores.
+    static EspMutex            bindingLock{"binding"};
+    static AlwaysBoundStub     binding{infra.activityDeps(), bindingLock, infra.bindingPort()};
+    static EspMutex            batteryJobLock{"battery job"};
+    static BatteryJobOwnerStub batteryJob{infra.activityDeps(), batteryJobLock};
+    static PowerStatusStub     power;
+    static RadioPowerStub      radio{watchdog};
+
+    static NvsSnapshotStore  snapshots{nvsStatus, log};
+    static RtcRetainedStore  retainedStore{retained};
+    static OutboxStub        outbox{log};
+    static MotionSensorStub  sensor{log};
+    static KeySearchStub     keySearch{log};
+    static TamperMonitorStub tamper{log};
+    static PositioningStub   positioning{log};
+    static CommandReplyStub  reply{log};
+    static OtaStub           ota{log};
+    static ConfigStoreStub   config;
+    static DiagnosticsStub   diagnostics{log};
+    static CommPolicyStub    policy;
+
+    infra.timers().bindOwner(ServiceTimer::BatteryCheck, batteryJob, batteryJob);
+
+    static const Services services{clock,  log,         infra.timers(), snapshots,   retainedStore, outbox,
+                                   sensor, keySearch,   tamper,         positioning, reply,         ota,
+                                   config, power,       diagnostics,    policy,      infra.faultRecord()};
+
+    // The upper layer: the machine and the loop. The services start in this
+    // order.
+    static std::array<ActivitySource*, 2> startOrder{&batteryJob, &binding};
+    static CoreAssembly core{infra, services, LoopSeams{power, watchdog, radio}, startOrder};
+    static EspDeepSleep sleep{core.lastSleepCheck(), clock, log};
+
+    // A plan back from the start is safe mode: sleep at once. A safe-mode
+    // sleep never returns.
+    if (const std::optional<SleepPlan> safeMode = core.start())
+    {
+        sleep.tryDeepSleep(*safeMode);
+    }
+
+    // Only now: light sleep changes the wake-up causes, which the start has
+    // already read.
+    enableAutomaticLightSleep(log);
+
+    for (;;)
+    {
+        const SleepPlan plan = core.loop().runUntilSleep();
+        sleep.tryDeepSleep(plan);   // A regular sleep may be cancelled; then the loop runs on.
+    }
+}

@@ -1,0 +1,17 @@
+menu "Ubisum debug build"
+
+    config UBISUM_SHORT_HEARTBEAT
+        bool "Short HEARTBEAT interval"
+        default y
+        help
+            HEARTBEAT every few minutes instead of every 12 hours, so that the
+            cycle "sleep, wake, HEARTBEAT, sleep" is seen on the bench in
+            minutes. Never in a release build.
+
+    config UBISUM_HEARTBEAT_MIN
+        int "HEARTBEAT interval, minutes"
+        depends on UBISUM_SHORT_HEARTBEAT
+        range 1 60
+        default 5
+
+endmenu

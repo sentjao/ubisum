@@ -1,15 +1,29 @@
-# The platform: the core's seams on ESP-IDF. The mappers turn the chip's and
-# ESP-IDF's codes into the core's values; they need no hardware and are tested
-# on the host as well, against a copy of the few ESP-IDF definitions they use
-# (firmware/host/espshim).
+# The platform: the core's seams on ESP-IDF, each class knowing one part of
+# it. The mappers turn the chip's and ESP-IDF's codes into the core's values;
+# they need no hardware and are tested on the host as well, against a copy of
+# the few ESP-IDF definitions they use (firmware/host/espshim).
 idf_component_register(
     SRCS
+        # The mappers: no hardware, tested on the host too.
         "src/NvsReadMapper.cpp"
         "src/ResetReasonMapper.cpp"
         "src/WaitTicksMapper.cpp"
         "src/WakeReasonMapper.cpp"
+        # The seams of the core on ESP-IDF.
+        "src/EspChipStartReasons.cpp"
+        "src/EspClock.cpp"
+        "src/EspDeepSleep.cpp"
+        "src/EspGateSync.cpp"
+        "src/EspLocks.cpp"
+        "src/EspLog.cpp"
+        "src/EspRandomSource.cpp"
+        "src/EspWakeSignal.cpp"
+        "src/EspWatchdog.cpp"
+        "src/LogCoreTrace.cpp"
+        "src/NvsStores.cpp"
+        "src/PlatformLine.cpp"
     INCLUDE_DIRS "include"
-    REQUIRES core esp_system esp_hw_support nvs_flash
+    REQUIRES core esp_system esp_hw_support nvs_flash app_update esp_app_format freertos log
 )
 
 # A value of an ESP-IDF enum that a mapper does not handle must not compile:

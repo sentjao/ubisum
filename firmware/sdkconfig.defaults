@@ -1,0 +1,46 @@
+# The build settings of the firmware. Values equal to the ESP-IDF 6.1 defaults
+# are written too, so that menuconfig does not drop them by accident.
+
+CONFIG_IDF_TARGET="esp32s3"
+
+# A tick of 10 ms: moments are turned into ticks with this length.
+CONFIG_FREERTOS_HZ=100
+# The loop's doorbell is notification index 1; index 0 belongs to ESP-IDF.
+CONFIG_FREERTOS_TASK_NOTIFICATION_ARRAY_ENTRIES=2
+
+# The task watchdog exists, starts with the system, and a task that does not
+# feed it in 5 s ends in a panic and a restart: the reason is Watchdog and the
+# crash guard counts it. The default of 6.1 only logs.
+CONFIG_ESP_TASK_WDT_EN=y
+CONFIG_ESP_TASK_WDT_INIT=y
+CONFIG_ESP_TASK_WDT_PANIC=y
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=5
+CONFIG_ESP_INT_WDT=y
+
+# A sagging supply resets the chip with the reason Brownout: the power
+# service counts it, not the crash guard.
+CONFIG_ESP_BROWNOUT_DET=y
+
+# assert() stays in every build: it is part of the protection.
+CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_ENABLE=y
+
+# A panic prints the registers and the stack and restarts; it never halts.
+CONFIG_ESP_SYSTEM_PANIC_PRINT_REBOOT=y
+
+# NVS reports its errors and never asserts: a broken flash is a health
+# event, not a fault of the code that would lead to safe mode.
+CONFIG_NVS_ASSERT_ERROR_CHECK=n
+
+# Automatic light sleep while the loop waits; enabled by app_main after the
+# start has read the wake-up causes.
+CONFIG_PM_ENABLE=y
+CONFIG_FREERTOS_USE_TICKLESS_IDLE=y
+
+# The image after an OTA update waits to be confirmed and can be rolled back.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+# The main task is the loop task. Generous for now; to be measured.
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+
+# Debug build: INFO. The release level is decided at the release stage.
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y

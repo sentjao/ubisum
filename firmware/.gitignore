@@ -7,3 +7,6 @@ lessons/measurements/
 
 # clangd
 .cache/
+
+# Generated from sdkconfig.defaults by the build
+/sdkconfig
