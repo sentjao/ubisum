@@ -3,8 +3,8 @@
 #include "core/Snapshot.h"
 #include "core/StateMachine.h"
 #include "core/assembly/CoreInfrastructure.h"
-#include "core/loop/CrashGuard.h"
 #include "core/loop/ActivitySource.h"
+#include "core/loop/CrashGuard.h"
 #include "core/loop/EventLoop.h"
 #include "core/loop/ForcedSleepPlanner.h"
 #include "core/loop/ForcedSleepState.h"
@@ -51,7 +51,8 @@ public:
     //   2. the fault record (every source of faults starts after it);
     //   3. the crash guard: counts the fault, writes the count if it changed;
     //      on a fault loop the start ends here with the safe-mode plan: the
-    //      radio is switched off, the forced-sleep mark is set last;
+    //      radio is switched off, the pause grows with the faults in a row,
+    //      the forced-sleep mark is set last;
     //   4. on the recovery path, the timer table is cleared and the
     //      forced-sleep mark taken off;
     //   5. the services, in the given order;

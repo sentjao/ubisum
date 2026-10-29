@@ -36,8 +36,9 @@ SleepPlan CoreAssembly::enterSafeMode()
     machineServices_.log.warn("start", "safe mode: %u faults in a row",
                               static_cast<unsigned>(crashGuard_.faultsInRow()));
     seams_.radio.forceOff();
-    const SleepPlan plan = SleepPlan::safeMode(infra_.platform().clock.nowMonotonicUs() + forcedSleepState_.pauseUs());
-    forcedSleepState_.markAndStepUp();
+    const uint64_t pauseUs = forcedBackoffUs(crashGuard_.safeModePauseStep());
+    const SleepPlan plan = SleepPlan::safeMode(infra_.platform().clock.nowMonotonicUs() + pauseUs);
+    forcedSleepState_.setMark();
     return plan;
 }
 

@@ -4,12 +4,17 @@
 
 namespace ubisum {
 
-// The forced/safe-mode sleep mark and backoff step, in RTC memory that is lost
-// on a reset (decision F4, G1). Held by reference so the owner decides where
-// the bytes live.
+// The forced-sleep mark and the backoff step of forced sleeps, in RTC memory:
+// it survives a deep sleep and is lost on a reset. Held by reference so the
+// owner decides where the bytes live.
+//
+// The step climbs from one forced sleep to the next, which follow one another
+// through deep sleeps. A safe-mode sleep sets only the mark: safe mode follows
+// resets, which this memory does not survive, so its pause comes from the
+// crash counter in flash.
 struct ForcedSleepData {
-    bool    mark       = false;  // Set before a forced / safe-mode sleep.
-    uint8_t backoffStep = 0;     // Index into the pause ladder.
+    bool    mark       = false;  // Set before a forced or safe-mode sleep.
+    uint8_t backoffStep = 0;     // Index into the pause ladder of forced sleeps.
 };
 
 class ForcedSleepState {
@@ -32,6 +37,9 @@ public:
         d_.backoffStep = 0;
     }
 
+    // Before a safe-mode sleep: the wake is then the recovery path. Written
+    // last, for the same reason as markAndStepUp().
+    void setMark() { d_.mark = true; }
     void clearMark() { d_.mark = false; }
     bool mark() const { return d_.mark; }
     uint8_t backoffStep() const { return d_.backoffStep; }

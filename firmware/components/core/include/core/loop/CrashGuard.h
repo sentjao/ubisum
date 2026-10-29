@@ -43,6 +43,10 @@ public:
     bool onStart(const StartFacts& facts);
 
     uint8_t faultsInRow() const { return d_.faultsInRow; }
+    // The step of the pause ladder for a safe-mode sleep: 0 at the threshold,
+    // one more for every fault in a row beyond it. The count lives in flash,
+    // so the pause grows through the resets of a fault loop.
+    uint8_t safeModePauseStep() const;
 
     static constexpr uint8_t  kSafeModeThreshold = 3;
     static constexpr uint16_t kFormatMagic = 0xC602;

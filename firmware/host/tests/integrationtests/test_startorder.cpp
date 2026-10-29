@@ -71,7 +71,7 @@ TEST(StartOrder, ThirdFaultInARowEndsTheStartInSafeMode) {
     EXPECT_EQ(a.startSteps, (Steps{"start facts read", "crash counter read"}));   // the record kept its life
     EXPECT_EQ(a.radio.forceOffCount, 1);
     EXPECT_TRUE(w.forcedSleep.mark);
-    EXPECT_EQ(w.forcedSleep.backoffStep, 1);
+    EXPECT_EQ(w.forcedSleep.backoffStep, 0);   // the ladder of forced sleeps is not touched
     EXPECT_EQ(a.faults.count(FaultKind::SafeMode), 1);
     EXPECT_EQ(a.faults.lastDetail(FaultKind::SafeMode), 3);
     ASSERT_TRUE(w.crashCounter.stored.has_value());
@@ -127,4 +127,28 @@ TEST(StartOrder, UrgentFaultOfADeepSleepWakeIsReported) {
     EXPECT_TRUE(b.faultPort.nonEmpty());
     b.settle();
     EXPECT_GE(b.countOf(MessageType::FaultReport), 1);
+}
+
+// A fault loop: every normal attempt after a safe-mode pause panics again.
+// Each panic is a reset, which RTC memory does not survive; the pause still
+// grows, as it comes from the count in flash.
+TEST(StartOrder, SafeModePauseGrowsThroughTheResetsOfAFaultLoop) {
+    World w;
+    for (int i = 0; i < 2; ++i)
+    {
+        w.loseRtc();
+        Assembly a{w, Assembly::resetInfo(ResetReason::Panic), {}};
+    }
+    for (uint8_t step = 0; step < kForcedBackoffCount + 1; ++step)
+    {
+        w.loseRtc();
+        {
+            Assembly a{w, Assembly::resetInfo(ResetReason::Panic), {}};
+            ASSERT_TRUE(a.startPlan.has_value());
+            EXPECT_EQ(a.startPlan->wakeAtUs(), w.clock.now + forcedBackoffUs(step)) << "step " << int(step);
+            w.clock.now = *a.startPlan->wakeAtUs();
+        }
+        Assembly attempt{w, Assembly::deepSleepWake(), {}};   // the wake: one normal attempt
+        ASSERT_FALSE(attempt.startPlan.has_value());
+    }
 }

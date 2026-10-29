@@ -204,3 +204,25 @@ TEST(CrashGuard, UnreadableStoreGivesUrgentFaultAndNoSafeMode) {
     EXPECT_EQ(f.faults.lastDetail(FaultKind::StorageReadFailed), 0x1102);
     EXPECT_TRUE(isProtectionDegrading(FaultKind::StorageReadFailed));
 }
+
+// The safe-mode pause steps up with every fault in a row beyond the threshold.
+TEST(CrashGuard, SafeModePauseStepFollowsTheCount) {
+    Fix f;
+    f.storeCount(2);
+    EXPECT_TRUE(f.cg.onStart(Fix::facts(ResetReason::Panic)));
+    EXPECT_EQ(f.cg.safeModePauseStep(), 0);
+    EXPECT_TRUE(f.nextStart(Fix::facts(ResetReason::Watchdog)));
+    CrashGuard again{f.store, f.faults, f.forced};
+    EXPECT_TRUE(again.onStart(Fix::facts(ResetReason::Panic)));
+    EXPECT_EQ(again.safeModePauseStep(), 2);
+    EXPECT_EQ(f.fsd.backoffStep, 0);
+}
+
+TEST(CrashGuard, SafeModePauseStepAtTheCeilingOfTheCount) {
+    Fix f;
+    f.storeCount(0xFF);
+    EXPECT_TRUE(f.cg.onStart(Fix::facts(ResetReason::Panic)));
+    EXPECT_EQ(f.cg.faultsInRow(), 0xFF);
+    EXPECT_EQ(f.cg.safeModePauseStep(), 0xFF - CrashGuard::kSafeModeThreshold);
+    EXPECT_EQ(forcedBackoffUs(f.cg.safeModePauseStep()), forcedBackoffUs(kForcedBackoffCount - 1));
+}

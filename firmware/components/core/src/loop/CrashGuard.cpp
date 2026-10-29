@@ -91,6 +91,13 @@ void CrashGuard::saveIfChanged(const CrashGuardData& stored)
     faults_.record(FaultKind::StorageWriteFailed, static_cast<uint16_t>(code));
 }
 
+uint8_t CrashGuard::safeModePauseStep() const
+{
+    if (d_.faultsInRow <= kSafeModeThreshold)
+        return 0;
+    return static_cast<uint8_t>(d_.faultsInRow - kSafeModeThreshold);
+}
+
 bool CrashGuard::onStart(const StartFacts& facts)
 {
     if (!load())
