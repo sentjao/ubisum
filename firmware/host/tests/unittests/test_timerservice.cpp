@@ -6,6 +6,11 @@
 #include "core/loop/TimerService.h"
 #include "LoopFakes.h"
 #include <gtest/gtest.h>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
 
 using namespace ubisum;
 
@@ -426,8 +431,10 @@ TEST(TimerService, ElapsedIsNeverNegative)
 
 // The pass lays out at deadline - 60 ms, outside the 50 ms tolerance:
 // nothing. The pass then takes 15 ms; when the loop asks for its wait, the
-// entry has ripened but is not laid out. It must still end the wait -- with a
-// moment in the past, one tick -- or nothing would wake the loop for it.
+// entry counts as expired by the tolerance (deadline - 45 ms -- still 45 ms
+// ahead on the clock, not in the past) but is not laid out. It must still end
+// the wait, or nothing would wake the loop for it. A deadline truly in the
+// past is the next test.
 TEST(TimerService, EntryRipeningAfterTheLayoutStillEndsTheWait)
 {
     Fix f;
@@ -464,4 +471,169 @@ TEST(TimerService, OwnerBusyBetweenTwoLooksRestartsTheFreeCount)
     f.r.clock.now = 12 * kSec + kStaleEntryUs + 1;
     f.ts.layoutExpired();
     EXPECT_EQ(f.stale(), 1);                         // truly free 10 s without taking: its bug
+}
+
+// An entry not laid out stays in the wait however long ago its deadline was:
+// a deadline in the past is no reason to drop it. Only a lay-out removes it.
+// The query reads no clock, so it cannot filter by "now".
+TEST(TimerService, LongOverdueEntryNotLaidOutStillEndsTheWait)
+{
+    Fix f;
+    f.ts.arm(TimerType::Gnss, kSec);
+    f.r.clock.now = 86400 * kSec;                    // a day late, no pass in between
+    const int reads = f.r.clock.reads.load();
+    EXPECT_EQ(f.ts.nextLayoutDeadline(), std::optional<uint64_t>{kSec});
+    EXPECT_EQ(f.r.clock.reads.load(), reads);
+}
+
+// --- an arm from another task against the loop's wait, on real threads ------
+
+namespace {
+
+// The latching wake signal of the host, with a long bound: a lost ring shows
+// as wokeByRing == false, not as a hang.
+class LatchedWake : public HostWakeSignal {
+public:
+    LatchedWake() : HostWakeSignal(std::chrono::seconds(2)) {}
+};
+
+// Holds the producer inside ring() until the test releases it, so the loop
+// can read the table between the ring and the end of arm().
+class ProducerHeldInRing : public IWakeSignal {
+public:
+    HostWakeSignal latch{std::chrono::seconds(2)};
+    std::atomic<bool> timedOut{false};
+
+    void ring() override
+    {
+        latch.ring();
+        std::unique_lock<std::mutex> guard(mutex_);
+        if (!released_.wait_for(guard, std::chrono::seconds(2), [&] { return proceed_; }))
+        {
+            timedOut = true;
+        }
+    }
+
+    void waitUntil(std::optional<uint64_t> target) override
+    {
+        latch.waitUntil(target);
+    }
+
+    void releaseProducer()
+    {
+        {
+            std::lock_guard<std::mutex> guard(mutex_);
+            proceed_ = true;
+        }
+        released_.notify_one();
+    }
+
+private:
+    std::mutex mutex_;
+    std::condition_variable released_;
+    bool proceed_ = false;
+};
+
+// A timer service whose task identity is the real thread. Its own wake signal
+// is used only by the timer service, so the owner's operation rings (on its
+// separate signal) cannot hide a missing arm ring.
+template<class Wake>
+struct ThreadedFix {
+    ActivityRig        r;
+    ThreadTaskIdentity tasks;
+    TimerTableData     data;
+    HostLock           lock;
+    FakePortLock       plock;
+    TypeSetPort        port{plock};
+    Wake               wake;
+    TimerService       ts{TimerServiceDeps{data, lock, port, wake, r.clock, r.faults, tasks}};
+    HostLock           ownerLock;
+    JobOwner           owner{r.deps, ownerLock, ts};
+
+    ThreadedFix()
+    {
+        ts.bindOwner(ServiceTimer::BatteryCheck, owner, owner);
+        owner.start();
+        ts.clearOnResetPath();
+        ts.start();
+    }
+
+    // The owner arms its job inside its own operation, on the calling thread.
+    void armFromOwner(uint64_t delayUs)
+    {
+        owner.run(OperationKind::BatteryCheck, 10 * kSec, [&](OpToken)
+        {
+            ts.arm(ServiceTimer::BatteryCheck, delayUs);
+        });
+    }
+};
+
+}  // namespace
+
+// The service arms before the loop starts its wait: the ring is latched and
+// that wait ends at once.
+TEST(TimerService, ArmFromAnotherTaskBeforeTheWaitIsLatched)
+{
+    for (const uint64_t delay : {uint64_t{0}, 5 * kSec})
+    {
+        for (int i = 0; i < 8; ++i)
+        {
+            SCOPED_TRACE(i);
+            ThreadedFix<LatchedWake> f;
+            const std::optional<uint64_t> oldTarget = f.ts.nextLayoutDeadline();
+            ASSERT_FALSE(oldTarget.has_value());
+            std::thread producer([&] { f.armFromOwner(delay); });
+            producer.join();
+            f.wake.waitUntil(oldTarget);
+            EXPECT_TRUE(f.wake.wokeByRing);
+            EXPECT_EQ(f.ts.nextLayoutDeadline(), std::optional<uint64_t>{delay});
+            EXPECT_EQ(f.r.faults.countContract(ContractId::ArmOutsideLoopOrBusy), 0);
+        }
+    }
+}
+
+// The service arms while the loop already waits: the ring wakes it.
+TEST(TimerService, ArmFromAnotherTaskWhileTheLoopWaitsWakesIt)
+{
+    for (int i = 0; i < 8; ++i)
+    {
+        SCOPED_TRACE(i);
+        ThreadedFix<LatchedWake> f;
+        const std::optional<uint64_t> oldTarget = f.ts.nextLayoutDeadline();
+        std::atomic<bool> sawTheWait{false};
+        std::thread producer([&]
+        {
+            const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+            while (!f.wake.waiting && std::chrono::steady_clock::now() < limit)
+            {
+                std::this_thread::yield();
+            }
+            sawTheWait = f.wake.waiting.load();
+            if (sawTheWait)
+            {
+                f.armFromOwner(5 * kSec);
+            }
+        });
+        f.wake.waitUntil(oldTarget);
+        producer.join();
+        EXPECT_TRUE(sawTheWait);
+        EXPECT_TRUE(f.wake.wokeByRing);
+        EXPECT_EQ(f.ts.nextLayoutDeadline(), std::optional<uint64_t>{5 * kSec});
+    }
+}
+
+// The entry is in the table before the ring: a loop woken by the ring, reading
+// the table while the producer is still inside ring(), sees the new deadline.
+TEST(TimerService, ArmIsInTheTableBeforeItsRing)
+{
+    ThreadedFix<ProducerHeldInRing> f;
+    const std::optional<uint64_t> oldTarget = f.ts.nextLayoutDeadline();
+    std::thread producer([&] { f.armFromOwner(5 * kSec); });
+    f.wake.waitUntil(oldTarget);
+    const std::optional<uint64_t> seen = f.ts.nextLayoutDeadline();
+    f.wake.releaseProducer();
+    producer.join();
+    EXPECT_TRUE(f.wake.latch.wokeByRing);
+    EXPECT_FALSE(f.wake.timedOut);
+    EXPECT_EQ(seen, std::optional<uint64_t>{5 * kSec});
 }

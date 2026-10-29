@@ -19,14 +19,14 @@ public:
     virtual std::optional<uint64_t> nextDeadline() const = 0;
 };
 
-// The loop's line in every pass (spec 7, decision J2): lay out what expired by
-// IClock, then check entries the owner was told about and, while free, did not
-// take (J3, L1). The loop is the only one that lays out while awake: there is
-// no separate alarm, the loop's own wait ends at the next lay-out deadline.
+// The loop's line in every pass: lay out what expired by IClock, then check
+// entries the owner was told about and, while free, did not take. The loop is
+// the only one that lays out while awake: there is no separate alarm, the
+// loop's own wait ends at the next lay-out deadline.
 //
 // layoutExpired() takes no moment: the timer service reads the clock itself,
 // under its own mutex, as every other writer of its moments does. A moment read
-// earlier by the loop could be older than one another task just stored (P1).
+// earlier by the loop could be older than one another task just stored.
 class ITimerLayout : Interface {
 public:
     virtual ~ITimerLayout() = default;

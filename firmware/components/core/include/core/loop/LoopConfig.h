@@ -28,7 +28,7 @@ inline constexpr uint64_t elapsedUs(uint64_t nowUs, uint64_t sinceUs)
 inline constexpr uint64_t kMinSleepUs = secondsToUs(1);
 
 // A timer entry counts as expired a little before its deadline, to absorb the
-// rounding between the loop's tick-based wait and the RTC clock (decision F8, H3).
+// rounding between the loop's tick-based wait and the RTC clock.
 inline constexpr uint64_t kExpiryToleranceUs = 50'000;  // 50 ms
 
 // Awake limits per position (decision F1, F6). Idle: awake with nothing busy.

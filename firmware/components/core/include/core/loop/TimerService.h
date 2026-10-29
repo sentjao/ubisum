@@ -21,18 +21,18 @@ struct TimerServiceDeps {
     ILock&               lock;    // The service's mutex.
     TypeSetPort&         port;    // The timer port.
     IWakeSignal&         wake;
-    const IClock&        clock;   // The one clock of deadlines (F8, H3).
+    const IClock&        clock;   // The one monotonic clock all deadlines are measured on.
     IFaultSink&          faults;
     const ITaskIdentity& tasks;
 };
 
-// The timers of the machine and the periodic jobs of the services in one table
-// (event loop spec 8, 5.7; decisions F3, G14, H3, I4, I6, J2, J3, L1, L5,
-// L6). A source of events, like a sensor. The table is the single source of
+// The timers of the machine and the periodic jobs of the services in one
+// table. A source of events, like a sensor. The table is the single source of
 // truth about deadlines.
 //
 // Lay-out of what expired (start(), layoutExpired()): in deadline order, Gnss
-// before IncidentTx on a tie (HLD B.2), then by id.
+// before IncidentTx on a tie (the position goes out before the incident
+// message that carries it), then by id.
 //   - a machine entry not yet in the port -> into the timer port;
 //   - a service entry not yet notified    -> its owner's onServiceTimerDue(),
 //     called after the mutex is released.
@@ -46,17 +46,19 @@ struct TimerServiceDeps {
 // loop task needs no ring: the loop computes its next wait after it.
 //
 // Untaken entries (checked in layoutExpired()):
-//   - machine: not consumed for kStaleEntryUs after the first lay-out -- an
-//     H2 violation (the loop takes an event within a pass, so 10 s in the port
-//     is impossible otherwise);
+//   - machine: not consumed for kStaleEntryUs after the first lay-out. The
+//     machine consumes every Timer event in the handle() that takes it, and the
+//     loop takes an event within a pass, so 10 s in the port means a bug;
 //   - service: notified, and its owner FREE for kStaleEntryUs without a break
-//     (freeSinceUs: the first moment the owner was seen free after the notice,
-//     L1; restarted when the owner's operationsStarted() moved, P4).
-//   -> StaleTimerEntry once (detail: entry id), the entry is dropped (J3).
+//     (freeSinceUs: the first moment the owner was seen free after the notice;
+//     restarted when the owner's operationsStarted() moved, because an
+//     operation in between means the owner was not idle).
+//   -> StaleTimerEntry once (detail: entry id), the entry is dropped, so a
+//     broken owner cannot keep the device awake.
 //
-// Who arms (I6): the loop task, or the owner inside its own operation. The loop
+// Who arms: the loop task, or the owner inside its own operation. The loop
 // task is the task that constructs this object -- app_main, which later runs
-// the loop (L6) -- so arming before the loop is legal. A breach is recorded as
+// the loop -- so arming before the loop is legal. A breach is recorded as
 // ContractViolation(ArmOutsideLoopOrBusy) and the arm still happens.
 //
 // Lock order: this mutex -> the timer port's lock; this mutex -> an owner's
@@ -71,17 +73,19 @@ public:
     TimerService(const TimerService&) = delete;
     TimerService& operator=(const TimerService&) = delete;
 
-    // app_main, before start(): the static owner of each job (I4 p.6).
+    // app_main, before start(): the static owner of each job.
     void bindOwner(ServiceTimer t, IServiceTimerSink& sink, const ActivitySource& owner);
 
-    // Reset path (spec 6 step 7): the table is cleared explicitly.
+    // Reset path: the table is cleared explicitly, nothing survives a reset.
     void clearOnResetPath();
 
-    // Last among the services, before the machine starts (J10): lays out what
-    // expired during the sleep. Runs on the loop task, before the loop.
+    // Last among the services, before the machine starts, so every owner is
+    // ready for its notice: lays out what expired during the sleep. Runs on
+    // the loop task, before the loop.
     void start();
 
-    // ITimerLayout -- the loop's line (J2). Reads the clock under the mutex (P1).
+    // ITimerLayout -- the loop's line in every pass. Reads the clock under the
+    // mutex, so no stored notice moment is newer than the moment of the check.
     void layoutExpired() override;
     std::optional<uint64_t> nextLayoutDeadline() const override;
 
@@ -101,20 +105,19 @@ public:
     std::optional<uint64_t> nextDeadline() const override;
 
 private:
-    // RAM-only notice state of one entry (L1, L5, L7). Lost with RAM on a
-    // sleep: start() lays everything out again.
+    // RAM-only notice state of one entry. Lost with RAM on a sleep: start()
+    // lays everything out again.
     struct Notice {
         std::optional<uint64_t> notifiedAtUs;  // Machine: first lay-out.
         bool                    notified = false;  // Service: owner told.
         std::optional<uint64_t> freeSinceUs;   // Service: owner first seen free after the notice.
-        uint32_t                ownerStarts = 0; // Service: owner's operationsStarted() at freeSinceUs (P4).
+        uint32_t                ownerStarts = 0; // Service: owner's operationsStarted() at freeSinceUs.
     };
     struct Owner {
         IServiceTimerSink*    sink = nullptr;
         const ActivitySource* source = nullptr;
     };
     struct LayoutResult {
-        bool         posted = false;
         uint32_t     notifyMask = 0;  // Bit per ServiceTimer.
     };
 

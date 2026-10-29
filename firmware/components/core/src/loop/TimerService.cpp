@@ -7,7 +7,8 @@ namespace ubisum {
 
 namespace {
 
-// Lay-out order on equal deadlines: Gnss before IncidentTx (HLD B.2), then by id.
+// Lay-out order on equal deadlines: Gnss before IncidentTx (the position goes
+// out before the incident message that carries it), then by id.
 int tieRank(TimerEntryId id) {
     if (id == entryId(TimerType::Gnss)) return 0;
     if (id == entryId(TimerType::IncidentTx)) return 1;
@@ -59,7 +60,7 @@ void TimerService::layoutExpired() {
     {
         LockGuard g(lock_);
         // The clock is read here, under the mutex, like every other writer of
-        // the notice moments: no stored moment can be newer than this one (P1).
+        // the notice moments: no stored moment can be newer than this one.
         const uint64_t nowUs = clock_.nowMonotonicUs();
         r = layoutLocked(nowUs);
         dropped = staleCheckLocked(nowUs);
@@ -107,13 +108,17 @@ TimerService::LayoutResult TimerService::layoutLocked(uint64_t nowUs) {
         const TimerEntryId id = ids[i];
         Notice& note = notes_[id];
         if (isMachineEntry(id)) {
-            if (port_.put(machineOf(id))) r.posted = true;  // Dupe not put (G14).
-            if (!note.notifiedAtUs) note.notifiedAtUs = nowUs;  // First lay-out only (L1).
+            port_.put(machineOf(id));  // The port holds one notice per type; a duplicate is not put.
+            if (!note.notifiedAtUs)
+            {
+                note.notifiedAtUs = nowUs;  // The first lay-out starts the count of an untaken entry.
+            }
         } else {
-            if (note.notified) continue;  // Merged: one notice until taken (I4 p.5).
+            if (note.notified)
+                continue;  // One notice until the owner takes it.
             note.notified = true;
             const Owner& o = owners_[static_cast<size_t>(serviceOf(id))];
-            observeOwnerLocked(note, o.source, nowUs);  // An observation point of the owner (L1).
+            observeOwnerLocked(note, o.source, nowUs);  // Telling the owner is a look at it.
             r.notifyMask |= 1u << static_cast<size_t>(serviceOf(id));
         }
     }
@@ -128,9 +133,9 @@ uint32_t TimerService::staleCheckLocked(uint64_t nowUs) {
         bool stale = false;
         if (isMachineEntry(id)) {
             // Laid out and still not consumed long after the first lay-out:
-            // the machine broke H2 (it consumes every Timer in that handle()).
-            // While the breach lasts the entry is laid out again each pass --
-            // a program error, bounded by kStaleEntryUs (spec 8).
+            // the machine must consume every Timer event in the handle() that
+            // takes it. While the breach lasts the entry is laid out again each
+            // pass -- a program error, bounded by kStaleEntryUs.
             stale = note.notifiedAtUs && elapsedUs(nowUs, *note.notifiedAtUs) > kStaleEntryUs;
         } else if (note.notified) {
             const Owner& o = owners_[static_cast<size_t>(serviceOf(id))];
@@ -149,7 +154,7 @@ uint32_t TimerService::staleCheckLocked(uint64_t nowUs) {
     return dropped;
 }
 
-// One look at the owner of a notified job (J3, L1, P4). Busy: the count stops,
+// One look at the owner of a notified job. Busy: the count stops,
 // it will take the entry when done. Free: the count runs from the first moment
 // it was seen free -- unless it started an operation since that moment, which
 // means it was busy in between although both looks saw it free; then the count
@@ -228,7 +233,10 @@ void TimerService::cancel(TimerType type) {
 void TimerService::cancelAll() {
     LockGuard g(lock_);
     table_.cancelAllMachine();
-    for (size_t i = 0; i < kTimerTypeCount; ++i) resetNotice(static_cast<TimerEntryId>(i));
+    for (size_t i = 0; i < kTimerTypeCount; ++i)
+    {
+        resetNotice(static_cast<TimerEntryId>(i));
+    }
 }
 
 bool TimerService::isArmed(TimerType type) const {
@@ -239,7 +247,7 @@ bool TimerService::isArmed(TimerType type) const {
 bool TimerService::consume(TimerType type) {
     LockGuard g(lock_);
     const bool r = table_.disarmIfExpired(type, clock_.nowMonotonicUs());
-    resetNotice(entryId(type));  // At any outcome (L5).
+    resetNotice(entryId(type));  // At any outcome: a stale or taken entry starts afresh.
     return r;
 }
 
@@ -250,7 +258,7 @@ void TimerService::arm(ServiceTimer t, uint64_t delayUs) {
     {
         LockGuard g(lock_);
         table_.arm(entryId(t), clock_.nowMonotonicUs() + delayUs);
-        resetNotice(entryId(t));  // A re-armed entry is notified afresh (L5).
+        resetNotice(entryId(t));  // A re-armed entry is notified afresh.
     }
     ringIfArmedFromAnotherTask();
 }
@@ -264,7 +272,7 @@ void TimerService::cancel(ServiceTimer t) {
 bool TimerService::consume(ServiceTimer t) {
     LockGuard g(lock_);
     const bool r = table_.disarmIfExpired(entryId(t), clock_.nowMonotonicUs());
-    resetNotice(entryId(t));  // At any outcome (L5).
+    resetNotice(entryId(t));  // At any outcome: a stale or taken entry starts afresh.
     return r;
 }
 

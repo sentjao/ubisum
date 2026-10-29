@@ -574,3 +574,26 @@ TEST(MatrixLoopNotice, StaleNoticeIsIgnoredBeforeTheCell)
         }
     }
 }
+
+// A service job that re-arms itself inside the loop's wait rings the loop. The
+// virtual-time driver must honour that ring like the board does: the loop
+// recomputes its wait instead of the driver jumping to a moment it chose
+// before the re-arm. A one-second job over three seconds runs three times and
+// never ends up behind its deadline.
+TEST(Assembly, JobRearmedInsideTheWaitIsNotSkipped)
+{
+    World w;
+    Assembly::Options options;
+    options.externalPower = true;
+    options.batteryPeriodUs = kAsmSec;
+    Assembly a{w, Assembly::fresh(), options};
+    ASSERT_EQ(a.sm.state(), State::Setup);
+    const uint64_t begin = w.clock.now;
+    a.ts.arm(ServiceTimer::BatteryCheck, 0);
+    a.run(3 * kAsmSec);
+    EXPECT_GE(a.battery.measurements, 3);
+    const std::optional<uint64_t> pending = a.ts.nextLayoutDeadline();
+    ASSERT_TRUE(pending.has_value());
+    EXPECT_GT(*pending, w.clock.now);
+    EXPECT_EQ(w.clock.now, begin + 3 * kAsmSec);
+}

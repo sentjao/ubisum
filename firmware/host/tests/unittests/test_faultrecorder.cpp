@@ -184,11 +184,31 @@ TEST(FaultRecorder, ForeignFormatMagicStartsANewLife)
 {
     Fix f;
     f.fr().record(FaultKind::OperationTimeout, 2);
-    f.rec.magic = 0x55B1C0E7u;   // the previous format's magic
+    f.rec.magic = 0x55B1C0E7u;   // an older format's magic
     reseal(f.rec);
     f.boot();
     EXPECT_EQ(f.rec.recordId, 8u);
     EXPECT_FALSE(f.fr().hasOutstandingRows());
+}
+
+// The format just before this one: its reserved bytes still held a health
+// counter. A record left by that firmware, CRC intact, must not be read with
+// the new meaning: it starts a new life and the reserved bytes are clean.
+TEST(FaultRecorder, PreviousFormatRecordStartsANewLife)
+{
+    Fix f;
+    f.fr().record(FaultKind::OperationTimeout, 2);
+    f.rec.magic = 0x55B1C0F3u;
+    f.rec.live.reserved[0] = 42;   // the old counter's byte
+    reseal(f.rec);
+    f.boot();
+    EXPECT_EQ(f.rec.recordId, 8u);
+    EXPECT_EQ(f.rec.magic, 0x55B1C0F4u);
+    EXPECT_FALSE(f.fr().hasOutstandingRows());
+    for (const uint8_t byte : f.rec.live.reserved)
+    {
+        EXPECT_EQ(byte, 0);
+    }
 }
 
 // A record with a valid magic but a stale CRC, found after initialize() (open

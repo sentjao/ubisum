@@ -360,6 +360,8 @@ public:
             battery.serviceTask();          // The services' tasks run while the loop waits.
             if (ports.anyNonEmpty())
                 return;
+            if (fakeWake.takeRing())
+                return;                     // Rung during the wait: the loop recomputes it, no time passes.
             const std::optional<uint64_t> next = fakeWake.waits.back();
             if (!next || (stopAt && *next > *stopAt))
             {

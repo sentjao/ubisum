@@ -208,9 +208,10 @@ public:
     // make every later ordinary fault urgent.
     bool hasNewDegradingRows() const override;
 
-    // Format magics (I7). A2b: summary rows with ids, recordId, live and frozen
-    // counts with their own id, the degraded mask apart (A2b review) -- a new
-    // record magic. The health counter of early alarms is gone with the alarm;
+    // Format magics: a magic names the byte layout, so a record written by
+    // another firmware reads as foreign and starts a new life. Summary rows
+    // with ids, recordId, live and frozen counts with their own id, the
+    // degraded mask apart -- a new record magic. The health counter of early alarms is gone with the alarm;
     // its two bytes are reserved now -- a new record magic again. The
     // breadcrumb's format did not change.
     static constexpr uint32_t kRecordMagic = 0x55B1C0F4u;
