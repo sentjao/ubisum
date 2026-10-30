@@ -86,9 +86,10 @@ bool EspDeepSleep::tryDeepSleep(const SleepPlan& plan)
     }
     // The stream's buffer goes to the console drivers, and fsync waits until
     // each console has sent it: UART first, then USB Serial/JTAG. Only the USB
-    // wait has a bound: it gives up 50 ms after the last byte went out to the
-    // host. With no host it returns at once, but only after the chip has noticed
-    // the host is gone, so a cable pulled a moment ago still counts as connected.
+    // wait has a bound: it gives up 50 ms after the driver last managed to put
+    // data into the USB FIFO, which does not prove that the host received it.
+    // With no host it returns at once, but only after the chip has noticed the
+    // host is gone, so a cable pulled a moment ago still counts as connected.
     // The UART wait and the console locks have no bound of their own.
     fflush(stdout);
     fsync(fileno(stdout));

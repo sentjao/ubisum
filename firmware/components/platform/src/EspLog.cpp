@@ -8,8 +8,9 @@
 // One log level for the whole firmware, set in the build configuration: no
 // per-tag levels and no level changes at run time. The tag only labels the
 // line. The SDK then checks no tag and takes no lock to decide on a line.
-#if !CONFIG_LOG_TAG_LEVEL_IMPL_NONE || CONFIG_LOG_DYNAMIC_LEVEL_CONTROL
-#error "Logging: set LOG_TAG_LEVEL_IMPL_NONE and turn LOG_DYNAMIC_LEVEL_CONTROL off"
+// To allow a run-time level, change this decision here first.
+#if !CONFIG_LOG_TAG_LEVEL_IMPL_NONE || CONFIG_LOG_DYNAMIC_LEVEL_CONTROL || CONFIG_LOG_MASTER_LEVEL
+#error "One log level for the firmware: set LOG_TAG_LEVEL_IMPL_NONE, turn LOG_DYNAMIC_LEVEL_CONTROL and LOG_MASTER_LEVEL off (see EspLog.cpp)"
 #endif
 
 namespace ubisum {
