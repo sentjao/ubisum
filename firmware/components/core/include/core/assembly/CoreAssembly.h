@@ -95,6 +95,7 @@ private:
     LastSleepCheck      lastSleepCheck_;
 
     void logStartFacts();
+    void logCrashGuard(const CrashGuardDecision& decision);
     SleepPlan enterSafeMode();
 };
 

@@ -74,7 +74,11 @@ void enableAutomaticLightSleep(ILog& log)
     config.light_sleep_enable = true;
     const esp_err_t err = esp_pm_configure(&config);
     if (err == ESP_OK)
+    {
+        log.info(kTag, "light sleep enabled while the loop waits (cpu %d..%d MHz)", config.min_freq_mhz,
+                 config.max_freq_mhz);
         return;
+    }
     log.warn(kTag, "light sleep not enabled: %s", esp_err_to_name(err));
 }
 

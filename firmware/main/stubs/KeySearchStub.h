@@ -10,8 +10,8 @@ class KeySearchStub : public IMovementAuthorization {
 public:
     explicit KeySearchStub(ILog& log) : log_(log) {}
 
-    void requestCheck(AuthOp op) override { log_.info(kTag, "would search for a key, %u", static_cast<unsigned>(op)); }
-    void cancel(AuthOp op) override { log_.info(kTag, "would stop search %u", static_cast<unsigned>(op)); }
+    void requestCheck(AuthOp op) override { log_.info(kTag, "would search for a key, op %u", static_cast<unsigned>(op)); }
+    void cancel(AuthOp op) override { log_.info(kTag, "would stop the key search, op %u", static_cast<unsigned>(op)); }
 
 private:
     static constexpr const char* kTag = "key";

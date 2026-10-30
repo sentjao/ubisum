@@ -35,7 +35,7 @@ struct Fix {
     // A fresh guard over the same store: the next start.
     bool nextStart(const StartFacts& f) {
         CrashGuard next{store, faults, forced};
-        const bool safe = next.onStart(f);
+        const bool safe = next.onStart(f).safeMode;
         last = next.faultsInRow();
         return safe;
     }
@@ -48,7 +48,7 @@ struct Fix {
 TEST(CrashGuard, PanicCountsAsFaultAndIsWritten) {
     Fix f;
     f.storeCount(0);
-    EXPECT_FALSE(f.cg.onStart(Fix::facts(ResetReason::Panic)));
+    EXPECT_FALSE(f.cg.onStart(Fix::facts(ResetReason::Panic)).safeMode);
     EXPECT_EQ(f.cg.faultsInRow(), 1);
     EXPECT_EQ(f.storedCount(), 1);
     EXPECT_EQ(f.faults.count(FaultKind::PanicReset), 1);
@@ -66,7 +66,7 @@ TEST(CrashGuard, OrdinaryDeepSleepWakeResetsCountAndBackoff) {
     Fix f;
     f.storeCount(2);
     f.fsd.backoffStep = 3;
-    EXPECT_FALSE(f.cg.onStart(Fix::facts(ResetReason::DeepSleepWake)));
+    EXPECT_FALSE(f.cg.onStart(Fix::facts(ResetReason::DeepSleepWake)).safeMode);
     EXPECT_EQ(f.cg.faultsInRow(), 0);
     EXPECT_EQ(f.storedCount(), 0);
     EXPECT_EQ(f.fsd.backoffStep, 0);
@@ -87,7 +87,7 @@ TEST(CrashGuard, WakeAfterSafeModeGetsOneNormalAttempt) {
 TEST(CrashGuard, PowerCycleAtThresholdDoesNotRelockSafeMode) {
     Fix f;
     f.storeCount(3);
-    EXPECT_FALSE(f.cg.onStart(Fix::facts(ResetReason::PowerOn)));
+    EXPECT_FALSE(f.cg.onStart(Fix::facts(ResetReason::PowerOn)).safeMode);
     EXPECT_EQ(f.cg.faultsInRow(), 3);
 }
 
@@ -104,7 +104,7 @@ TEST(CrashGuard, BrownoutAndSoftwareRestartAreNotFaults) {
 TEST(CrashGuard, OtaRebootKeepsTheCount) {
     Fix f;
     f.storeCount(2);
-    EXPECT_FALSE(f.cg.onStart(Fix::facts(ResetReason::OtaReboot, kImageB, /*pending*/ true)));
+    EXPECT_FALSE(f.cg.onStart(Fix::facts(ResetReason::OtaReboot, kImageB, /*pending*/ true)).safeMode);
     EXPECT_EQ(f.cg.faultsInRow(), 2);
     EXPECT_EQ(f.store.stored->ownerImage, kImageA);
     EXPECT_EQ(f.store.saves, 0);
@@ -113,7 +113,7 @@ TEST(CrashGuard, OtaRebootKeepsTheCount) {
 TEST(CrashGuard, SameImageKeepsTheCount) {
     Fix f;
     f.storeCount(2, kImageA);
-    EXPECT_FALSE(f.cg.onStart(Fix::facts(ResetReason::PowerOn, kImageA)));
+    EXPECT_FALSE(f.cg.onStart(Fix::facts(ResetReason::PowerOn, kImageA)).safeMode);
     EXPECT_EQ(f.cg.faultsInRow(), 2);
 }
 
@@ -122,7 +122,7 @@ TEST(CrashGuard, SameImageKeepsTheCount) {
 TEST(CrashGuard, ConfirmedOtherImageTakesOverWithZero) {
     Fix f;
     f.storeCount(2, kImageA);
-    EXPECT_FALSE(f.cg.onStart(Fix::facts(ResetReason::Panic, kImageB)));
+    EXPECT_FALSE(f.cg.onStart(Fix::facts(ResetReason::Panic, kImageB)).safeMode);
     EXPECT_EQ(f.cg.faultsInRow(), 1);   // the new image's own first fault
     ASSERT_TRUE(f.store.stored.has_value());
     EXPECT_EQ(f.store.stored->ownerImage, kImageB);
@@ -132,7 +132,7 @@ TEST(CrashGuard, ConfirmedOtherImageTakesOverWithZero) {
 TEST(CrashGuard, ImageWaitingToBeConfirmedDoesNotTakeOver) {
     Fix f;
     f.storeCount(2, kImageA);
-    EXPECT_TRUE(f.cg.onStart(Fix::facts(ResetReason::Panic, kImageB, /*pending*/ true)));
+    EXPECT_TRUE(f.cg.onStart(Fix::facts(ResetReason::Panic, kImageB, /*pending*/ true)).safeMode);
     EXPECT_EQ(f.store.stored->ownerImage, kImageA);
 }
 
@@ -140,14 +140,14 @@ TEST(CrashGuard, ImageWaitingToBeConfirmedDoesNotTakeOver) {
 TEST(CrashGuard, NormalStartAtZeroWritesNothing) {
     Fix f;
     f.storeCount(0);
-    EXPECT_FALSE(f.cg.onStart(Fix::facts(ResetReason::PowerOn)));
-    EXPECT_FALSE(f.cg.onStart(Fix::facts(ResetReason::DeepSleepWake)));
+    EXPECT_FALSE(f.cg.onStart(Fix::facts(ResetReason::PowerOn)).safeMode);
+    EXPECT_FALSE(f.cg.onStart(Fix::facts(ResetReason::DeepSleepWake)).safeMode);
     EXPECT_EQ(f.store.saves, 0);
 }
 
 TEST(CrashGuard, AbsentRecordStartsFromZeroAndIsWritten) {
     Fix f;
-    EXPECT_FALSE(f.cg.onStart(Fix::facts(ResetReason::PowerOn)));
+    EXPECT_FALSE(f.cg.onStart(Fix::facts(ResetReason::PowerOn)).safeMode);
     EXPECT_EQ(f.cg.faultsInRow(), 0);
     ASSERT_TRUE(f.store.stored.has_value());
     EXPECT_EQ(f.store.stored->formatMagic, CrashGuard::kFormatMagic);
@@ -159,7 +159,7 @@ TEST(CrashGuard, ForeignFormatStartsFromZero) {
     Fix f;
     f.storeCount(2);
     f.store.stored->formatMagic = 0x1234;
-    EXPECT_FALSE(f.cg.onStart(Fix::facts(ResetReason::Panic)));
+    EXPECT_FALSE(f.cg.onStart(Fix::facts(ResetReason::Panic)).safeMode);
     EXPECT_EQ(f.cg.faultsInRow(), 1);
     EXPECT_EQ(f.store.stored->formatMagic, CrashGuard::kFormatMagic);
 }
@@ -171,7 +171,7 @@ TEST(CrashGuard, WriteFailsFourTimesThenUrgentFault) {
     f.storeCount(0);
     f.store.failWrites = 100;
     f.store.writeError = 0x1105;
-    EXPECT_FALSE(f.cg.onStart(Fix::facts(ResetReason::Panic)));
+    EXPECT_FALSE(f.cg.onStart(Fix::facts(ResetReason::Panic)).safeMode);
     EXPECT_EQ(f.store.saves, CrashGuard::kWriteAttempts);
     EXPECT_EQ(f.cg.faultsInRow(), 1);
     EXPECT_EQ(f.faults.count(FaultKind::StorageWriteFailed), 1);
@@ -183,7 +183,7 @@ TEST(CrashGuard, WriteThatSucceedsOnRetryIsNoFault) {
     Fix f;
     f.storeCount(0);
     f.store.failWrites = 3;
-    EXPECT_FALSE(f.cg.onStart(Fix::facts(ResetReason::Panic)));
+    EXPECT_FALSE(f.cg.onStart(Fix::facts(ResetReason::Panic)).safeMode);
     EXPECT_EQ(f.store.saves, 4);
     EXPECT_EQ(f.storedCount(), 1);
     EXPECT_EQ(f.faults.count(FaultKind::StorageWriteFailed), 0);
@@ -205,15 +205,62 @@ TEST(CrashGuard, UnreadableStoreGivesUrgentFaultAndNoSafeMode) {
     EXPECT_TRUE(isProtectionDegrading(FaultKind::StorageReadFailed));
 }
 
+// A write that fails does not cancel what the faults decided: a genuine third
+// fault in a row enters safe mode by the count in RAM.
+TEST(CrashGuard, ThirdFaultWithFailedWriteStillEntersSafeMode) {
+    Fix f;
+    f.storeCount(2);
+    f.store.failWrites = 100;
+    f.store.writeError = 0x1105;
+    const CrashGuardDecision d = f.cg.onStart(Fix::facts(ResetReason::Panic));
+    EXPECT_TRUE(d.safeMode);
+    EXPECT_EQ(d.write, CrashGuardDecision::Write::Failed);
+    EXPECT_EQ(d.writeError, 0x1105);
+    EXPECT_EQ(f.cg.faultsInRow(), 3);
+    EXPECT_EQ(f.storedCount(), 2);
+    EXPECT_EQ(f.faults.count(FaultKind::StorageWriteFailed), 1);
+}
+
+// An unreadable store: the count starts from 0 and this start's fault is
+// still counted, but nothing is written and no safe mode follows.
+TEST(CrashGuard, UnreadableStoreCountsThisStartButNeverSafeMode) {
+    Fix f;
+    f.storeCount(2);
+    f.store.loadError = 0x1102;
+    const CrashGuardDecision d = f.cg.onStart(Fix::facts(ResetReason::Panic));
+    EXPECT_FALSE(d.safeMode);
+    EXPECT_TRUE(d.faulted);
+    EXPECT_EQ(d.read, CrashGuardDecision::Read::Failed);
+    EXPECT_EQ(d.readError, 0x1102);
+    EXPECT_EQ(d.write, CrashGuardDecision::Write::NotNeeded);
+    EXPECT_EQ(f.cg.faultsInRow(), 1);
+    EXPECT_EQ(f.store.saves, 0);
+    EXPECT_EQ(f.faults.count(FaultKind::PanicReset), 1);
+}
+
+// What the decision says about the store, for the start's log line.
+TEST(CrashGuard, DecisionTellsWhatWasReadAndWritten) {
+    Fix f;
+    const CrashGuardDecision first = f.cg.onStart(Fix::facts(ResetReason::PowerOn));
+    EXPECT_EQ(first.read, CrashGuardDecision::Read::Absent);
+    EXPECT_EQ(first.write, CrashGuardDecision::Write::Saved);   // a new owner is written
+    EXPECT_FALSE(first.faulted);
+
+    CrashGuard next{f.store, f.faults, f.forced};
+    const CrashGuardDecision second = next.onStart(Fix::facts(ResetReason::PowerOn));
+    EXPECT_EQ(second.read, CrashGuardDecision::Read::Found);
+    EXPECT_EQ(second.write, CrashGuardDecision::Write::NotNeeded);
+}
+
 // The safe-mode pause steps up with every fault in a row beyond the threshold.
 TEST(CrashGuard, SafeModePauseStepFollowsTheCount) {
     Fix f;
     f.storeCount(2);
-    EXPECT_TRUE(f.cg.onStart(Fix::facts(ResetReason::Panic)));
+    EXPECT_TRUE(f.cg.onStart(Fix::facts(ResetReason::Panic)).safeMode);
     EXPECT_EQ(f.cg.safeModePauseStep(), 0);
     EXPECT_TRUE(f.nextStart(Fix::facts(ResetReason::Watchdog)));
     CrashGuard again{f.store, f.faults, f.forced};
-    EXPECT_TRUE(again.onStart(Fix::facts(ResetReason::Panic)));
+    EXPECT_TRUE(again.onStart(Fix::facts(ResetReason::Panic)).safeMode);
     EXPECT_EQ(again.safeModePauseStep(), 2);
     EXPECT_EQ(f.fsd.backoffStep, 0);
 }
@@ -221,7 +268,7 @@ TEST(CrashGuard, SafeModePauseStepFollowsTheCount) {
 TEST(CrashGuard, SafeModePauseStepAtTheCeilingOfTheCount) {
     Fix f;
     f.storeCount(0xFF);
-    EXPECT_TRUE(f.cg.onStart(Fix::facts(ResetReason::Panic)));
+    EXPECT_TRUE(f.cg.onStart(Fix::facts(ResetReason::Panic)).safeMode);
     EXPECT_EQ(f.cg.faultsInRow(), 0xFF);
     EXPECT_EQ(f.cg.safeModePauseStep(), 0xFF - CrashGuard::kSafeModeThreshold);
     EXPECT_EQ(forcedBackoffUs(f.cg.safeModePauseStep()), forcedBackoffUs(kForcedBackoffCount - 1));

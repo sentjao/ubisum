@@ -7,7 +7,7 @@ CrashGuard::CrashGuard(ICrashCounterStore& store, IFaultSink& faults, ForcedSlee
 {
 }
 
-bool CrashGuard::load()
+void CrashGuard::load(CrashGuardDecision& decision)
 {
     const CrashCounterLoad loaded = store_.load();
     switch (loaded.outcome) {
@@ -15,20 +15,20 @@ bool CrashGuard::load()
             if (loaded.data.formatMagic == kFormatMagic)
             {
                 d_ = loaded.data;
-                return true;
+                decision.read = CrashGuardDecision::Read::Found;
+                return;
             }
             break;
         case CrashCounterLoad::Outcome::Absent:
             break;
         case CrashCounterLoad::Outcome::Failed:
             faults_.record(FaultKind::StorageReadFailed, static_cast<uint16_t>(loaded.errorCode));
-            d_ = CrashGuardData{};
-            d_.formatMagic = kFormatMagic;
-            return false;
+            decision.read = CrashGuardDecision::Read::Failed;
+            decision.readError = loaded.errorCode;
+            break;
     }
     d_ = CrashGuardData{};
     d_.formatMagic = kFormatMagic;
-    return true;
 }
 
 void CrashGuard::takeOverIfConfirmedImage(const StartFacts& facts)
@@ -77,7 +77,7 @@ bool CrashGuard::count(const StartFacts& facts)
     return false;
 }
 
-void CrashGuard::saveIfChanged(const CrashGuardData& stored)
+void CrashGuard::saveIfChanged(const CrashGuardData& stored, CrashGuardDecision& decision)
 {
     if (d_ == stored)
         return;
@@ -86,9 +86,14 @@ void CrashGuard::saveIfChanged(const CrashGuardData& stored)
     {
         code = store_.save(d_);
         if (code == 0)
+        {
+            decision.write = CrashGuardDecision::Write::Saved;
             return;
+        }
     }
     faults_.record(FaultKind::StorageWriteFailed, static_cast<uint16_t>(code));
+    decision.write = CrashGuardDecision::Write::Failed;
+    decision.writeError = code;
 }
 
 uint8_t CrashGuard::safeModePauseStep() const
@@ -98,18 +103,21 @@ uint8_t CrashGuard::safeModePauseStep() const
     return static_cast<uint8_t>(d_.faultsInRow - kSafeModeThreshold);
 }
 
-bool CrashGuard::onStart(const StartFacts& facts)
+CrashGuardDecision CrashGuard::onStart(const StartFacts& facts)
 {
-    if (!load())
+    CrashGuardDecision decision;
+    load(decision);
+    if (decision.read == CrashGuardDecision::Read::Failed)
     {
-        count(facts);
-        return false;
+        decision.faulted = count(facts);
+        return decision;
     }
     const CrashGuardData stored = d_;
     takeOverIfConfirmedImage(facts);
-    const bool faulted = count(facts);
-    saveIfChanged(stored);
-    return faulted && d_.faultsInRow >= kSafeModeThreshold;
+    decision.faulted = count(facts);
+    saveIfChanged(stored, decision);
+    decision.safeMode = decision.faulted && d_.faultsInRow >= kSafeModeThreshold;
+    return decision;
 }
 
 } // namespace ubisum

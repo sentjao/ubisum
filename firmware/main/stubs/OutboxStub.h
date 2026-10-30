@@ -3,6 +3,7 @@
 #include "core/ILog.h"
 #include "core/IOutbox.h"
 #include "core/Outbox.h"
+#include "core/ResetReason.h"
 #include "core/Types.h"
 
 namespace ubisum {
@@ -14,7 +15,19 @@ public:
 
     void enqueue(const OutboxItem& item) override
     {
-        log_.info(kTag, "would send %s in %s/%s", messageName(item.type), stateName(item.state),
+        if (item.type != MessageType::Hello)
+        {
+            log_.info(kTag, "would send %s in %s/%s", messageName(item.type), stateName(item.state),
+                      movementName(item.movement));
+            return;
+        }
+        if (item.helloReason == HelloReason::Reset)
+        {
+            log_.info(kTag, "would send Hello (%s, %s) in %s/%s", helloReasonName(item.helloReason),
+                      resetReasonName(item.resetReason), stateName(item.state), movementName(item.movement));
+            return;
+        }
+        log_.info(kTag, "would send Hello (%s) in %s/%s", helloReasonName(item.helloReason), stateName(item.state),
                   movementName(item.movement));
     }
     void requestSession() override { log_.info(kTag, "would open a session"); }
