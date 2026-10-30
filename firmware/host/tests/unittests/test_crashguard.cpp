@@ -189,8 +189,8 @@ TEST(CrashGuard, WriteThatSucceedsOnRetryIsNoFault) {
     EXPECT_EQ(f.faults.count(FaultKind::StorageWriteFailed), 0);
 }
 
-// A store that cannot be read: an urgent fault, a count of 0, no write and no
-// safe mode, however many faults the start brings.
+// A store that cannot be read: an urgent fault, the count starts from 0, no
+// write and no safe mode, however many faults the start brings.
 TEST(CrashGuard, UnreadableStoreGivesUrgentFaultAndNoSafeMode) {
     Fix f;
     f.storeCount(2);
@@ -219,6 +219,32 @@ TEST(CrashGuard, ThirdFaultWithFailedWriteStillEntersSafeMode) {
     EXPECT_EQ(f.cg.faultsInRow(), 3);
     EXPECT_EQ(f.storedCount(), 2);
     EXPECT_EQ(f.faults.count(FaultKind::StorageWriteFailed), 1);
+}
+
+// A third fault in a row whose write succeeds only on a retry: the count
+// reaches the threshold in RAM and in the store, safe mode follows, and the
+// errors of the failed attempts do not leak into the decision.
+TEST(CrashGuard, ThirdFaultWithWriteSucceedingOnRetryEntersSafeMode)
+{
+    for (int failedWrites = 1; failedWrites < CrashGuard::kWriteAttempts; ++failedWrites)
+    {
+        SCOPED_TRACE(failedWrites);
+        Fix f;
+        f.storeCount(2);
+        f.store.failWrites = failedWrites;
+        f.store.writeError = 0x1105;
+        const CrashGuardDecision d = f.cg.onStart(Fix::facts(ResetReason::Panic));
+        EXPECT_TRUE(d.safeMode);
+        EXPECT_TRUE(d.faulted);
+        EXPECT_EQ(d.read, CrashGuardDecision::Read::Found);
+        EXPECT_EQ(d.readError, 0);
+        EXPECT_EQ(d.write, CrashGuardDecision::Write::Saved);
+        EXPECT_EQ(d.writeError, 0);
+        EXPECT_EQ(f.cg.faultsInRow(), 3);
+        EXPECT_EQ(f.storedCount(), 3);
+        EXPECT_EQ(f.store.saves, failedWrites + 1);
+        EXPECT_EQ(f.faults.count(FaultKind::StorageWriteFailed), 0);
+    }
 }
 
 // An unreadable store: the count starts from 0 and this start's fault is

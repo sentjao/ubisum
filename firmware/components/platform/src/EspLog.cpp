@@ -1,6 +1,16 @@
 #include "platform/EspLog.h"
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "sdkconfig.h"
 #include <cstdio>
+
+// One log level for the whole firmware, set in the build configuration: no
+// per-tag levels and no level changes at run time. The tag only labels the
+// line. The SDK then checks no tag and takes no lock to decide on a line.
+#if !CONFIG_LOG_TAG_LEVEL_IMPL_NONE || CONFIG_LOG_DYNAMIC_LEVEL_CONTROL
+#error "Logging: set LOG_TAG_LEVEL_IMPL_NONE and turn LOG_DYNAMIC_LEVEL_CONTROL off"
+#endif
 
 namespace ubisum {
 
@@ -25,16 +35,19 @@ esp_log_level_t espLevelOf(LogLevel level)
 
 void EspLog::write(LogLevel level, const char* tag, const char* fmt, va_list args)
 {
-    // A line that would not be shown is not formatted either: in a release
-    // build the INFO lines cost nothing.
+    // A level above the build's maximum is rejected before this adapter
+    // formats anything; what the caller did to prepare the arguments is
+    // already spent.
     const esp_log_level_t espLevel = espLevelOf(level);
     if (espLevel > LOG_LOCAL_LEVEL)
         return;
-    if (espLevel > esp_log_level_get(tag))
-        return;
 
+    // Every line names the task that wrote it.
     char line[kLineLength];
-    vsnprintf(line, sizeof line, fmt, args);
+    const int prefix = snprintf(line, sizeof line, "[%s] ", pcTaskGetName(nullptr));
+    if (prefix < 0 || prefix >= static_cast<int>(sizeof line))
+        return;
+    vsnprintf(line + prefix, sizeof line - prefix, fmt, args);
     switch (level) {
         case LogLevel::Error:
             ESP_LOGE(tag, "%s", line);

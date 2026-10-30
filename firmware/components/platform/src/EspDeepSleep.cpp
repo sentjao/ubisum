@@ -84,9 +84,12 @@ bool EspDeepSleep::tryDeepSleep(const SleepPlan& plan)
         log_.warn(kTag, "deep sleep (%s): NO WAKE SOURCE, only a reset wakes the chip; not armed in this build: %s",
                   planName(plan.reason()), notArmed);
     }
-    // The stream's buffer goes to the console drivers; fsync then waits until
-    // the USB host has taken the last line (at most 50 ms, and not at all with
-    // no host attached). UART output is drained by the deep-sleep entry itself.
+    // The stream's buffer goes to the console drivers, and fsync waits until
+    // each console has sent it: UART first, then USB Serial/JTAG. Only the USB
+    // wait has a bound: it gives up 50 ms after the last byte went out to the
+    // host. With no host it returns at once, but only after the chip has noticed
+    // the host is gone, so a cable pulled a moment ago still counts as connected.
+    // The UART wait and the console locks have no bound of their own.
     fflush(stdout);
     fsync(fileno(stdout));
     esp_deep_sleep_start();

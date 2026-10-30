@@ -15,7 +15,8 @@ namespace ubisum {
 enum class LogLevel { Error, Warn, Info, Debug };
 
 // Bench log. In the field nobody reads it; diagnostics there are counters.
-// The level threshold is set at compile time by the implementation.
+// One level for the whole firmware, set at compile time by the
+// implementation. The tag only labels the line; it selects nothing.
 class ILog : Interface {
 public:
     virtual ~ILog() = default;

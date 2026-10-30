@@ -44,3 +44,9 @@ CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
 
 # Debug build: INFO. The release level is decided at the release stage.
 CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+
+# One log level for the whole firmware: no per-tag levels and no changes at
+# run time, so deciding on a line takes no lock and no lookup. The tag only
+# labels the line. EspLog does not compile with other settings.
+CONFIG_LOG_TAG_LEVEL_IMPL_NONE=y
+CONFIG_LOG_DYNAMIC_LEVEL_CONTROL=n

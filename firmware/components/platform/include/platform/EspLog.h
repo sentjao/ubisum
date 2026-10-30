@@ -4,8 +4,9 @@
 
 namespace ubisum {
 
-// The core's log on ESP-IDF's, with ESP-IDF's levels. A line longer than
-// kLineLength is cut.
+// The core's log on ESP-IDF's. One level for the whole firmware, set in the
+// build configuration; every line starts with the name of the task that wrote
+// it. A line longer than kLineLength, the task name included, is cut.
 class EspLog : public ILog {
 public:
     static constexpr size_t kLineLength = 200;
