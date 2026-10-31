@@ -74,11 +74,14 @@ TEST(Composition, DischargedOnChargerChecksEveryFiveMinutes) {
     EXPECT_EQ(a->sm.powerMode(), PowerMode::Depleted);
 }
 
-// J1: the job's deadline passes right after the plan; the service task comes after
-// close() and waits at the gate WITHOUT consuming -- the entry stays in RTC and
-// the sleep is planned for exactly that deadline, so it wakes at once: one extra
-// boot, nothing lost.
-TEST(Composition, JobAfterGateClosedIsNotLost) {
+// The power service's job falls due at the moment the sleep is planned for.
+// Closing the gate for that sleep leaves the job's entry untouched in the
+// timer table (RTC memory), and the plan wakes at its deadline, so the next
+// start hands the job to its owner again. The rest of the story is covered
+// elsewhere: an operation that comes after the gate closed waits there
+// without touching its fact (SleepGateThreads.OperationAfterCloseWaitsUntilOpen),
+// and a woken device runs the job (DischargedOnChargerChecksEveryFiveMinutes).
+TEST(Composition, ClosedGateLeavesTheJobEntryForTheWake) {
     World w;
     dischargedAndDead(w);
     const uint64_t t0 = w.clock.now;
