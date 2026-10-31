@@ -142,11 +142,21 @@ DTR и просыпается по обратному. В коде LilyGO это
    (значок корзины у каждого). Пока монитор жив, он держит COM-порт.
 2. Если плата спит: зажать **BOOT**, коротко нажать и отпустить **RST**,
    отпустить BOOT. Плата встанет в режим загрузки и ждёт.
-3. В терминале ESP-IDF:
+3. In the ESP-IDF terminal, from `firmware\build` (the chip stays in the
+   bootloader, so the first start is not spent before anyone watches; lesson 5):
    ```
-   idf.py -p COM8 flash monitor
+   python -m esptool --chip esp32s3 -p COM8 --after no-reset erase-flash
+   python -m esptool --chip esp32s3 -p COM8 -b 460800 --after no-reset write-flash "@flash_args"
    ```
-4. После заливки нажать **RST**.
+   Both end with `Staying in bootloader.` Leave out `erase-flash` to keep NVS
+   (binding, snapshot, counters). `"@flash_args"` in quotes: in PowerShell a bare
+   `@` means something else.
+4. From `firmware`: `idf.py -p <port> monitor --no-reset` (log to a file:
+   `Ctrl+T`, `Ctrl+L`). The port is the one the console is on: COM8 for USB,
+   the USB-UART adapter's port for UART0 (HW-3).
+5. Power cycle (USB unplugged for 5 s and plugged back in, no 18650 in the
+   holder): a real `PowerOn`. **RST** gives
+   a different reset reason, not `PowerOn`.
 
 Кнопкой «Build, Flash and Monitor» пользоваться не стоит: она разносит вывод
 по разным терминалам, и упавшая заливка остаётся незамеченной.
