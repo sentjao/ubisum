@@ -783,6 +783,17 @@ GND — чёрный, **VIN — красный**, **VOUT — коричневы�
 / `-Wsizeof-array-argument`, но на форме `char *resp` (в отличие от
 `char resp[]`) предупреждение срабатывает не всегда.
 
+**Flashing with a reset spends the first start unseen.** `idf.py … erase-flash
+flash` (and the VS Code "Build, Flash and Monitor" button) ends with esptool
+resetting the chip. The new firmware starts at once and runs its first start --
+after an erase, the only Setup → Guard with HELLO "binding" -- in about 0.4 s,
+then goes to deep sleep. The monitor opens the port only after that: the lines
+were printed, but nobody was listening yet. The reset reason of that start is
+not `PowerOn` either, and the next start is a deep-sleep wake, so the first
+start can only be seen again after another erase. Remedy: flash with
+`--after no-reset`, open the monitor with `--no-reset`, then a power cycle
+(lesson 5). Bench only: the product never starts under a programmer.
+
 ---
 
 ## Открытые вопросы

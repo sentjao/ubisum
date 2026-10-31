@@ -10,3 +10,6 @@ lessons/measurements/
 
 # Generated from sdkconfig.defaults by the build
 /sdkconfig
+
+# Monitor logs (idf.py monitor, Ctrl+T Ctrl+L writes log.<project>.<time>.txt here)
+/log.*
