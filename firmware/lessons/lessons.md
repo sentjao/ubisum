@@ -617,6 +617,105 @@ alive = modem_cmd("AT", resp, sizeof(resp), 500);
 
 ---
 
+## Lesson 5 — first run of the core on the board, over USB and on the PPK2 (31.10.2026)
+
+Firmware `708d9c1`, `ubisum.bin` 0x417f0, board checks FW-18…FW-21. The board is
+powered from USB, no 18650.
+
+### What was done
+
+1. `idf.py -p COM8 erase-flash flash`, then `idf.py -p COM8 monitor --no-reset`.
+   The flash ends with `Hard resetting via RTS pin`: the firmware started at once,
+   went to deep sleep, and COM8 was gone before the monitor started. The monitor
+   gives up if the port is missing at its start:
+   `could not open port '\\.\COM8': FileNotFoundError`. That first start after the
+   erase was spent unseen, and it was a reset, not a PowerOn.
+2. Second try, from `firmware\build`, so that the chip stays in the bootloader and
+   COM8 stays:
+   ```
+   python -m esptool --chip esp32s3 -p COM8 --after no-reset erase-flash
+   python -m esptool --chip esp32s3 -p COM8 -b 460800 --after no-reset write-flash "@flash_args"
+   ```
+   Both end with `Staying in bootloader.` (`"@flash_args"` in quotes: in PowerShell
+   a bare `@` means something else.) Then `idf.py -p COM8 monitor --no-reset` from
+   `firmware` connected; logging to a file with `Ctrl+T`, `Ctrl+L`. USB unplugged
+   for 5 s and plugged back in: a real PowerOn on a clean NVS.
+3. 07:19–07:31, two to three HEARTBEAT rounds (5 min in this build): the monitor
+   waited for the device to reconnect the whole time. The log file is 0 bytes.
+4. NVS read, nothing written: BOOT held, RST pressed and released, BOOT released
+   (download mode; the firmware does not run), then
+   ```
+   python -m esptool --chip esp32s3 -p COM8 --after no-reset read-flash 0x9000 0x6000 C:\src\ubisum\claude-sync\nvs-2026-10-31.bin
+   ```
+   (`nvs` is at 0x9000, size 0x6000, in the single-app partition table.) Parsed
+   with ESP-IDF's `components/nvs_flash/nvs_partition_tool/nvs_tool.py -d written -f text`.
+
+### What NVS shows (namespace `ubisum`)
+
+| Key | Content | Meaning |
+|---|---|---|
+| `faultlife` | 1 | The fault record in RTC memory was started once (the power-on start). |
+| `crashguard` | magic `0xc602`, `faultsInRow` 0, last reasons PowerOn ×3, owner image `2432f54ad847cb45` | Written once. No fault counted. The owner image is the first 8 bytes of the SHA-256 of `build\ubisum.elf` — this build. |
+| `snapshot` | format 1, Guard, Stopped, Normal, reasons {Bound}, primary Bound, incident 0, last incident 0, `lastCmdSeq` 0, not Depleted | Written twice: one older version is marked erased on the page, the current one is Guard. |
+
+### Conclusions
+
+- **The core ran on the board.** A clean start reached Guard with reason Bound and
+  saved its snapshot; CrashGuard saw no fault; nothing points to a crash loop or to
+  Depleted (which is the only path to `NO WAKE SOURCE`).
+- **The USB-Serial-JTAG monitor sees nothing of this firmware.** Every awake period
+  is shorter than the time the host needs to bring the USB device up (lesson 1: the
+  first 1–2 s are lost). The port never stayed long enough to be opened. Not to be
+  fixed in the firmware: a delay at start would cost battery on every wake. The
+  console for board checks is UART0 with a USB-UART adapter (HW-3).
+- **The HEARTBEAT wakes happen** — not visible in NVS (in Guard nothing is written
+  there by design, flash wear), but the PPK2 run below shows them.
+- **Flashing for a start check: always `--after no-reset`.** Otherwise the first
+  start after an erase happens before anyone watches.
+
+### PPK2 run: the wakes seen as current
+
+Same firmware, NVS left as above (snapshot Guard). USB disconnected, no 18650; PPK2
+in Source meter mode at 3900 mV on the 18650 holder contacts (brown VOUT on ⊕, black
+GND on ⊖), board switch ON, 10 kS/s. `DUT ON` 07:50:14, `DUT OFF` 08:30:40.
+Saved as `2026-10-31-heartbeat-708d9c1-3900mV.ppk2` (the app saves `.ppk2`; it was
+first saved into `claude-sync\` with a double extension `.ppk.ppk2`).
+
+| Quantity | Value |
+|---|---|
+| Sleep current | **2.70 mA** (lesson 1: 2.71 mA with the PMU left as it comes) |
+| Wakes in the recording | **7**, evenly spaced, all of the same shape; no extra wakes, no stuck-awake periods |
+| One wake, length | **≈ 0.40 s** |
+| One wake, selection of 798.5 ms around it | average 24.59 mA, max **87.50 mA**, charge **19.64 mC** |
+| One wake, charge without the sleep at its edges | **≈ 18.5 mC** (≈ 46 mA over 0.40 s) |
+| Sleep between two wakes | ≈ 2.70 mA × 300 s ≈ **810 mC** |
+
+Shape of a wake: a short step of ~30 mA (bootloader), a step of ~45 mA (application
+start), ~50–55 mA with ripple (the core's work), a peak of 87.5 mA, then a sharp drop
+to the sleep level.
+
+Findings:
+- **The timer wakes the chip, the core does its pass and the chip goes back to deep
+  sleep — 7 rounds in a row.** What the core did inside a wake (`handle
+  Timer(Heartbeat)`, `would send Heartbeat`) is still to be seen over UART (HW-3).
+- **This is why the USB monitor saw nothing:** awake for ~0.4 s, while the host
+  needs 1–2 s to bring the USB device up.
+- **Sleep costs ~44 times more than a wake** at a 5-min HEARTBEAT with the PMU left as
+  it comes. The saving is in the PMU rails (power service, FW-39; lesson 2:
+  2.71 → 0.38 mA), not in making the core faster.
+- No power-on spike in the recording, and the PWR press at Start changed nothing
+  visible: the board seems to have powered on by itself when the PPK2 output was
+  enabled, before the recording started. This contradicts the section "Железо: что надо знать"
+  (on battery: switch ON, then hold PWR two seconds) — to check: record from before
+  `Enable power output` and do not press PWR.
+- Small bumps about once a second in the sleep current (2.6–3.5 mA) are far too small
+  for a chip wake; most likely the PMU's own periodic work. Not investigated.
+- Open: the exact interval between wakes (RTC RC-clock accuracy). The Power Profiler
+  view could not be widened to two wakes; over UART it comes from the `wake at rtc`
+  and `rtc X s` lines to the millisecond.
+
+---
+
 ## Грабли
 
 Каждая стоила не меньше часа.
