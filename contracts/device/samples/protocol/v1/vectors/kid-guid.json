@@ -1,0 +1,6 @@
+{
+  "dotnet_to_byte_array_wrong": "71de577e00ce00408000000000000001",
+  "note": "the wire carries the bytes as the text reads; .NET: ToByteArray(bigEndian: true)",
+  "text": "7e57de71-ce00-4000-8000-000000000001",
+  "wire_rfc9562": "7e57de71ce0040008000000000000001"
+}

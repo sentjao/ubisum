@@ -1,0 +1,5 @@
+# The contract's samples are compared byte for byte: never convert their line endings.
+contracts/device/samples/** -text
+# Generated files are compared with a fresh regeneration, which writes LF.
+contracts/device/nanopb/** text eol=lf
+firmware/components/protocol/generated/** text eol=lf

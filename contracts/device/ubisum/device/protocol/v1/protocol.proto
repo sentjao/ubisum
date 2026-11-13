@@ -1,0 +1,663 @@
+syntax = "proto3";
+
+package ubisum.device.protocol.v1;
+
+import "buf/validate/validate.proto";
+
+// Rules for every field: every single value is optional and
+// "no value" means "not set"; numbers start at 1 and 0 is never a number;
+// absolute times are int64 seconds UTC (>= 2026-01-01, checked by the
+// validators); durations carry their unit in the name, 0 is legal.
+
+// One batch: the payload of a COSE_Sign1 signed with the device key.
+message Batch {
+  optional uint32 v = 1;                       // protocol version, POC 1
+  optional bytes device_id = 2                 // GUID, RFC 9562 order; = kid
+      [(buf.validate.field).bytes.len = 16];
+  optional uint32 boot_epoch = 3;              // grows on every chip reset
+  optional uint32 batch_id = 4;                // never repeats; field 4 in every version, for ever (the server's refusal probe reads it unverified)
+  optional uint32 last_cmd_seq = 5;            // L; not set before the first command
+  optional bytes config_hash = 6               // active configuration; not set before the first
+      [(buf.validate.field).bytes.len = 16];
+  optional uint32 reply_timeout_s = 7;         // how long the device waits for this reply
+  ReplyFaults reply_faults = 8;                // the reply-fault counter
+  repeated Item items = 9
+      [(buf.validate.field).repeated.max_items = 256];
+}
+
+// Faulty signed replies since the last fault-free one.
+message ReplyFaults {
+  optional uint32 count = 1;                   // always set; 0 = none since the last fault-free reply
+  optional ReplyFaultReason last_reason = 2;   // set exactly when count >= 1
+}
+
+enum ReplyFaultReason {
+  REPLY_FAULT_REASON_UNSPECIFIED = 0;
+  // class 2 — signed, but about another batch (the reply refused)
+  REPLY_FAULT_REASON_DEVICE_ID_MISMATCH = 1;
+  REPLY_FAULT_REASON_BATCH_MISMATCH = 2;
+  REPLY_FAULT_REASON_DIGEST_MISMATCH = 3;
+  // class 3 — signed, but breaking the contract (the reply refused)
+  REPLY_FAULT_REASON_BROKEN_FRAME = 4;
+  REPLY_FAULT_REASON_TOO_MANY_COMMANDS = 5;
+  REPLY_FAULT_REASON_INVALID_HEADER = 6;
+  REPLY_FAULT_REASON_VERSION_MISMATCH = 7;
+  // partial faults — the reply used without that part
+  REPLY_FAULT_REASON_SERVER_TIME_INVALID = 8;
+  REPLY_FAULT_REASON_CMD_SEQ_NOT_ASCENDING = 9;
+  REPLY_FAULT_REASON_FAULT_ACK_INVALID = 10;
+  REPLY_FAULT_REASON_CMD_SEQ_MISSING = 11;      // a command without cmd_seq, or with 0
+}
+
+// One item: a common header and exactly one body.
+message Item {
+  optional uint32 seq = 1;                     // unique for ever; gaps are normal
+  optional int64 ts_unix_s = 2;                // UTC; not set if the clock is unknown
+  optional uint32 sync_age_s = 3;              // set exactly when ts_unix_s is set
+  optional uint64 age_ms = 4;                  // monotonic age; not set if created before the last power-on
+  optional uint32 incident_id = 5;             // the incident the item belongs to
+  // Numbers 6-9 stay free for future header fields (one-byte tags); the bodies start at 10.
+
+  oneof body {
+    Location position = 10;                    // a track point
+    StatusReport heartbeat = 11;
+    CommandAck ack = 12;
+    CommandNack nack = 13;
+    IncidentStart incident_start = 14;
+    IncidentClosed incident_closed = 15;
+    Tamper tamper = 16;
+    Hello hello = 17;                          // a status report with the HELLO reason
+    StatusReport battery_dead = 18;
+    OtaReport ota_report = 19;
+    OtaRolledBack ota_rolled_back = 20;
+    FaultReport fault_report = 21;
+  }
+}
+
+
+// One reply: the payload of a COSE_Sign1 signed with the cloud key.
+// Either an acknowledgement (ack_batch) or a whole-batch refusal (refused_batch).
+message Reply {
+  optional uint32 v = 1;                       // the device's own version
+  optional bytes device_id = 2                 // the batch's kid; binding; field 2 in every version
+      [(buf.validate.field).bytes.len = 16];
+  optional bytes batch_digest = 3              // of the batch answered; binding; field 3 in every version
+      [(buf.validate.field).bytes.len = 16];
+  optional uint32 ack_batch = 4;               // exactly one of ack_batch / refused_batch
+  optional uint32 refused_batch = 5;
+  optional BatchRefusalReason refusal_reason = 6;   // set exactly when refused_batch is set
+  optional int64 server_time_unix_s = 7;       // the device's clock; required in an acknowledgement and a refusal
+  FaultAck fault_ack = 8;                      // acknowledgement only (ignored in a refusal)
+  repeated Command commands = 9                // acknowledgement only (ignored in a refusal); strictly ascending cmd_seq
+      [(buf.validate.field).repeated.max_items = 16];
+}
+
+enum BatchRefusalReason {
+  BATCH_REFUSAL_REASON_UNSPECIFIED = 0;
+  BATCH_REFUSAL_REASON_UNKNOWN_DEVICE = 1;
+  BATCH_REFUSAL_REASON_BLOCKED = 2;
+  BATCH_REFUSAL_REASON_BAD_SIGNATURE = 3;
+  BATCH_REFUSAL_REASON_UNSUPPORTED_VERSION = 4;
+  BATCH_REFUSAL_REASON_DEVICE_MISMATCH = 5;
+}
+
+// Fault-report rows the cloud has stored (including those stored before).
+message FaultAck {
+  optional uint32 record_id = 1;               // the device's fault-record life
+  repeated uint32 fault_ids = 2
+      [(buf.validate.field).repeated.max_items = 34];    // the fault report's rows + the accumulators' id + the degraded set's id
+}
+
+// One command: its number and exactly one body (the branch is the type).
+message Command {
+  optional uint32 cmd_seq = 1;                 // >= 1; strictly ascending within a reply
+  // Numbers 2-9 stay free for future command-header fields (one-byte tags); the bodies start at 10.
+  oneof body {
+    Stolen stolen = 10;
+    CloseIncident close_incident = 11;
+    CloseStolen close_stolen = 12;
+    SetConfig set_config = 13;
+    Ota ota = 14;
+  }
+}
+
+
+// ---------- The machine's position ----------
+
+enum MachineState {
+  MACHINE_STATE_UNSPECIFIED = 0;
+  MACHINE_STATE_SETUP = 1;
+  MACHINE_STATE_GUARD = 2;
+  MACHINE_STATE_CHECK = 3;
+  MACHINE_STATE_TRIP = 4;
+  MACHINE_STATE_INCIDENT = 5;
+  MACHINE_STATE_SERVICE = 6;
+}
+
+enum Movement {
+  MOVEMENT_UNSPECIFIED = 0;
+  MOVEMENT_STOPPED = 1;
+  MOVEMENT_MOVING = 2;
+  MOVEMENT_STOPPED_1_MIN = 3;                  // INCIDENT only
+}
+
+enum PowerMode {
+  POWER_MODE_UNSPECIFIED = 0;
+  POWER_MODE_NORMAL = 1;
+  POWER_MODE_DEPLETED = 2;
+}
+
+enum DepletedCause {
+  DEPLETED_CAUSE_UNSPECIFIED = 0;
+  DEPLETED_CAUSE_RESERVE = 1;                  // charge below the reserve
+  DEPLETED_CAUSE_BROWNOUTS = 2;                // a series of brownout resets
+}
+
+// One enum for the reasons of all states, as in the state machine.
+enum StateReason {
+  STATE_REASON_UNSPECIFIED = 0;
+  STATE_REASON_UNBOUND = 1;                    // SETUP
+  STATE_REASON_BOUND = 2;                      // GUARD
+  STATE_REASON_BOOT = 3;                       // GUARD
+  STATE_REASON_TRIP_ENDED = 4;                 // GUARD
+  STATE_REASON_SHORT_MOVEMENT = 5;             // GUARD
+  STATE_REASON_CLOSED_BY_OWNER = 6;            // GUARD, CHECK
+  STATE_REASON_OTA_FAILED = 7;                 // GUARD
+  STATE_REASON_CHARGED = 8;                    // GUARD
+  STATE_REASON_MOTION = 9;                     // CHECK
+  STATE_REASON_TRIP_RECHECK = 10;              // CHECK
+  STATE_REASON_TOKEN = 11;                     // TRIP
+  STATE_REASON_PHONE = 12;                     // TRIP
+  STATE_REASON_NO_KEY = 13;                    // INCIDENT: no key was found
+  STATE_REASON_UNVERIFIABLE = 14;              // INCIDENT: the key service cannot search
+  STATE_REASON_TAMPER_A = 15;                  // INCIDENT: antenna loop A broken
+  STATE_REASON_TAMPER_B = 16;                  // INCIDENT: antenna loop B broken
+  STATE_REASON_STOLEN = 17;                    // INCIDENT: the owner reported a theft
+  STATE_REASON_OTA_COMMAND = 18;               // SERVICE
+}
+
+// ---------- The status report: HEARTBEAT, HELLO, BATTERY_DEAD ----------
+
+message StatusReport {
+  optional MachineState state = 1;
+  optional Movement movement = 2;
+  optional PowerMode power_mode = 3;
+  optional DepletedCause depleted_cause = 4;   // DEPLETED, or a HELLO RECOVERED
+  repeated StateReason reasons = 5
+      [(buf.validate.field).repeated.max_items = 32];
+  repeated HealthMark health_marks = 6         // facts only; the server computes READY / DEGRADED / NOT_READY
+      [(buf.validate.field).repeated.max_items = 32];
+  repeated WakeReason wake_reasons = 7
+      [(buf.validate.field).repeated.max_items = 32];
+  Identity identity = 8;
+  Battery battery = 9;
+  Radio radio = 10;
+  Location position = 11;                      // INCIDENT: whenever an observation is known; otherwise with "Last location" only
+  OutboxStatus outbox = 12;
+  repeated TamperLoop tamper_loops = 13
+      [(buf.validate.field).repeated.max_items = 8];
+  BleStatus ble = 14;
+  optional ClockSource clock_source = 15;
+  optional uint32 gnss_last_fix_age_s = 16;    // since the last successful GNSS fix; not set if none since power-on
+  repeated CounterValue counters = 17
+      [(buf.validate.field).repeated.max_items = 64];
+}
+
+// Conditions the device observes itself or acts on — facts, not judgments.
+enum HealthMark {
+  HEALTH_MARK_UNSPECIFIED = 0;
+  HEALTH_MARK_MOTION_SENSOR_UNAVAILABLE = 1;   // the sensor does not answer, or its driver gave up
+  HEALTH_MARK_STORAGE_UNAVAILABLE = 2;         // NVS does not open, read or write
+  HEALTH_MARK_STORAGE_PRESSURE = 3;            // pilot: commands are not taken
+  HEALTH_MARK_BEACON_OFF_SECRET_INVALID = 4;   // product: the beacon is off, its secret was unusable
+}
+
+enum WakeReason {
+  WAKE_REASON_UNSPECIFIED = 0;
+  WAKE_REASON_TIMER = 1;
+  WAKE_REASON_MOTION = 2;
+  WAKE_REASON_TAMPER_A = 3;
+  WAKE_REASON_TAMPER_B = 4;
+  WAKE_REASON_PMU = 5;
+}
+
+message Identity {
+  optional string model = 1 [(buf.validate.field).string.max_bytes = 16];
+  optional string hw_rev = 2 [(buf.validate.field).string.max_bytes = 32];
+  optional string fw_version = 3 [(buf.validate.field).string.max_bytes = 32];
+  optional uint32 config_schema = 4;           // the configuration .proto revision this firmware reads
+  repeated Capability capabilities = 5
+      [(buf.validate.field).repeated.max_items = 32];
+}
+
+enum Capability {
+  CAPABILITY_UNSPECIFIED = 0;
+  CAPABILITY_GNSS = 1;
+  CAPABILITY_CELLS = 2;
+  CAPABILITY_WIFI_SCAN = 3;
+  CAPABILITY_TAMPER_A = 4;
+  CAPABILITY_TAMPER_B = 5;
+  CAPABILITY_PHONE_KEY = 6;
+  CAPABILITY_LAST_LOCATION = 7;
+  CAPABILITY_OTA = 8;
+  CAPABILITY_CRYSTAL_32K = 9;
+}
+
+message Battery {
+  optional uint32 rest_mv = 1;                 // voltage at rest
+  optional uint32 min_load_mv = 2;             // the minimum under load
+  optional uint32 brownout_resets = 3;         // the brownout series counter
+  optional sint32 temperature_c = 4;
+  optional bool external_power = 5;
+  optional bool charge_paused_hot = 6;         // charging blocked by temperature
+}
+
+message Radio {
+  optional sint32 rssi_dbm = 1;
+  optional string plmn = 2 [(buf.validate.field).string.max_bytes = 6];  // MCC+MNC, e.g. "42501"
+  Cell serving_cell = 3;                       // INCIDENT or "Last location" only
+}
+
+message OutboxStatus {
+  optional uint32 depth = 1;                   // items not yet acknowledged
+  optional uint32 heartbeats_evicted = 2;      // cumulative over the device's life
+  optional uint32 track_points_thinned = 3;    // the current incident; INCIDENT only
+  optional uint32 records_dropped_last_resort = 4;  // cumulative over the device's life
+}
+
+message TamperLoop {
+  optional Antenna antenna = 1;
+  optional LoopState state = 2;
+}
+
+enum Antenna {
+  ANTENNA_UNSPECIFIED = 0;
+  ANTENNA_LTE_A = 1;
+  ANTENNA_LTE_B = 2;
+}
+
+enum LoopState {
+  LOOP_STATE_UNSPECIFIED = 0;
+  LOOP_STATE_INTACT = 1;
+  LOOP_STATE_BROKEN = 2;
+  LOOP_STATE_OUT_OF_SERVICE = 3;               // still broken after its incident closed
+}
+
+message BleStatus {
+  optional uint32 checks_without_devices = 1;  // consecutive CHECKs that heard no BLE device at all
+  optional sint32 key_rssi_dbm = 2;            // at the last CHECK
+}
+
+enum ClockSource {
+  CLOCK_SOURCE_UNSPECIFIED = 0;
+  CLOCK_SOURCE_CRYSTAL = 1;
+  CLOCK_SOURCE_RC = 2;
+}
+
+message CounterValue {
+  optional DiagnosticCounter counter = 1;
+  optional uint32 value = 2;                   // cumulative over the device's life, like a meter; NOT reset at a
+                                               // new boot_epoch; may step back a little only after a brownout or
+                                               // a power loss (the RTC copy lost); 0 is a value
+}
+
+// Mirrors the firmware's Counter; new counters are added within v1.
+enum DiagnosticCounter {
+  DIAGNOSTIC_COUNTER_UNSPECIFIED = 0;
+  DIAGNOSTIC_COUNTER_IGNORED_EVENTS = 1;
+  DIAGNOSTIC_COUNTER_MACHINE_PROGRAM_ERROR = 2;   // must stay 0
+  DIAGNOSTIC_COUNTER_REPEATED_TAMPER = 3;
+  DIAGNOSTIC_COUNTER_CHECKS_TOTAL = 4;
+  DIAGNOSTIC_COUNTER_CHECKS_BY_TOKEN = 5;
+  DIAGNOSTIC_COUNTER_CHECKS_BY_PHONE = 6;
+  DIAGNOSTIC_COUNTER_CHECKS_NO_KEY = 7;
+  DIAGNOSTIC_COUNTER_SHORT_INCIDENTS = 8;
+  DIAGNOSTIC_COUNTER_INCIDENTS_CLOSED_BY_KEY = 9;
+  DIAGNOSTIC_COUNTER_INCIDENTS_CLOSED_BY_OWNER = 10;
+  DIAGNOSTIC_COUNTER_KEY_SEARCH_STOPPED = 11;
+  DIAGNOSTIC_COUNTER_COMMANDS_IN_DEPLETED = 12;
+  DIAGNOSTIC_COUNTER_PERSIST_FAILED = 13;
+  DIAGNOSTIC_COUNTER_PLAN_OVERFLOW = 14;
+}
+
+message Hello {
+  StatusReport report = 1;
+  optional HelloReason reason = 2;
+  optional ResetReason reset_reason = 3;       // exactly when reason = RESET
+  repeated ResetReason last_crash_reasons = 4  // exactly when reason = SAFE_MODE
+      [(buf.validate.field).repeated.max_items = 8];
+}
+
+enum HelloReason {
+  HELLO_REASON_UNSPECIFIED = 0;
+  HELLO_REASON_BINDING = 1;
+  HELLO_REASON_RESET = 2;
+  HELLO_REASON_RECOVERED = 3;
+  HELLO_REASON_SAFE_MODE = 4;
+}
+
+// Mirrors the firmware's ResetReason; the server treats an unknown value as OTHER.
+enum ResetReason {
+  RESET_REASON_UNSPECIFIED = 0;
+  RESET_REASON_POWER_ON = 1;
+  RESET_REASON_DEEP_SLEEP_WAKE = 2;            // never in a HELLO
+  RESET_REASON_PANIC = 3;
+  RESET_REASON_WATCHDOG = 4;
+  RESET_REASON_SOFTWARE = 5;
+  RESET_REASON_OTA_REBOOT = 6;
+  RESET_REASON_FORCED_SLEEP = 7;
+  RESET_REASON_BROWNOUT = 8;
+  RESET_REASON_OTHER = 9;
+}
+
+// ---------- Location: the track point and the position block ----------
+
+message Location {                             // observations, up to one of each kind; at least one set
+  GnssFix gnss = 1;
+  CellScan cells = 2;
+  WifiScan wifi = 3;
+}
+
+message GnssFix {
+  optional sint32 latitude_e7 = 1;             // degrees x 10^7
+  optional sint32 longitude_e7 = 2;
+  optional uint32 accuracy_m = 3;              // horizontal radius
+  optional uint32 age_s = 4;                   // the fix's age when the item is created
+}
+
+message CellScan {
+  repeated Cell cells = 1
+      [(buf.validate.field).repeated.max_items = 8];
+  optional uint32 age_s = 2;
+}
+
+message Cell {
+  optional string plmn = 1 [(buf.validate.field).string.max_bytes = 6];  // MCC+MNC, e.g. "42501"
+  optional uint32 tac = 2;
+  optional uint32 cell_id = 3;                 // the E-UTRAN cell identity (28 bits)
+  optional sint32 rsrp_dbm = 4;
+  optional bool serving = 5;
+}
+
+message WifiScan {                             // INCIDENT only
+  repeated WifiAp access_points = 1
+      [(buf.validate.field).repeated.max_items = 12];
+  optional uint32 age_s = 2;
+}
+
+message WifiAp {
+  optional bytes bssid = 1 [(buf.validate.field).bytes.len = 6];
+  optional sint32 rssi_dbm = 2;
+}
+
+// ---------- Incident items ----------
+
+message IncidentStart {
+  repeated StateReason reasons = 1             // incident reasons only; a list, order-free
+      [(buf.validate.field).repeated.max_items = 32];
+  Location last_known_position = 2;
+  Battery battery = 3;
+  optional bool movement_confirmed = 4;        // the movement already lasted consistentMovementS
+  optional uint32 key_seen_ago_s = 5;          // not set when unknown
+}
+
+message IncidentClosed {
+  optional StateReason close_reason = 1;       // SHORT_MOVEMENT, TOKEN, PHONE, CLOSED_BY_OWNER
+  optional uint32 key_id = 2;                  // exactly with TOKEN / PHONE
+  optional uint32 movement_duration_ms = 3;    // exactly with SHORT_MOVEMENT
+  optional uint32 track_points_thinned = 4;    // in this incident
+}
+
+message Tamper {
+  optional Antenna antenna = 1;                // which loop broke
+}
+
+// ---------- OTA ----------
+
+message OtaReport {                            // a failure without a reboot only
+  optional OtaOutcome outcome = 1;
+}
+
+// Mirrors the firmware's OtaOutcome; SUCCESS is never sent in OtaReport.
+enum OtaOutcome {
+  OTA_OUTCOME_UNSPECIFIED = 0;
+  OTA_OUTCOME_SUCCESS = 1;
+  OTA_OUTCOME_INTERRUPTED = 2;
+  OTA_OUTCOME_ERROR = 3;
+  OTA_OUTCOME_SERVER_REFUSED = 4;
+  OTA_OUTCOME_NO_PROGRESS = 5;
+  OTA_OUTCOME_TIMEOUT = 6;
+}
+
+message OtaRolledBack {
+  optional string from_version = 1 [(buf.validate.field).string.max_bytes = 32];
+  optional RollbackReason reason = 2;
+}
+
+enum RollbackReason {
+  ROLLBACK_REASON_UNSPECIFIED = 0;
+  ROLLBACK_REASON_NOT_CONFIRMED = 1;           // the bootloader rolled back an unconfirmed image
+  ROLLBACK_REASON_TRIAL_FAILED = 2;            // N failed trial sessions (pilot)
+}
+
+// ---------- The fault report ----------
+
+message FaultReport {
+  optional uint32 record_id = 1;
+  repeated FaultRow rows = 2
+      [(buf.validate.field).repeated.max_items = 32];    // 16 used today
+  FaultAccumulators accumulators = 3;
+  DegradedServices degraded = 4;
+  Breadcrumb breadcrumb = 5;                   // only after a hang reset
+  optional MachineState state = 6;
+  optional Movement movement = 7;
+  optional PowerMode power_mode = 8;
+  optional string fw_version = 9 [(buf.validate.field).string.max_bytes = 32];
+}
+
+message FaultRow {
+  optional uint32 fault_id = 1;
+  optional FaultKind kind = 2;
+  reserved 3;                                  // was a raw 16-bit detail (F-13)
+  optional uint32 count = 4;                   // saturates at 65535
+  oneof detail {                               // the branch is fixed by `kind`
+    EventType source_event = 5;                // SOURCE_LIMIT
+    OperationKind operation = 6;               // OPERATION_TIMEOUT, SERVICE_DEGRADED
+    ResetReason reset_reason = 7;              // WATCHDOG_RESET, PANIC_RESET
+    AwakeLimitDetail awake_limit = 8;          // AWAKE_LIMIT
+    uint32 faults_in_row = 9;                  // SAFE_MODE: the fault-loop count at the entry
+    TimerEntry timer_entry = 10;               // STALE_TIMER_ENTRY
+    ContractId contract = 11;                  // CONTRACT_VIOLATION
+    sint32 platform_error = 12;                // STORAGE_*: ESP-IDF's esp_err_t (ESP_FAIL = -1)
+  }
+}
+
+// The AWAKE_LIMIT detail: why the limit tripped, and the machine's position.
+message AwakeLimitDetail {
+  optional AwakeLimitCause cause = 1;
+  optional MachineState state = 2;
+  optional Movement movement = 3;
+  optional PowerMode power_mode = 4;
+}
+
+// The firmware's ForcedCause values that are an awake limit (FaultDetail.h).
+enum AwakeLimitCause {
+  AWAKE_LIMIT_CAUSE_UNSPECIFIED = 0;
+  AWAKE_LIMIT_CAUSE_IDLE = 1;                  // the idle limit
+  AWAKE_LIMIT_CAUSE_AWAKE_IN_POSITION = 2;     // the ceiling of awake time in the position
+  AWAKE_LIMIT_CAUSE_STATE_DURATION = 3;        // the position's duration limit
+}
+
+// Mirrors the firmware's timer table entries: TimerType, then ServiceTimer.
+enum TimerEntry {
+  TIMER_ENTRY_UNSPECIFIED = 0;
+  TIMER_ENTRY_CHECK_LIMIT = 1;
+  TIMER_ENTRY_TRIP_RECHECK = 2;
+  TIMER_ENTRY_AUTOSLEEP = 3;
+  TIMER_ENTRY_PARKING_FIX = 4;
+  TIMER_ENTRY_HEARTBEAT = 5;
+  TIMER_ENTRY_GNSS = 6;
+  TIMER_ENTRY_INCIDENT_TX = 7;
+  TIMER_ENTRY_STILL = 8;
+  TIMER_ENTRY_MOVEMENT_CONFIRM = 9;
+  TIMER_ENTRY_OTA_TIMEOUT = 10;
+  TIMER_ENTRY_FAULT_REPORT = 11;
+  TIMER_ENTRY_BATTERY_CHECK = 12;              // ServiceTimer::BatteryCheck
+}
+
+// Mirrors the firmware's ContractId.
+enum ContractId {
+  CONTRACT_ID_UNSPECIFIED = 0;
+  CONTRACT_ID_DOUBLE_REGISTRATION = 1;
+  CONTRACT_ID_REGISTRATION_AFTER_LOOP_START = 2;
+  CONTRACT_ID_ARM_OUTSIDE_LOOP_OR_BUSY = 3;
+  CONTRACT_ID_DESTROYED_AFTER_LOOP_START = 4;
+}
+
+message FaultAccumulators {
+  optional uint32 fault_id = 1;
+  optional uint32 overflow_count = 2;          // faults that found no row
+  optional uint32 max_guard_late_ms = 3;
+}
+
+message DegradedServices {
+  optional uint32 fault_id = 1;
+  repeated OperationKind services = 2
+      [(buf.validate.field).repeated.max_items = 32];
+  optional bool other_degrading = 3;           // e.g. SafeMode
+}
+
+message Breadcrumb {
+  optional EventType event_type = 1;           // what the loop was handling
+  optional MachineState state = 2;
+  optional Movement movement = 3;
+  optional PowerMode power_mode = 4;
+}
+
+// Mirrors the firmware's FaultKind.
+enum FaultKind {
+  FAULT_KIND_UNSPECIFIED = 0;
+  FAULT_KIND_SOURCE_LIMIT = 1;
+  FAULT_KIND_OPERATION_TIMEOUT = 2;
+  FAULT_KIND_AWAKE_LIMIT = 3;
+  FAULT_KIND_WATCHDOG_RESET = 4;
+  FAULT_KIND_PANIC_RESET = 5;
+  FAULT_KIND_SAFE_MODE = 6;
+  FAULT_KIND_STALE_TIMER_ENTRY = 7;
+  FAULT_KIND_CONTRACT_VIOLATION = 8;
+  FAULT_KIND_SERVICE_DEGRADED = 9;
+  FAULT_KIND_STORAGE_READ_FAILED = 10;
+  FAULT_KIND_STORAGE_WRITE_FAILED = 11;
+}
+
+// Mirrors the firmware's OperationKind.
+enum OperationKind {
+  OPERATION_KIND_UNSPECIFIED = 0;
+  OPERATION_KIND_KEY_SEARCH = 1;
+  OPERATION_KIND_PAIRING = 2;
+  OPERATION_KIND_TAMPER_CONFIRM = 3;
+  OPERATION_KIND_BATTERY_CHECK = 4;
+  OPERATION_KIND_GNSS_FIX = 5;
+  OPERATION_KIND_PARKING_FIX = 6;
+  OPERATION_KIND_CELL_SCAN = 7;
+  OPERATION_KIND_RADIO_SWITCH = 8;
+  OPERATION_KIND_MODEM_ATTACH = 9;
+  OPERATION_KIND_MODEM_FIRST_ATTACH = 10;
+  OPERATION_KIND_SESSION = 11;
+  OPERATION_KIND_MODEM_RECOVERY = 12;
+  OPERATION_KIND_OTA_DOWNLOAD = 13;
+  OPERATION_KIND_OTA_SELF_TEST = 14;
+  OPERATION_KIND_MOTION_READ = 15;
+  OPERATION_KIND_PMU_READ = 16;
+}
+
+// Mirrors the firmware's EventType. Used in FaultReport's breadcrumb.
+enum EventType {
+  EVENT_TYPE_UNSPECIFIED = 0;
+  EVENT_TYPE_BINDING_COMPLETE = 1;
+  EVENT_TYPE_MOTION_STARTED = 2;
+  EVENT_TYPE_MOTION_STOPPED = 3;
+  EVENT_TYPE_MOVEMENT_ALLOWED = 4;
+  EVENT_TYPE_MOVEMENT_UNVERIFIABLE = 5;
+  EVENT_TYPE_TAMPER_A = 6;
+  EVENT_TYPE_TAMPER_B = 7;
+  EVENT_TYPE_TIMER = 8;
+  EVENT_TYPE_BATTERY_RESERVE = 9;
+  EVENT_TYPE_BATTERY_RECOVERED = 10;
+  EVENT_TYPE_OTA_FINISHED = 11;
+  EVENT_TYPE_CMD_STOLEN = 12;
+  EVENT_TYPE_CMD_CLOSE_INCIDENT = 13;
+  EVENT_TYPE_CMD_SET_CONFIG = 14;
+  EVENT_TYPE_CMD_OTA = 15;
+  EVENT_TYPE_EXTERNAL_POWER_CONNECTED = 16;      // not for the machine: wakes the loop
+  EVENT_TYPE_EXTERNAL_POWER_DISCONNECTED = 17;   // not for the machine: wakes the loop
+  EVENT_TYPE_FAULT_RECORDED = 18;
+  EVENT_TYPE_CMD_CLOSE_STOLEN = 19;
+  EVENT_TYPE_CMD_REFUSED = 20;                   // a command the processor refused
+}
+
+// ---------- Command outcomes ----------
+
+message CommandAck {
+  optional uint32 cmd_seq = 1;
+}
+
+message CommandNack {
+  optional uint32 cmd_seq = 1;
+  optional NackReason reason = 2;
+  optional InvalidReason invalid_reason = 3;   // exactly when reason = INVALID_COMMAND
+  optional uint32 field = 4;                   // exactly with FIELD_MISSING / FIELD_OUT_OF_RANGE
+}
+
+enum NackReason {
+  NACK_REASON_UNSPECIFIED = 0;
+  NACK_REASON_BUSY = 1;
+  NACK_REASON_INVALID_LIMIT = 2;
+  NACK_REASON_LOW_BATTERY = 3;
+  NACK_REASON_INVALID_CONFIG = 4;
+  NACK_REASON_UNKNOWN_COMMAND = 5;
+  NACK_REASON_INVALID_COMMAND = 6;
+  NACK_REASON_STOLEN = 7;
+}
+
+enum InvalidReason {
+  INVALID_REASON_UNSPECIFIED = 0;
+  INVALID_REASON_FIELD_MISSING = 1;
+  INVALID_REASON_FIELD_OUT_OF_RANGE = 2;
+  INVALID_REASON_UNDECODABLE = 3;
+}
+
+// ---------- Command bodies ----------
+
+// STOLEN — the owner reports a theft. No field in v1: the beacon secret
+// (product) is added within v1 when the beacon is built — optional for ever,
+// a device-only callback field.
+message Stolen {
+}
+
+// CLOSE_INCIDENT — "It's me": close the named incident, unless Stolen is
+// among its reasons (then NACK STOLEN).
+message CloseIncident {
+  optional uint32 incident_id = 1;             // needed; >= 1
+}
+
+// CLOSE_STOLEN — close the named incident whatever its reasons.
+message CloseStolen {
+  optional uint32 incident_id = 1;             // needed; >= 1
+}
+
+// SET_CONFIG — the full set of settings: a serialized message of the package
+// ubisum.device.config.v1 (FW-59), kept by the device as received, and its hash.
+message SetConfig {
+  optional bytes config = 1                    // needed
+      [(buf.validate.field).bytes.max_len = 1024];
+  optional bytes config_hash = 2               // needed; exactly 16 bytes
+      [(buf.validate.field).bytes.len = 16];
+}
+
+// OTA — update the firmware.
+message Ota {
+  optional uint32 time_limit_s = 1;            // needed; 0 or >= the SERVICE awake limit -> NACK INVALID_LIMIT (the machine)
+  optional string image_path = 2               // needed; a path on the HTTPS host of the trust profile
+      [(buf.validate.field).string.max_bytes = 128];
+}

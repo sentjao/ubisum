@@ -1,0 +1,8 @@
+# The contract tools' direct dependencies. requirements.txt is written from this
+# file by pip-compile (see README.md); never edit requirements.txt by hand.
+protobuf
+cbor2
+cryptography>=43
+# The nanopb generator; the same version as the submodule firmware/third_party/nanopb
+# (gen_nanopb.py refuses to run when they differ).
+nanopb==0.4.9.1

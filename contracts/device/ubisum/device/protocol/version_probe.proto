@@ -1,0 +1,10 @@
+syntax = "proto3";
+
+package ubisum.device.protocol;
+
+// Read first, after the signature is verified: decodes field 1 of any
+// top-level message of any protocol version; every other field is skipped.
+// A payload that does not decode is a broken frame, never a missing version.
+message VersionProbe {
+  optional uint32 v = 1;
+}

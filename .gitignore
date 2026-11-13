@@ -26,3 +26,10 @@ firmware/prototypes/phone-key/log_*.txt
 
 # Exchange folder with Claude: never in git
 /claude-sync/
+
+# The contract's test keys: no secret, for tests only
+!contracts/device/samples/protocol/v1/keys/*.pem
+
+# Python environments and caches of the contract tools
+.venv/
+__pycache__/

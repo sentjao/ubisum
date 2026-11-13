@@ -2,3 +2,7 @@
 	path = firmware/third_party/etl
 	url = https://github.com/ETLCPP/etl.git
 	shallow = true
+[submodule "firmware/third_party/nanopb"]
+	path = firmware/third_party/nanopb
+	url = https://github.com/nanopb/nanopb.git
+	shallow = true

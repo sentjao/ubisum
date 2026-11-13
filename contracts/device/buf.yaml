@@ -1,0 +1,18 @@
+version: v2
+modules:
+  - path: .
+    excludes:
+      # The tools' Python environment holds .proto files of its own (nanopb's).
+      - tools
+deps:
+  - buf.build/bufbuild/protovalidate
+lint:
+  use:
+    - STANDARD
+  ignore_only:
+    PACKAGE_VERSION_SUFFIX:
+      # VersionProbe is read before the version is known: its package has no version, by design.
+      - ubisum/device/protocol/version_probe.proto
+breaking:
+  use:
+    - FILE
