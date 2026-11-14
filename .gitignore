@@ -33,3 +33,6 @@ firmware/prototypes/phone-key/log_*.txt
 # Python environments and caches of the contract tools
 .venv/
 __pycache__/
+
+# Codex settings of the local machine
+.codex/

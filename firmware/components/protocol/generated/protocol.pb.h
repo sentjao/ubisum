@@ -346,22 +346,24 @@ typedef struct _ubisum_device_protocol_v1_Batch {
 typedef PB_BYTES_ARRAY_T(16) ubisum_device_protocol_v1_Reply_device_id_t;
 typedef PB_BYTES_ARRAY_T(16) ubisum_device_protocol_v1_Reply_batch_digest_t;
 /* One reply: the payload of a COSE_Sign1 signed with the cloud key.
- Either an acknowledgement (ack_batch) or a whole-batch refusal (refused_batch). */
+ Either an acknowledgement (ack_batch) or a whole-batch refusal (refused_batch).
+ Fields 1-7 keep their numbers and types in every version: a refusal of a version
+ the server does not know is written with these numbers and must read the same. */
 typedef struct _ubisum_device_protocol_v1_Reply {
     bool has_v;
-    uint32_t v; /* the device's own version */
+    uint32_t v; /* the device's own version; field 1 in every version */
     bool has_device_id;
     ubisum_device_protocol_v1_Reply_device_id_t device_id;
     bool has_batch_digest;
     ubisum_device_protocol_v1_Reply_batch_digest_t batch_digest;
     bool has_ack_batch;
-    uint32_t ack_batch; /* exactly one of ack_batch / refused_batch */
+    uint32_t ack_batch; /* exactly one of ack_batch / refused_batch; field 4 in every version */
     bool has_refused_batch;
-    uint32_t refused_batch;
+    uint32_t refused_batch; /* field 5 in every version */
     bool has_refusal_reason;
-    ubisum_device_protocol_v1_BatchRefusalReason refusal_reason; /* set exactly when refused_batch is set */
+    ubisum_device_protocol_v1_BatchRefusalReason refusal_reason; /* set exactly when refused_batch is set; field 6 in every version */
     bool has_server_time_unix_s;
-    int64_t server_time_unix_s; /* the device's clock; required in an acknowledgement and a refusal */
+    int64_t server_time_unix_s; /* the device's clock; required in an acknowledgement and a refusal; field 7 in every version */
     pb_callback_t fault_ack; /* acknowledgement only (ignored in a refusal) */
     pb_callback_t commands;
 } ubisum_device_protocol_v1_Reply;

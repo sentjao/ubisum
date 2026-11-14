@@ -35,10 +35,16 @@ V1 = "ubisum.device.protocol.v1"
 # Field 1 "v" in every top-level message of every protocol package.
 TOP_LEVEL = ("ubisum.device.protocol.VersionProbe", f"{V1}.Batch", f"{V1}.Reply")
 # Fields that keep their number and type in every version, for ever.
+# The reply's fields 1-7: a refusal of a version the server does not know is written
+# with these numbers; the batch's field 4: the server's refusal probe reads it unverified.
 FIXED_FOR_EVER = (
-    (f"{V1}.Reply", 2, "device_id", FieldProto.TYPE_BYTES),
-    (f"{V1}.Reply", 3, "batch_digest", FieldProto.TYPE_BYTES),
-    (f"{V1}.Batch", 4, "batch_id", FieldProto.TYPE_UINT32),
+    (f"{V1}.Reply", 2, "device_id", FieldProto.TYPE_BYTES, ""),
+    (f"{V1}.Reply", 3, "batch_digest", FieldProto.TYPE_BYTES, ""),
+    (f"{V1}.Reply", 4, "ack_batch", FieldProto.TYPE_UINT32, ""),
+    (f"{V1}.Reply", 5, "refused_batch", FieldProto.TYPE_UINT32, ""),
+    (f"{V1}.Reply", 6, "refusal_reason", FieldProto.TYPE_ENUM, f".{V1}.BatchRefusalReason"),
+    (f"{V1}.Reply", 7, "server_time_unix_s", FieldProto.TYPE_INT64, ""),
+    (f"{V1}.Batch", 4, "batch_id", FieldProto.TYPE_UINT32, ""),
 )
 # FaultAck acknowledges every row of a fault report plus the accumulators' and the degraded set's ids.
 FAULT_ACK_IDS = f"{V1}.FaultAck.fault_ids"
@@ -108,9 +114,9 @@ def check_descriptor(schema) -> list[str]:
         field = fields.get((message, 1))
         if field is None or field.name != "v" or field.type != FieldProto.TYPE_UINT32:
             problems.append(f"{message}: field 1 must be uint32 v")
-    for message, number, name, field_type in FIXED_FOR_EVER:
+    for message, number, name, field_type, type_name in FIXED_FOR_EVER:
         field = fields.get((message, number))
-        if field is None or field.name != name or field.type != field_type:
+        if field is None or field.name != name or field.type != field_type or field.type_name != type_name:
             problems.append(f"{message}: field {number} must be {name}, its type for ever")
     limits = {bound.path: bound.value for bound in schema.bounds() if bound.rule == "max_items"}
     if limits.get(FAULT_ACK_IDS, 0) < limits.get(FAULT_REPORT_ROWS, 0) + FAULT_ACK_EXTRA_IDS:

@@ -9,7 +9,8 @@ from dataclasses import asdict, dataclass
 from dataclasses import field as dataclass_field
 
 PAYLOAD_DECODE = ("ok", "fails", "not_reached")
-SERVER_BATCH_VERDICTS = ("accepted", "read_as_not_set", "quarantine", "signed_refusal", "refused_at_entrance")
+SERVER_BATCH_VERDICTS = ("accepted", "read_as_not_set", "quarantine", "signed_refusal", "refused_at_entrance",
+                         "no_signed_reply")
 SERVER_PRE_SIGN = ("refuse", "leave_out", "withdraw")
 COMMAND_OUTCOMES = ("skipped", "event", "nack")
 
@@ -48,11 +49,16 @@ class DeviceVerdict:
 
 @dataclass(frozen=True)
 class ServerVerdict:
-    """The server reading a batch (verdict) or checking a reply before signing (pre_sign_check)."""
+    """The server reading a batch (verdict) or checking a reply before signing (pre_sign_check).
+
+    refused_at_entrance: no signed reply, refused before the signature is checked;
+    no_signed_reply: no signed reply after the entrance - the refusal probe failed, or a
+    verified batch whose top level does not decode. Class 1 for the device either way.
+    """
     verdict: str | None = None
     reason: str | None = None            # a signed refusal's BatchRefusalReason without its prefix
     item_seq: int | None = None          # the item read_as_not_set or quarantined
-    field: str | None = None
+    field: str | None = None             # the path from the batch's root, e.g. items[2].heartbeat.counters[3].counter
     pre_sign_check: str | None = None
     details: dict = dataclass_field(default_factory=dict)
 

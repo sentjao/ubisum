@@ -77,16 +77,18 @@ message Item {
 
 // One reply: the payload of a COSE_Sign1 signed with the cloud key.
 // Either an acknowledgement (ack_batch) or a whole-batch refusal (refused_batch).
+// Fields 1-7 keep their numbers and types in every version: a refusal of a version
+// the server does not know is written with these numbers and must read the same.
 message Reply {
-  optional uint32 v = 1;                       // the device's own version
+  optional uint32 v = 1;                       // the device's own version; field 1 in every version
   optional bytes device_id = 2                 // the batch's kid; binding; field 2 in every version
       [(buf.validate.field).bytes.len = 16];
   optional bytes batch_digest = 3              // of the batch answered; binding; field 3 in every version
       [(buf.validate.field).bytes.len = 16];
-  optional uint32 ack_batch = 4;               // exactly one of ack_batch / refused_batch
-  optional uint32 refused_batch = 5;
-  optional BatchRefusalReason refusal_reason = 6;   // set exactly when refused_batch is set
-  optional int64 server_time_unix_s = 7;       // the device's clock; required in an acknowledgement and a refusal
+  optional uint32 ack_batch = 4;               // exactly one of ack_batch / refused_batch; field 4 in every version
+  optional uint32 refused_batch = 5;           // field 5 in every version
+  optional BatchRefusalReason refusal_reason = 6;   // set exactly when refused_batch is set; field 6 in every version
+  optional int64 server_time_unix_s = 7;       // the device's clock; required in an acknowledgement and a refusal; field 7 in every version
   FaultAck fault_ack = 8;                      // acknowledgement only (ignored in a refusal)
   repeated Command commands = 9                // acknowledgement only (ignored in a refusal); strictly ascending cmd_seq
       [(buf.validate.field).repeated.max_items = 16];
