@@ -33,6 +33,26 @@ constexpr bool isHangReset(ResetReason r) {
     return r == ResetReason::Watchdog || r == ResetReason::Panic;
 }
 
+// The chip itself reset, as opposed to waking from a deep sleep of either
+// kind. The boot epoch of the message numbering grows on exactly these: after a
+// wake the numbering goes on from where it stood.
+constexpr bool isChipReset(ResetReason r) {
+    switch (r) {
+        case ResetReason::PowerOn:
+        case ResetReason::Brownout:
+        case ResetReason::Panic:
+        case ResetReason::Watchdog:
+        case ResetReason::Software:
+        case ResetReason::OtaReboot:
+        case ResetReason::Other:
+            return true;
+        case ResetReason::DeepSleepWake:
+        case ResetReason::ForcedSleep:
+            return false;
+    }
+    return true;
+}
+
 const char* resetReasonName(ResetReason r);
 
 } // namespace ubisum

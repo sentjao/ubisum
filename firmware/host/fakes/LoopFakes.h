@@ -506,11 +506,16 @@ public:
         }
         return d;
     }
-    int countContract(ContractId id) const {
+    int countContract(ContractViolationKind violation) const {
         std::lock_guard<std::mutex> g(m);
         int n = 0;
         for (auto& e : records)
-            if (e.kind == FaultKind::ContractViolation && e.detail == static_cast<uint16_t>(id)) ++n;
+        {
+            if (e.kind == FaultKind::ContractViolation && e.detail == static_cast<uint16_t>(violation))
+            {
+                ++n;
+            }
+        }
         return n;
     }
 };

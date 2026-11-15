@@ -77,8 +77,6 @@ const std::vector<Method>& methods()
          [](Ports& p) -> IEventPort& { return p.commands; }, Event::createCommand(EventType::CmdSetConfig, 13)},
         {"cmdOta", [](Ports& p) { p.commands.cmdOta(14); },
          [](Ports& p) -> IEventPort& { return p.commands; }, Event::createCommand(EventType::CmdOta, 14)},
-        {"cmdPing", [](Ports& p) { p.commands.cmdPing(15); },
-         [](Ports& p) -> IEventPort& { return p.commands; }, Event::createCommand(EventType::CmdPing, 15)},
         {"faultRecorded", [](Ports& p) { p.fault.faultRecorded(); },
          [](Ports& p) -> IEventPort& { return p.fault; }, Event::createFaultRecorded()},
     };
@@ -250,7 +248,7 @@ const std::vector<Method>& commandMethods()
 // the loop calls delivered() for it; another event's receipt does not count.
 TEST(SourcePorts, CommandReceipt)
 {
-    ASSERT_EQ(commandMethods().size(), 5u);
+    ASSERT_EQ(commandMethods().size(), 4u);
     for (const Method& m : commandMethods())
     {
         SCOPED_TRACE(m.name);
@@ -276,7 +274,7 @@ TEST(SourcePorts, CommandReceipt)
 TEST(SourcePorts, EarlyCommandKeepsTheReceiptForTheLastOne)
 {
     Ports p;
-    p.commands.cmdPing(1);
+    p.commands.cmdCloseIncident(1);
     const std::optional<Event> first = p.commands.take();
     ASSERT_TRUE(first.has_value());
     p.commands.cmdStolen(2);
@@ -301,7 +299,7 @@ TEST(SourcePorts, EarlyCommandKeepsTheReceiptForTheLastOne)
 TEST(SourcePorts, EarlyCommandIntoAFullPortReplacesTheLastOne)
 {
     Ports p;
-    p.commands.cmdPing(1);
+    p.commands.cmdCloseIncident(1);
     p.commands.cmdStolen(2);
     ASSERT_EQ(p.faults.records.size(), 2u);
     for (const FakeFaultSink::Entry& r : p.faults.records)

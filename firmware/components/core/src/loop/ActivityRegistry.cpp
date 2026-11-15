@@ -5,18 +5,18 @@ namespace ubisum {
 
 bool ActivityRegistry::add(ActivitySource& s)
 {
-    std::optional<ContractId> refused;
+    std::optional<ContractViolationKind> refused;
     {
         LockGuard g(lock_);
         if (loopStarted_)
         {
-            refused = ContractId::RegistrationAfterLoopStart;  // J16
+            refused = ContractViolationKind::RegistrationAfterLoopStart;  // J16
         }
         else if (s.ActivityLink::is_linked())
         {
             // Pushing a linked node again would close the list into a ring (ETL
             // would assert). Ours to handle, without a reboot (K11, I9).
-            refused = ContractId::DoubleRegistration;
+            refused = ContractViolationKind::DoubleRegistration;
         }
         else
         {
@@ -47,7 +47,7 @@ void ActivityRegistry::remove(ActivitySource& s)
     {
         // The loop walks the list without a lock: this removal raced it. On the
         // board sources are static and never destroyed, so this is our bug.
-        faults_.recordContract(ContractId::DestroyedAfterLoopStart);
+        faults_.recordContract(ContractViolationKind::DestroyedAfterLoopStart);
     }
 }
 

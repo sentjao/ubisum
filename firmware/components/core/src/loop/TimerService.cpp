@@ -215,7 +215,10 @@ bool TimerService::armAllowed(std::optional<ServiceTimer> service) const {
 // --- IMachineTimers ----------------------------------------------------------
 
 void TimerService::arm(TimerType type, uint64_t delayUs) {
-    if (!armAllowed(std::nullopt)) faults_.recordContract(ContractId::ArmOutsideLoopOrBusy);
+    if (!armAllowed(std::nullopt))
+    {
+        faults_.recordContract(ContractViolationKind::ArmOutsideLoopOrBusy);
+    }
     {
         LockGuard g(lock_);
         table_.arm(type, clock_.nowMonotonicUs() + delayUs);
@@ -254,7 +257,10 @@ bool TimerService::consume(TimerType type) {
 // --- IServiceTimers ----------------------------------------------------------
 
 void TimerService::arm(ServiceTimer t, uint64_t delayUs) {
-    if (!armAllowed(t)) faults_.recordContract(ContractId::ArmOutsideLoopOrBusy);
+    if (!armAllowed(t))
+    {
+        faults_.recordContract(ContractViolationKind::ArmOutsideLoopOrBusy);
+    }
     {
         LockGuard g(lock_);
         table_.arm(entryId(t), clock_.nowMonotonicUs() + delayUs);

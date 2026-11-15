@@ -80,7 +80,7 @@ TEST(Activity, DoubleRegistrationIsAContractViolation) {
     TestSource s{r.deps, sLock};
     s.start();
     s.start();
-    EXPECT_EQ(r.faults.countContract(ContractId::DoubleRegistration), 1);
+    EXPECT_EQ(r.faults.countContract(ContractViolationKind::DoubleRegistration), 1);
     EXPECT_FALSE(r.reg.anyBusy());   // the list is not a ring: this returns
 }
 
@@ -93,7 +93,7 @@ TEST(Activity, RegistrationAfterLoopStartIsRefused) {
     early.start();
     r.reg.markLoopStarted();
     late.start();
-    EXPECT_EQ(r.faults.countContract(ContractId::RegistrationAfterLoopStart), 1);
+    EXPECT_EQ(r.faults.countContract(ContractViolationKind::RegistrationAfterLoopStart), 1);
     bool seen = true;
     late.run(OperationKind::KeySearch, 100, [&](OpToken) { seen = r.reg.anyBusy(); });
     EXPECT_FALSE(seen);              // the late source is not in the list
@@ -224,7 +224,7 @@ TEST(Activity, DoubleStartCallsOnStartOnce)
     s.start();
     s.start();
     EXPECT_EQ(s.startCount, 1);
-    EXPECT_EQ(r.faults.countContract(ContractId::DoubleRegistration), 1);
+    EXPECT_EQ(r.faults.countContract(ContractViolationKind::DoubleRegistration), 1);
 }
 
 TEST(Activity, LateStartDoesNotStartTheSource)
@@ -235,7 +235,7 @@ TEST(Activity, LateStartDoesNotStartTheSource)
     r.reg.markLoopStarted();
     late.start();
     EXPECT_EQ(late.startCount, 0);
-    EXPECT_EQ(r.faults.countContract(ContractId::RegistrationAfterLoopStart), 1);
+    EXPECT_EQ(r.faults.countContract(ContractViolationKind::RegistrationAfterLoopStart), 1);
 }
 
 // add() and markLoopStarted() are under one lock (P5): a start() racing the
@@ -252,7 +252,7 @@ TEST(ActivityThreads, StartRacingTheLoopStartIsAddedOrRefused)
         r.reg.markLoopStarted();
         starter.join();
 
-        const bool refused = r.faults.countContract(ContractId::RegistrationAfterLoopStart) == 1;
+        const bool refused = r.faults.countContract(ContractViolationKind::RegistrationAfterLoopStart) == 1;
         bool seenBusy = false;
         s.run(OperationKind::KeySearch, 100, [&](OpToken) { seenBusy = r.reg.anyBusy(); });
         EXPECT_NE(seenBusy, refused) << "iteration " << i;          // in the list XOR refused
@@ -273,7 +273,7 @@ TEST(Activity, DestroyedSourceLeavesTheRegistry)
     s.reset();
     EXPECT_FALSE(r.reg.anyBusy());
     EXPECT_FALSE(r.reg.nextGuardCheck().has_value());
-    EXPECT_EQ(r.faults.countContract(ContractId::DestroyedAfterLoopStart), 0);
+    EXPECT_EQ(r.faults.countContract(ContractViolationKind::DestroyedAfterLoopStart), 0);
 }
 
 // After the loop started the loop walks the list without a lock: a destruction
@@ -286,7 +286,7 @@ TEST(Activity, DestructionAfterLoopStartIsAContractViolation)
     s->start();
     r.reg.markLoopStarted();
     s.reset();
-    EXPECT_EQ(r.faults.countContract(ContractId::DestroyedAfterLoopStart), 1);
+    EXPECT_EQ(r.faults.countContract(ContractViolationKind::DestroyedAfterLoopStart), 1);
     EXPECT_FALSE(r.reg.anyBusy());
 }
 

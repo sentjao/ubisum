@@ -324,7 +324,6 @@ void arrive(Assembly& a, Ev e)
         case Ev::CmdCloseIncident:          a.command(EventType::CmdCloseIncident); return;
         case Ev::CmdSetConfig:              a.command(EventType::CmdSetConfig); return;
         case Ev::CmdOta:                    a.command(EventType::CmdOta); return;
-        case Ev::CmdPing:                   a.command(EventType::CmdPing); return;
         case Ev::ExternalPowerConnected:    a.post(Event::createExternalPowerConnected()); return;
         case Ev::ExternalPowerDisconnected: a.post(Event::createExternalPowerDisconnected()); return;
         case Ev::FaultRecorded:

@@ -493,7 +493,6 @@ public:
             case EventType::CmdCloseIncident:          commandPort.cmdCloseIncident(e.cmdSeq()); return;
             case EventType::CmdSetConfig:              commandPort.cmdSetConfig(e.cmdSeq()); return;
             case EventType::CmdOta:                    commandPort.cmdOta(e.cmdSeq()); return;
-            case EventType::CmdPing:                   commandPort.cmdPing(e.cmdSeq()); return;
             case EventType::ExternalPowerConnected:    powerPort.externalPowerConnected(); return;
             case EventType::ExternalPowerDisconnected: powerPort.externalPowerDisconnected(); return;
             case EventType::Timer:

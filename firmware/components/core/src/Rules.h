@@ -24,7 +24,7 @@ void onBatteryReserve(Ctx& c);
 
 // --- Commands without a state of their own ---
 
-void ackWithoutAction(Ctx& c, CmdSeq seq);  // Note 27; also PING.
+void ackWithoutAction(Ctx& c, CmdSeq seq);  // Note 27.
 void onSetConfig(Ctx& c, CmdSeq seq);       // Note 29.
 void nackBusy(Ctx& c, CmdSeq seq);          // OTA outside Guard.
 

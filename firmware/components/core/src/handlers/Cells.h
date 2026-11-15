@@ -22,7 +22,7 @@ void tamperA(Ctx& c, const Event& e);                 // Note 13.
 void tamperB(Ctx& c, const Event& e);
 void batteryReserve(Ctx& c, const Event& e);          // Note 16: freeze in Depleted.
 void stolen(Ctx& c, const Event& e);                  // Notes 25, 26.
-void ackCommand(Ctx& c, const Event& e);              // Note 27; also PING.
+void ackCommand(Ctx& c, const Event& e);              // Note 27.
 void setConfig(Ctx& c, const Event& e);               // Note 29.
 void refuseOtaBusy(Ctx& c, const Event& e);           // OTA outside Guard.
 void sendHeartbeat(Ctx& c, const Event& e);           // Guard, Incident (draft 3, 9.1).

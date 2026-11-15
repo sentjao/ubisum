@@ -53,7 +53,7 @@ enum class Ev {
     TamperA, TamperB, BatteryReserve, BatteryRecovered, OtaFinished,
     CheckLimit, TripRecheck, Autosleep, ParkingFix, Heartbeat, Gnss, IncidentTx, Still,
     MovementConfirm, OtaTimeout,
-    CmdStolen, CmdCloseIncident, CmdSetConfig, CmdOta, CmdPing,
+    CmdStolen, CmdCloseIncident, CmdSetConfig, CmdOta,
     ExternalPowerConnected, ExternalPowerDisconnected,
     FaultRecorded, FaultReport,
 };
@@ -86,7 +86,6 @@ inline const char* evName(Ev e)
         case Ev::CmdCloseIncident:          return "CmdCloseIncident";
         case Ev::CmdSetConfig:              return "CmdSetConfig";
         case Ev::CmdOta:                    return "CmdOta";
-        case Ev::CmdPing:                   return "CmdPing";
         case Ev::ExternalPowerConnected:    return "ExternalPowerConnected";
         case Ev::ExternalPowerDisconnected: return "ExternalPowerDisconnected";
         case Ev::FaultRecorded:             return "FaultRecorded";
@@ -124,7 +123,6 @@ inline std::optional<TimerType> timerOf(Ev e)
         case Ev::CmdCloseIncident:
         case Ev::CmdSetConfig:
         case Ev::CmdOta:
-        case Ev::CmdPing:
         case Ev::ExternalPowerConnected:
         case Ev::ExternalPowerDisconnected:
         case Ev::FaultRecorded:             return std::nullopt;
@@ -258,7 +256,6 @@ inline constexpr Row kMatrix[] = {
     {Ev::CmdSetConfig,         {Ign, Eq, Eq, Eq, Eq, Eq, Eq, Eq, Eq, Eq, Refused}},
     {Ev::CmdOta,               {Ign, either(go(Sv,St), NackLimitOrBattery), NackBusy, NackBusy, NackBusy,
                                 NackBusy, NackBusy, NackBusy, NackBusy, NackBusy, Refused}},
-    {Ev::CmdPing,              {Ign, Ack, Ack, Ack, Ack, Ack, Ack, Ack, Ack, Ack, Refused}},
 };
 
 // The restore table: where BatteryRecovered leads out of Depleted, by the

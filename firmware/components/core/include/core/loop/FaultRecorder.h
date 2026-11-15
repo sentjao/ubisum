@@ -212,10 +212,11 @@ public:
     // another firmware reads as foreign and starts a new life. Summary rows
     // with ids, recordId, live and frozen counts with their own id, the
     // degraded mask apart -- a new record magic. The health counter of early alarms is gone with the alarm;
-    // its two bytes are reserved now -- a new record magic again. The
-    // breadcrumb's format did not change.
-    static constexpr uint32_t kRecordMagic = 0x55B1C0F4u;
-    static constexpr uint32_t kCrumbMagic  = 0x55B1CB05u;
+    // its two bytes are reserved now -- a new record magic again. Removed
+    // operation kinds renumber the rows' details, and a removed event type
+    // renumbers the breadcrumb's event: a new magic for both.
+    static constexpr uint32_t kRecordMagic = 0x55B1C0F5u;
+    static constexpr uint32_t kCrumbMagic  = 0x55B1CB06u;
 
 private:
     static uint32_t recordCrc(const FaultRecordData& d);

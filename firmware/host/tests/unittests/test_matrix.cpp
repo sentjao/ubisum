@@ -137,7 +137,6 @@ Event eventOf(Rig& r, Ev e)
         case Ev::CmdCloseIncident:          return Event::createCommand(EventType::CmdCloseIncident, seq);
         case Ev::CmdSetConfig:              return Event::createCommand(EventType::CmdSetConfig, seq);
         case Ev::CmdOta:                    return Event::createCommand(EventType::CmdOta, seq);
-        case Ev::CmdPing:                   return Event::createCommand(EventType::CmdPing, seq);
         case Ev::ExternalPowerConnected:    return Event::createExternalPowerConnected();
         case Ev::ExternalPowerDisconnected: return Event::createExternalPowerDisconnected();
         case Ev::FaultRecorded:             return Event::createFaultRecorded();
@@ -563,41 +562,41 @@ CallJournal changed(const CallJournal& j, const std::string& from, const std::st
 
 TEST(MatrixOutcome, RejectsAWrongOutcome)
 {
-    Command ping;
-    runCommand(ping, Col::Guard, EventType::CmdPing);
-    const std::string n = std::to_string(ping.seq);
-    ASSERT_EQ(mismatch(Ack, Ev::CmdPing, Col::Guard, ping.before, ping.after), "") << "the real outcome";
+    Command close;
+    runCommand(close, Col::Guard, EventType::CmdCloseIncident);
+    const std::string n = std::to_string(close.seq);
+    ASSERT_EQ(mismatch(Ack, Ev::CmdCloseIncident, Col::Guard, close.before, close.after), "") << "the real outcome";
 
     const auto rejected = [&](const After& a, const char* what) {
-        EXPECT_NE(mismatch(Ack, Ev::CmdPing, Col::Guard, ping.before, a), "") << what;
+        EXPECT_NE(mismatch(Ack, Ev::CmdCloseIncident, Col::Guard, close.before, a), "") << what;
     };
-    After a = ping.after;
-    a.trace.lastCmdSeq = ping.before.lastCmdSeq;
+    After a = close.after;
+    a.trace.lastCmdSeq = close.before.lastCmdSeq;
     rejected(a, "not accepted");
 
-    const CallJournal noSnapshot = changed(*ping.after.journal, "persist(", "");
-    a = ping.after;
+    const CallJournal noSnapshot = changed(*close.after.journal, "persist(", "");
+    a = close.after;
     a.journal = &noSnapshot;
     rejected(a, "no snapshot with the command's number");
 
-    const CallJournal noReply = changed(*ping.after.journal, "ack(", "");
-    a = ping.after;
+    const CallJournal noReply = changed(*close.after.journal, "ack(", "");
+    a = close.after;
     a.journal = &noReply;
     rejected(a, "no reply");
 
-    const CallJournal otherNumber = changed(*ping.after.journal, "ack(", "ack(" + std::to_string(ping.seq + 1) + ")");
-    a = ping.after;
+    const CallJournal otherNumber = changed(*close.after.journal, "ack(", "ack(" + std::to_string(close.seq + 1) + ")");
+    a = close.after;
     a.journal = &otherNumber;
     rejected(a, "a reply to another number");
 
-    CallJournal twoReplies = *ping.after.journal;
+    CallJournal twoReplies = *close.after.journal;
     twoReplies.calls.push_back("ack(" + n + ")");
-    a = ping.after;
+    a = close.after;
     a.journal = &twoReplies;
     rejected(a, "two replies");
 
-    const CallJournal nackInstead = changed(*ping.after.journal, "ack(", "nack(" + n + ",Busy)");
-    a = ping.after;
+    const CallJournal nackInstead = changed(*close.after.journal, "ack(", "nack(" + n + ",Busy)");
+    a = close.after;
     a.journal = &nackInstead;
     rejected(a, "NACK where the cell says ACK");
 
@@ -611,11 +610,11 @@ TEST(MatrixOutcome, RejectsAWrongOutcome)
     EXPECT_NE(mismatch(NackBusy, Ev::CmdOta, Col::TripMoving, ota.before, a), "") << "another reason";
 
     Command setup;
-    runCommand(setup, Col::Setup, EventType::CmdPing);
-    ASSERT_EQ(mismatch(Ign, Ev::CmdPing, Col::Setup, setup.before, setup.after), "") << "the real outcome";
+    runCommand(setup, Col::Setup, EventType::CmdCloseIncident);
+    ASSERT_EQ(mismatch(Ign, Ev::CmdCloseIncident, Col::Setup, setup.before, setup.after), "") << "the real outcome";
     a = setup.after;
     a.trace.lastCmdSeq = setup.before.lastCmdSeq + 1;
-    EXPECT_NE(mismatch(Ign, Ev::CmdPing, Col::Setup, setup.before, a), "") << "accepted while ignored";
+    EXPECT_NE(mismatch(Ign, Ev::CmdCloseIncident, Col::Setup, setup.before, a), "") << "accepted while ignored";
 }
 
 TEST(Matrix, KeyActionsOfCells)

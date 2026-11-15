@@ -93,7 +93,6 @@ TEST(Dispatch, KeyOfCoversEveryEventAndTimer) {
         {Event::createCommand(EventType::CmdCloseIncident, 1),   EventKey::CmdCloseIncident},
         {Event::createCommand(EventType::CmdSetConfig, 1),       EventKey::CmdSetConfig},
         {Event::createCommand(EventType::CmdOta, 1),             EventKey::CmdOta},
-        {Event::createCommand(EventType::CmdPing, 1),            EventKey::CmdPing},
         {Event::createExternalPowerConnected(),                  EventKey::ExternalPowerConnected},
         {Event::createExternalPowerDisconnected(),               EventKey::ExternalPowerDisconnected},
         {Event::createFaultRecorded(),                           EventKey::FaultRecorded},

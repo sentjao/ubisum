@@ -114,7 +114,6 @@ bool StateMachine::isStaleAuthResult(const Event& e) const {
         case EventType::CmdCloseIncident:
         case EventType::CmdSetConfig:
         case EventType::CmdOta:
-        case EventType::CmdPing:
         case EventType::ExternalPowerConnected:
         case EventType::ExternalPowerDisconnected:
         case EventType::FaultRecorded:

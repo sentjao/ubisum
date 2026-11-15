@@ -48,6 +48,7 @@ enum class DepletedCause : uint8_t {
     None,
     Reserve,    // Charge dropped below the reserve.
     Brownouts,  // A series of brownout resets.
+    Unrestored, // Depleted, but the snapshot load could not say why.
 };
 
 enum class KeyKind : uint8_t { None, Token, Phone };
@@ -87,6 +88,7 @@ enum class StateReason : uint8_t {
     TamperB,        // Incident: antenna loop B broken
     Stolen,         // Incident: the owner reported a theft
     OtaCommand,     // Service
+    Unrestored,     // Any state: a reason the snapshot load could not restore.
     // New values go to the end only, and update kStateReasonCount below.
 };
 
@@ -110,11 +112,12 @@ constexpr const char* reasonName(StateReason r) {
         case StateReason::TamperB:       return "TamperB";
         case StateReason::Stolen:        return "Stolen";
         case StateReason::OtaCommand:    return "OtaCommand";
+        case StateReason::Unrestored:    return "Unrestored";
     }
     return "?";
 }
 
-inline constexpr size_t kStateReasonCount = static_cast<size_t>(StateReason::OtaCommand) + 1;
+inline constexpr size_t kStateReasonCount = static_cast<size_t>(StateReason::Unrestored) + 1;
 
 // The value right after the counted ones must have no name. A new reason
 // forces a name (switch without default); if the count was not updated,
@@ -129,9 +132,15 @@ enum class ReasonClass : uint8_t {
     NoKey,     // No key: NoKey, Unverifiable.
     Physical,  // TamperA, TamperB.
     Declared,  // Stolen.
+    Unknown,   // Unrestored: the snapshot load lost the real reason.
 };
 
 ReasonClass reasonClass(StateReason r);
+
+// Whether a reason may stand in a state. The one table of allowed pairs: the
+// snapshot load, the invariants and their tests all ask it. Unrestored is
+// allowed in every state.
+bool isAllowed(State s, StateReason r);
 
 // A set of reasons: a bit mask, like a [Flags] enum in C#.
 class StateReasons {

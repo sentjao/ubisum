@@ -164,7 +164,7 @@ TEST(EventLoop, MarksTheLoopStarted) {
     HostLock lateLock;
     TestSource late{deps, lateLock};
     late.start();
-    EXPECT_EQ(f.faults.countContract(ContractId::RegistrationAfterLoopStart), 1);
+    EXPECT_EQ(f.faults.countContract(ContractViolationKind::RegistrationAfterLoopStart), 1);
 }
 
 // The breadcrumb names the event and the position at entry (G7).
@@ -193,7 +193,6 @@ TEST(EventLoop, CommandReceiptComesAfterHandle)
         {"cmdCloseIncident", [](ICommandEvents& c) { c.cmdCloseIncident(7); }},
         {"cmdSetConfig", [](ICommandEvents& c) { c.cmdSetConfig(7); }},
         {"cmdOta", [](ICommandEvents& c) { c.cmdOta(7); }},
-        {"cmdPing", [](ICommandEvents& c) { c.cmdPing(7); }},
     };
     for (const Put& put : commands)
     {

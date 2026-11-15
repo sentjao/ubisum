@@ -213,20 +213,6 @@ constexpr CellRow kRows[] = {
         /* Service             */ refuseOtaBusy,
         /* Depleted            */ refuseCommandDepleted,
     }},
-    // CmdPing.
-    {EventKey::CmdPing, {
-        /* Setup               */ ignore,
-        /* Guard               */ ackCommand,
-        /* CheckMoving         */ ackCommand,
-        /* CheckStopped        */ ackCommand,
-        /* TripMoving          */ ackCommand,
-        /* TripStopped         */ ackCommand,
-        /* IncidentMoving      */ ackCommand,
-        /* IncidentStopped     */ ackCommand,
-        /* IncidentStopped1Min */ ackCommand,
-        /* Service             */ ackCommand,
-        /* Depleted            */ refuseCommandDepleted,
-    }},
     // ExternalPowerConnected -- Decision H1: only wakes the loop.
     {EventKey::ExternalPowerConnected, {
         /* Setup               */ ignore,

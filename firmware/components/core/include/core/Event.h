@@ -24,7 +24,6 @@ enum class EventType : uint8_t {
     CmdCloseIncident,
     CmdSetConfig,
     CmdOta,
-    CmdPing,
     // External power (USB) plugged in / pulled out (decision H1). Not for the
     // machine -- Ign in every position and mode; they only wake the loop so
     // that the sleep policy plans again (setup on external power stays awake).
@@ -57,7 +56,6 @@ constexpr const char* eventName(EventType e) {
         case EventType::CmdCloseIncident:     return "CmdCloseIncident";
         case EventType::CmdSetConfig:         return "CmdSetConfig";
         case EventType::CmdOta:               return "CmdOta";
-        case EventType::CmdPing:              return "CmdPing";
         case EventType::ExternalPowerConnected:    return "ExternalPowerConnected";
         case EventType::ExternalPowerDisconnected: return "ExternalPowerDisconnected";
         case EventType::FaultRecorded:             return "FaultRecorded";
@@ -137,7 +135,6 @@ public:
             case EventType::CmdCloseIncident:
             case EventType::CmdSetConfig:
             case EventType::CmdOta:
-            case EventType::CmdPing:
                 return true;
             case EventType::BindingComplete:
             case EventType::MotionStarted:

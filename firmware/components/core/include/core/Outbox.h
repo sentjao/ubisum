@@ -29,6 +29,7 @@ enum class HelloReason : uint8_t {
     Binding,    // Setup -> Guard: the device is bound (note 1).
     Reset,      // The restore table after a power-on or a reset.
     Recovered,  // The restore table after leaving Depleted (note 17).
+    SafeMode,   // The safe-mode start path, not the machine; carries the last crash reasons.
 };
 
 // keySeenAgoS when the time of the last key is not known.

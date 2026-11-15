@@ -104,7 +104,7 @@ private:
             case 9:  return pick(4) == 0 ? Event::createBatteryReserve() : Event::createBatteryRecovered();
             case 10: return Event::createOtaFinished(static_cast<OtaOutcome>(pick(5)));
             case 11: return Event::createCommand(static_cast<EventType>(
-                                static_cast<int>(EventType::CmdStolen) + pick(5)), seq);
+                                static_cast<int>(EventType::CmdStolen) + pick(4)), seq);
             case 12:
                 // A fault: the record now holds something, sometimes urgent;
                 // sometimes the sending side has emptied it meanwhile.

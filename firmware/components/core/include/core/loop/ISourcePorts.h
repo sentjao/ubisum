@@ -76,7 +76,6 @@ public:
     virtual void cmdCloseIncident(CmdSeq seq) = 0;
     virtual void cmdSetConfig(CmdSeq seq) = 0;
     virtual void cmdOta(CmdSeq seq) = 0;
-    virtual void cmdPing(CmdSeq seq) = 0;
     // The loop has handled the last command put, whatever the machine did
     // with it; true before the first one.
     virtual bool lastCommandHandled() const = 0;

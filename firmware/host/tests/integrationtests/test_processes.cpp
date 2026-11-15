@@ -247,18 +247,18 @@ TEST(Process, CommandIsAcceptedExceptInDepleted)
     Device d;
     d.boot(Assembly::fresh());
     d.a->toGuard();
-    const CmdSeq ping = d.a->command(EventType::CmdPing);
+    const CmdSeq seq = d.a->command(EventType::CmdCloseIncident);
     d.a->settle();
-    EXPECT_TRUE(d.sawCall("ack(" + std::to_string(ping) + ")"));
-    EXPECT_EQ(d.a->sm.lastCmdSeq(), ping);
+    EXPECT_TRUE(d.sawCall("ack(" + std::to_string(seq) + ")"));
+    EXPECT_EQ(d.a->sm.lastCmdSeq(), seq);
 
     d.a->post(Event::createBatteryReserve());
     d.a->settle();
     ASSERT_EQ(d.a->sm.powerMode(), PowerMode::Depleted);
     d.w.journal.clear();
-    d.a->command(EventType::CmdPing);
+    d.a->command(EventType::CmdCloseIncident);
     d.a->settle();
-    EXPECT_EQ(d.a->sm.lastCmdSeq(), ping) << "not taken: the cloud repeats it";
+    EXPECT_EQ(d.a->sm.lastCmdSeq(), seq) << "not taken: the cloud repeats it";
     EXPECT_FALSE(d.sawCall("ack(")) << d.w.journal.dump();
     EXPECT_EQ(d.a->count(Counter::CommandsInDepleted), 1u);
 }

@@ -40,8 +40,7 @@ struct After {
 
 inline bool isCommand(Ev e)
 {
-    return e == Ev::CmdStolen || e == Ev::CmdCloseIncident || e == Ev::CmdSetConfig || e == Ev::CmdOta ||
-           e == Ev::CmdPing;
+    return e == Ev::CmdStolen || e == Ev::CmdCloseIncident || e == Ev::CmdSetConfig || e == Ev::CmdOta;
 }
 
 inline bool endsWith(const std::string& s, const std::string& tail)

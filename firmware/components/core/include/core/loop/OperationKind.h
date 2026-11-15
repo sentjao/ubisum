@@ -20,7 +20,6 @@ enum class OperationKind : uint8_t {
     ModemAttach,
     ModemFirstAttach,
     Session,
-    XtraDownload,
     ModemRecovery,
     OtaDownload,
     OtaSelfTest,
@@ -42,7 +41,6 @@ constexpr const char* operationName(OperationKind k) {
         case OperationKind::ModemAttach:      return "ModemAttach";
         case OperationKind::ModemFirstAttach: return "ModemFirstAttach";
         case OperationKind::Session:          return "Session";
-        case OperationKind::XtraDownload:     return "XtraDownload";
         case OperationKind::ModemRecovery:    return "ModemRecovery";
         case OperationKind::OtaDownload:      return "OtaDownload";
         case OperationKind::OtaSelfTest:      return "OtaSelfTest";

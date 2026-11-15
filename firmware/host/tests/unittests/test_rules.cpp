@@ -1040,7 +1040,7 @@ TEST(KeySeen, UnknownWithoutKey) {
 TEST(Commands, NumberSavedWithSnapshot) {
     Rig r;
     r.toGuard();
-    const CmdSeq seq = r.command(EventType::CmdPing);
+    const CmdSeq seq = r.command(EventType::CmdCloseIncident);
     EXPECT_EQ(r.snapshots.stored->lastCmdSeq, seq);
     EXPECT_TRUE(r.journal.has("ack(" + std::to_string(seq) + ")"));
 }
@@ -1056,7 +1056,7 @@ TEST(Commands, CloseOutsideIncidentAcksWithoutAction) {
 TEST(Commands, SetupIgnoresCommands) {
     Rig r;
     r.startFresh();
-    r.command(EventType::CmdPing);
+    r.command(EventType::CmdCloseIncident);
     EXPECT_EQ(r.sm.lastCmdSeq(), 0u);
 }
 

@@ -191,7 +191,6 @@ public:
     void cmdCloseIncident(CmdSeq seq) override { putCommand(EventType::CmdCloseIncident, seq); }
     void cmdSetConfig(CmdSeq seq) override { putCommand(EventType::CmdSetConfig, seq); }
     void cmdOta(CmdSeq seq) override { putCommand(EventType::CmdOta, seq); }
-    void cmdPing(CmdSeq seq) override { putCommand(EventType::CmdPing, seq); }
     bool lastCommandHandled() const override
     {
         return handledNumber_.load(std::memory_order_acquire) == putNumber_.load(std::memory_order_acquire);
@@ -209,7 +208,7 @@ public:
     bool owns(EventType t) const override
     {
         return t == EventType::CmdStolen || t == EventType::CmdCloseIncident || t == EventType::CmdSetConfig ||
-               t == EventType::CmdOta || t == EventType::CmdPing;
+               t == EventType::CmdOta;
     }
     void delivered(const Event& e) override
     {

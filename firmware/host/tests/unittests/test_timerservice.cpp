@@ -161,7 +161,7 @@ TEST(TimerService, ArmFromAnotherTaskRingsTheLoop) {
         f.r.tasks.id = 1;
     });
     EXPECT_EQ(*f.ts.nextLayoutDeadline(), 5 * kSec);
-    EXPECT_EQ(f.r.faults.countContract(ContractId::ArmOutsideLoopOrBusy), 0);
+    EXPECT_EQ(f.r.faults.countContract(ContractViolationKind::ArmOutsideLoopOrBusy), 0);
 }
 
 // A cancel only moves the next lay-out later: an old, earlier wait ends once
@@ -232,7 +232,7 @@ TEST(TimerService, JobNotifiedOnceThenRunInsideOperation) {
     f.owner.runJob(300 * kSec, &service, &f.r.tasks);
     EXPECT_TRUE(f.owner.lastConsume);
     EXPECT_EQ(*f.ts.nextDeadline(), 600 * kSec);     // re-armed at the end: now + period
-    EXPECT_EQ(f.r.faults.countContract(ContractId::ArmOutsideLoopOrBusy), 0);  // owner was busy
+    EXPECT_EQ(f.r.faults.countContract(ContractViolationKind::ArmOutsideLoopOrBusy), 0);  // owner was busy
 
     f.r.clock.now = 600 * kSec;
     f.ts.layoutExpired();
@@ -321,13 +321,13 @@ TEST(TimerService, ArmOutsideLoopOrBusyIsRecorded) {
     Fix f;
     f.ts.arm(TimerType::Heartbeat, 10 * kSec);       // loop task
     f.ts.arm(ServiceTimer::BatteryCheck, 10 * kSec); // loop task
-    EXPECT_EQ(f.r.faults.countContract(ContractId::ArmOutsideLoopOrBusy), 0);
+    EXPECT_EQ(f.r.faults.countContract(ContractViolationKind::ArmOutsideLoopOrBusy), 0);
 
     f.r.tasks.id = 7;                                // some other task, owner free
     const int rings = f.r.wake.ringCount;
     f.ts.arm(ServiceTimer::BatteryCheck, 20 * kSec);
     f.ts.arm(TimerType::Gnss, 20 * kSec);
-    EXPECT_EQ(f.r.faults.countContract(ContractId::ArmOutsideLoopOrBusy), 2);
+    EXPECT_EQ(f.r.faults.countContract(ContractViolationKind::ArmOutsideLoopOrBusy), 2);
     EXPECT_TRUE(f.ts.isArmed(TimerType::Gnss));      // the arm still happens
     EXPECT_EQ(f.r.wake.ringCount, rings + 2);        // and the loop still hears of it
     f.r.tasks.id = 1;
@@ -587,7 +587,7 @@ TEST(TimerService, ArmFromAnotherTaskBeforeTheWaitIsLatched)
             f.wake.waitUntil(oldTarget);
             EXPECT_TRUE(f.wake.wokeByRing);
             EXPECT_EQ(f.ts.nextLayoutDeadline(), std::optional<uint64_t>{delay});
-            EXPECT_EQ(f.r.faults.countContract(ContractId::ArmOutsideLoopOrBusy), 0);
+            EXPECT_EQ(f.r.faults.countContract(ContractViolationKind::ArmOutsideLoopOrBusy), 0);
         }
     }
 }

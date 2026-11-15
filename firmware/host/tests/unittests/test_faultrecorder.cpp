@@ -2,6 +2,7 @@
 // (spec change Ch3 11 and 14; spec change log 4.11-4.13; A2b).
 #include "core/loop/Crc32.h"
 #include "core/loop/FaultRecorder.h"
+#include "core/loop/OperationKind.h"
 #include "core/loop/SourcePorts.h"
 #include "core/loop/StartFacts.h"
 #include "LoopFakes.h"
@@ -203,12 +204,27 @@ TEST(FaultRecorder, PreviousFormatRecordStartsANewLife)
     reseal(f.rec);
     f.boot();
     EXPECT_EQ(f.rec.recordId, 8u);
-    EXPECT_EQ(f.rec.magic, 0x55B1C0F4u);
+    EXPECT_EQ(f.rec.magic, FaultRecorder::kRecordMagic);
     EXPECT_FALSE(f.fr().hasOutstandingRows());
     for (const uint8_t byte : f.rec.live.reserved)
     {
         EXPECT_EQ(byte, 0);
     }
+}
+
+// The format before the removed operation kind: the same bytes, but its
+// details count the kinds differently. Read with the new numbering, a row
+// would name the wrong operation, so the record starts a new life.
+TEST(FaultRecorder, RecordBeforeTheOperationRenumberingStartsANewLife)
+{
+    Fix f;
+    f.fr().record(FaultKind::OperationTimeout, static_cast<uint16_t>(OperationKind::ModemRecovery));
+    f.rec.magic = 0x55B1C0F4u;
+    reseal(f.rec);
+    f.boot();
+    EXPECT_EQ(f.rec.recordId, 8u);
+    EXPECT_EQ(f.rec.magic, FaultRecorder::kRecordMagic);
+    EXPECT_FALSE(f.fr().hasOutstandingRows());
 }
 
 // A record with a valid magic but a stale CRC, found after initialize() (open

@@ -24,7 +24,6 @@ enum class EventKey : uint8_t {
     CmdCloseIncident,
     CmdSetConfig,
     CmdOta,
-    CmdPing,
     ExternalPowerConnected,
     ExternalPowerDisconnected,
     FaultRecorded,

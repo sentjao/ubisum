@@ -139,7 +139,7 @@ TEST(PortStress, CommandReceiptKeepsOneCommandInWork) {
             }
             if (receiptLate)
                 break;
-            commands.cmdPing(seq);
+            commands.cmdSetConfig(seq);
         }
         done = true;
         wake.ring();

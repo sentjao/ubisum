@@ -23,6 +23,8 @@ ReasonClass reasonClass(StateReason r) {
             return ReasonClass::Physical;
         case StateReason::Stolen:
             return ReasonClass::Declared;
+        case StateReason::Unrestored:
+            return ReasonClass::Unknown;
         case StateReason::Unbound:
         case StateReason::Bound:
         case StateReason::Boot:
@@ -50,37 +52,37 @@ bool StateReasons::allNoKeyClass() const {
     return true;
 }
 
-namespace {
-
-// Spec 5.2, section 4.2.
-bool allowedIn(StateReason r, State s) {
+bool isAllowed(State s, StateReason r) {
+    // Unrestored stands for a reason the snapshot lost, so every state takes
+    // it; Incident takes it by its class.
+    const bool unrestored = r == StateReason::Unrestored;
     switch (s) {
         case State::Setup:
-            return r == StateReason::Unbound;
+            return unrestored || r == StateReason::Unbound;
         case State::Guard:
-            return r == StateReason::Bound || r == StateReason::Boot || r == StateReason::TripEnded
-                || r == StateReason::ShortMovement || r == StateReason::ClosedByOwner
-                || r == StateReason::OtaFailed || r == StateReason::Charged;
+            return unrestored || r == StateReason::Bound || r == StateReason::Boot
+                || r == StateReason::TripEnded || r == StateReason::ShortMovement
+                || r == StateReason::ClosedByOwner || r == StateReason::OtaFailed
+                || r == StateReason::Charged;
         case State::Check:
-            return r == StateReason::Motion || r == StateReason::TripRecheck
+            return unrestored || r == StateReason::Motion || r == StateReason::TripRecheck
                 || r == StateReason::ClosedByOwner;
         case State::Trip:
-            return r == StateReason::Token || r == StateReason::Phone;
+            return unrestored || r == StateReason::Token || r == StateReason::Phone;
         case State::Incident:
             return reasonClass(r) != ReasonClass::None;
         case State::Service:
-            return r == StateReason::OtaCommand;
+            return unrestored || r == StateReason::OtaCommand;
     }
     return false;
 }
-
-} // namespace
 
 bool StateReasons::isValidFor(State s) const {
     if (empty()) return false;
     for (size_t i = 0; i < kStateReasonCount; ++i) {
         const auto r = static_cast<StateReason>(i);
-        if (has(r) && !allowedIn(r, s)) return false;
+        if (has(r) && !isAllowed(s, r))
+            return false;
     }
     // Only Incident collects several reasons.
     const bool single = (bits() & (bits() - 1)) == 0;
@@ -170,7 +172,6 @@ bool operator==(const Event& a, const Event& b) {
         case EventType::CmdCloseIncident:
         case EventType::CmdSetConfig:
         case EventType::CmdOta:
-        case EventType::CmdPing:
             return a.cmdSeq() == b.cmdSeq();
         case EventType::BindingComplete:
         case EventType::MotionStarted:
@@ -221,6 +222,7 @@ const char* helloReasonName(HelloReason r) {
         case HelloReason::Binding:   return "Binding";
         case HelloReason::Reset:     return "Reset";
         case HelloReason::Recovered: return "Recovered";
+        case HelloReason::SafeMode:  return "SafeMode";
     }
     return "?";
 }
@@ -247,7 +249,19 @@ const char* nackReasonName(NackReason r) {
         case NackReason::Busy:          return "Busy";
         case NackReason::InvalidLimit:  return "InvalidLimit";
         case NackReason::LowBattery:    return "LowBattery";
-        case NackReason::InvalidConfig: return "InvalidConfig";
+        case NackReason::InvalidConfig:  return "InvalidConfig";
+        case NackReason::UnknownCommand: return "UnknownCommand";
+        case NackReason::InvalidCommand: return "InvalidCommand";
+        case NackReason::Stolen:         return "Stolen";
+    }
+    return "?";
+}
+
+const char* invalidReasonName(InvalidReason r) {
+    switch (r) {
+        case InvalidReason::FieldMissing:    return "FieldMissing";
+        case InvalidReason::FieldOutOfRange: return "FieldOutOfRange";
+        case InvalidReason::Undecodable:     return "Undecodable";
     }
     return "?";
 }

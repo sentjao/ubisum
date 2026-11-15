@@ -113,11 +113,11 @@ TEST(PortSet, RoundRobinIsFair) {
 }
 
 TEST(PortSet, AnyNonEmptyAndReceiptRouting) {
-    FakeEventPort a{EventType::MotionStarted}, cmd{EventType::CmdPing};
+    FakeEventPort a{EventType::MotionStarted}, cmd{EventType::CmdOta};
     PortSet ports;
     ports.add(a); ports.add(cmd);
     EXPECT_FALSE(ports.anyNonEmpty());
-    cmd.items.push_back(Event::createCommand(EventType::CmdPing, 5));
+    cmd.items.push_back(Event::createCommand(EventType::CmdOta, 5));
     EXPECT_TRUE(ports.anyNonEmpty());
     auto e = ports.takeNext();
     ports.delivered(*e);

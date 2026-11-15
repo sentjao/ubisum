@@ -14,7 +14,10 @@ public:
     virtual void record(FaultKind kind, uint16_t detail) = 0;
 
     // Convenience for a ContractViolation.
-    void recordContract(ContractId id) { record(FaultKind::ContractViolation, static_cast<uint16_t>(id)); }
+    void recordContract(ContractViolationKind kind)
+    {
+        record(FaultKind::ContractViolation, static_cast<uint16_t>(kind));
+    }
 };
 
 } // namespace ubisum

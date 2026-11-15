@@ -42,7 +42,6 @@ EventKey keyOf(const Event& e) {
         case EventType::CmdCloseIncident:          return EventKey::CmdCloseIncident;
         case EventType::CmdSetConfig:              return EventKey::CmdSetConfig;
         case EventType::CmdOta:                    return EventKey::CmdOta;
-        case EventType::CmdPing:                   return EventKey::CmdPing;
         case EventType::ExternalPowerConnected:    return EventKey::ExternalPowerConnected;
         case EventType::ExternalPowerDisconnected: return EventKey::ExternalPowerDisconnected;
         case EventType::FaultRecorded:             return EventKey::FaultRecorded;
