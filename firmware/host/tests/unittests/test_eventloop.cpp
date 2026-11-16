@@ -190,9 +190,12 @@ TEST(EventLoop, CommandReceiptComesAfterHandle)
     };
     const Put commands[] = {
         {"cmdStolen", [](ICommandEvents& c) { c.cmdStolen(7); }},
-        {"cmdCloseIncident", [](ICommandEvents& c) { c.cmdCloseIncident(7); }},
+        {"cmdCloseIncident", [](ICommandEvents& c) { c.cmdCloseIncident(7, 3); }},
         {"cmdSetConfig", [](ICommandEvents& c) { c.cmdSetConfig(7); }},
         {"cmdOta", [](ICommandEvents& c) { c.cmdOta(7); }},
+        {"cmdCloseStolen", [](ICommandEvents& c) { c.cmdCloseStolen(7, 3); }},
+        {"cmdRefused",
+         [](ICommandEvents& c) { c.cmdRefused(7, {NackReason::UnknownCommand, InvalidReason::Undecodable, 0}); }},
     };
     for (const Put& put : commands)
     {

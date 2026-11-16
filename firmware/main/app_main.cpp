@@ -146,7 +146,8 @@ extern "C" void app_main()
 
     static const Services services{clock,  log,         infra.timers(), snapshots,   retainedStore, outbox,
                                    sensor, keySearch,   tamper,         positioning, reply,         ota,
-                                   config, power,       diagnostics,    policy,      infra.faultRecord()};
+                                   config, power,       diagnostics,    policy,      infra.faultRecord(),
+                                   infra.faultSink()};
 
     // The upper layer: the machine and the loop. The services start in this
     // order.

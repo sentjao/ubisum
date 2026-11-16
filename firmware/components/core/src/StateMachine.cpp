@@ -117,6 +117,8 @@ bool StateMachine::isStaleAuthResult(const Event& e) const {
         case EventType::ExternalPowerConnected:
         case EventType::ExternalPowerDisconnected:
         case EventType::FaultRecorded:
+        case EventType::CmdCloseStolen:
+        case EventType::CmdRefused:
             return false;
     }
     return false;
@@ -197,12 +199,14 @@ void StateMachine::commit(Plan& p) {
         savedRetained_ = ret;
     }
 
-    // 5. Messages and the command reply.
+    // 5. Messages and the command reply. The reply names the incident the
+    // device is in after the step, whatever the cell did.
     for (uint8_t i = 0; i < p.messageCount; ++i) services_.outbox.enqueue(p.messages[i]);
+    const IncidentId incident = pos_.state == State::Incident ? f_.incidentId : 0;
     switch (p.reply) {
         case Plan::Reply::None: break;
-        case Plan::Reply::Ack:  services_.reply.ack(p.replySeq); break;
-        case Plan::Reply::Nack: services_.reply.nack(p.replySeq, p.nackReason); break;
+        case Plan::Reply::Ack:  services_.reply.ack(p.replySeq, incident); break;
+        case Plan::Reply::Nack: services_.reply.nack(p.replySeq, p.refusal, incident); break;
     }
 
     // 6. Entry actions: sensor, timers, operations.

@@ -26,7 +26,11 @@ void onBatteryReserve(Ctx& c);
 
 void ackWithoutAction(Ctx& c, CmdSeq seq);  // Note 27.
 void onSetConfig(Ctx& c, CmdSeq seq);       // Note 29.
-void nackBusy(Ctx& c, CmdSeq seq);          // OTA outside Guard.
+
+// An update needs time and must end before the Service awake limit.
+bool isValidUpdateLimit(uint64_t limitUs);
+// OTA outside Guard: never started; a bad limit is named, else Busy.
+void refuseUpdate(Ctx& c, CmdSeq seq);
 
 // --- Movement ---
 

@@ -15,6 +15,7 @@
 #include "core/IRetainedStore.h"
 #include "core/ISnapshotStore.h"
 #include "core/ITamperMonitor.h"
+#include "core/loop/IFaultSink.h"
 #include "core/loop/IMachineTimers.h"
 
 namespace ubisum {
@@ -39,6 +40,7 @@ struct Services {
     IDiagnostics&           diagnostics;
     ICommPolicy&            policy;
     IFaultBacklog&          faults;   // The two questions about the fault record (A2b).
+    IFaultSink&             faultSink;   // Where the machine reports its own program errors.
 };
 
 } // namespace ubisum

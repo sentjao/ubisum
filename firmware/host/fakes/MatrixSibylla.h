@@ -53,7 +53,7 @@ enum class Ev {
     TamperA, TamperB, BatteryReserve, BatteryRecovered, OtaFinished,
     CheckLimit, TripRecheck, Autosleep, ParkingFix, Heartbeat, Gnss, IncidentTx, Still,
     MovementConfirm, OtaTimeout,
-    CmdStolen, CmdCloseIncident, CmdSetConfig, CmdOta,
+    CmdStolen, CmdCloseIncident, CmdSetConfig, CmdOta, CmdCloseStolen, CmdRefused,
     ExternalPowerConnected, ExternalPowerDisconnected,
     FaultRecorded, FaultReport,
 };
@@ -86,6 +86,8 @@ inline const char* evName(Ev e)
         case Ev::CmdCloseIncident:          return "CmdCloseIncident";
         case Ev::CmdSetConfig:              return "CmdSetConfig";
         case Ev::CmdOta:                    return "CmdOta";
+        case Ev::CmdCloseStolen:            return "CmdCloseStolen";
+        case Ev::CmdRefused:                return "CmdRefused";
         case Ev::ExternalPowerConnected:    return "ExternalPowerConnected";
         case Ev::ExternalPowerDisconnected: return "ExternalPowerDisconnected";
         case Ev::FaultRecorded:             return "FaultRecorded";
@@ -123,6 +125,8 @@ inline std::optional<TimerType> timerOf(Ev e)
         case Ev::CmdCloseIncident:
         case Ev::CmdSetConfig:
         case Ev::CmdOta:
+        case Ev::CmdCloseStolen:
+        case Ev::CmdRefused:
         case Ev::ExternalPowerConnected:
         case Ev::ExternalPowerDisconnected:
         case Ev::FaultRecorded:             return std::nullopt;
@@ -152,7 +156,7 @@ struct Outcome {
         Move,         // "=> moving": only the movement changes, within the state.
         ToDepleted,   // "-> Depleted": only the power mode changes.
         Restore,      // "restore": back to Normal through the restore table.
-        Refused,      // "not accepted": a command in Depleted.
+        Violation,    // "violation": a command reached the machine in Depleted -- a fault row, nothing else.
         Reboot,       // "reboot".
     };
     // What a "=" cell says it does.
@@ -191,9 +195,13 @@ inline constexpr Outcome NackBusy{Outcome::Same, State::Setup, Movement::Stopped
 inline constexpr Outcome NackLimitOrBattery{Outcome::Same, State::Setup, Movement::Stopped, Outcome::Nack,
                                             static_cast<uint8_t>(reasonBit(NackReason::InvalidLimit) |
                                                                  reasonBit(NackReason::LowBattery))};
+// The processor's NACK for a command it refused: unknown, or invalid.
+inline constexpr Outcome NackRefused{Outcome::Same, State::Setup, Movement::Stopped, Outcome::Nack,
+                                     static_cast<uint8_t>(reasonBit(NackReason::UnknownCommand) |
+                                                          reasonBit(NackReason::InvalidCommand))};
 inline constexpr Outcome Depl{Outcome::ToDepleted};
 inline constexpr Outcome Restore{Outcome::Restore};
-inline constexpr Outcome Refused{Outcome::Refused};
+inline constexpr Outcome Violation{Outcome::Violation};
 inline constexpr Outcome Reboot{Outcome::Reboot};
 constexpr Outcome go(State s, Movement m) { return Outcome{Outcome::Go, s, m}; }
 constexpr Outcome move(Movement m) { return Outcome{Outcome::Move, State::Setup, m}; }
@@ -251,11 +259,14 @@ inline constexpr Row kMatrix[] = {
 
     // Commands
     {Ev::CmdStolen,            {Ign, go(In,St), go(In,Mv), go(In,St), go(In,Mv), go(In,St), Eq, Eq, Eq, go(In,St),
-                                Refused}},
-    {Ev::CmdCloseIncident,     {Ign, Ack, Ack, Ack, Ack, Ack, go(Ch,Mv), go(Gu,St), go(Gu,St), Ack, Refused}},
-    {Ev::CmdSetConfig,         {Ign, Eq, Eq, Eq, Eq, Eq, Eq, Eq, Eq, Eq, Refused}},
+                                Violation}},
+    {Ev::CmdCloseIncident,     {Ign, Ack, Ack, Ack, Ack, Ack, go(Ch,Mv), go(Gu,St), go(Gu,St), Ack, Violation}},
+    {Ev::CmdSetConfig,         {Ign, Eq, Eq, Eq, Eq, Eq, Eq, Eq, Eq, Eq, Violation}},
     {Ev::CmdOta,               {Ign, either(go(Sv,St), NackLimitOrBattery), NackBusy, NackBusy, NackBusy,
-                                NackBusy, NackBusy, NackBusy, NackBusy, NackBusy, Refused}},
+                                NackBusy, NackBusy, NackBusy, NackBusy, NackBusy, Violation}},
+    {Ev::CmdCloseStolen,       {Ign, Ack, Ack, Ack, Ack, Ack, go(Ch,Mv), go(Gu,St), go(Gu,St), Ack, Violation}},
+    {Ev::CmdRefused,           {Ign, NackRefused, NackRefused, NackRefused, NackRefused, NackRefused, NackRefused,
+                                NackRefused, NackRefused, NackRefused, Violation}},
 };
 
 // The restore table: where BatteryRecovered leads out of Depleted, by the

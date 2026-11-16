@@ -73,9 +73,12 @@ class ICommandEvents : Interface {
 public:
     virtual ~ICommandEvents() = default;
     virtual void cmdStolen(CmdSeq seq) = 0;
-    virtual void cmdCloseIncident(CmdSeq seq) = 0;
+    virtual void cmdCloseIncident(CmdSeq seq, IncidentId incident) = 0;
     virtual void cmdSetConfig(CmdSeq seq) = 0;
     virtual void cmdOta(CmdSeq seq) = 0;
+    virtual void cmdCloseStolen(CmdSeq seq, IncidentId incident) = 0;
+    // In the place of a command it cannot hand over.
+    virtual void cmdRefused(CmdSeq seq, const CommandRefusal& refusal) = 0;
     // The loop has handled the last command put, whatever the machine did
     // with it; true before the first one.
     virtual bool lastCommandHandled() const = 0;

@@ -169,10 +169,18 @@ bool operator==(const Event& a, const Event& b) {
         case EventType::OtaFinished:
             return a.ota() == b.ota();
         case EventType::CmdStolen:
-        case EventType::CmdCloseIncident:
         case EventType::CmdSetConfig:
         case EventType::CmdOta:
             return a.cmdSeq() == b.cmdSeq();
+        case EventType::CmdCloseIncident:
+        case EventType::CmdCloseStolen:
+            return a.cmdSeq() == b.cmdSeq() && a.incidentId() == b.incidentId();
+        case EventType::CmdRefused: {
+            const CommandRefusal& x = a.refusal();
+            const CommandRefusal& y = b.refusal();
+            return a.cmdSeq() == b.cmdSeq() && x.reason == y.reason && x.invalid == y.invalid &&
+                   x.field == y.field;
+        }
         case EventType::BindingComplete:
         case EventType::MotionStarted:
         case EventType::MotionStopped:

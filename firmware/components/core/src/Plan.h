@@ -44,7 +44,7 @@ struct Plan {
     uint8_t    messageCount = 0;
     Reply      reply        = Reply::None;
     CmdSeq     replySeq     = 0;
-    NackReason nackReason   = NackReason::Busy;
+    CommandRefusal refusal{};   // Nack.
 
     // Step 6: entry actions, timers, operations. The sensor mode is derived
     // from the axes by commit().

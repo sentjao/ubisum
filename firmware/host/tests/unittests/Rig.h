@@ -1,6 +1,8 @@
 #pragma once
 #include "CallJournal.h"
+#include "CommandEvent.h"
 #include "FakeServices.h"
+#include "LoopFakes.h"
 #include "core/StateMachine.h"
 #include <gtest/gtest.h>
 #include <optional>
@@ -29,9 +31,10 @@ struct Rig {
     FakeDiagnostics    diagnostics;
     FakeCommPolicy     policy;
     FakeFaultBacklog   faults;
+    FakeFaultSink      faultSink;
 
     Services services{clock, log, timers, snapshots, retained, outbox, sensor, auth, tamper,
-                      positioning, reply, ota, config, power, diagnostics, policy, faults};
+                      positioning, reply, ota, config, power, diagnostics, policy, faults, faultSink};
     StateMachine sm{services};
 
     // --- Start ---
@@ -93,7 +96,23 @@ struct Rig {
     // A command with the next number, as the command processor delivers it.
     CmdSeq command(EventType type) {
         const CmdSeq seq = sm.lastCmdSeq() + 1;
-        handle(Event::createCommand(type, seq));
+        handle(commandEvent(type, seq, sm.fields().incidentId));
+        return seq;
+    }
+    // A close command for the given incident number.
+    CmdSeq closeIncident(IncidentId incident) {
+        const CmdSeq seq = sm.lastCmdSeq() + 1;
+        handle(Event::createCloseIncident(seq, incident));
+        return seq;
+    }
+    CmdSeq closeStolen(IncidentId incident) {
+        const CmdSeq seq = sm.lastCmdSeq() + 1;
+        handle(Event::createCloseStolen(seq, incident));
+        return seq;
+    }
+    CmdSeq refused(const CommandRefusal& refusal) {
+        const CmdSeq seq = sm.lastCmdSeq() + 1;
+        handle(Event::createRefused(seq, refusal));
         return seq;
     }
 

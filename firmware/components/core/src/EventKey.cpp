@@ -45,6 +45,8 @@ EventKey keyOf(const Event& e) {
         case EventType::ExternalPowerConnected:    return EventKey::ExternalPowerConnected;
         case EventType::ExternalPowerDisconnected: return EventKey::ExternalPowerDisconnected;
         case EventType::FaultRecorded:             return EventKey::FaultRecorded;
+        case EventType::CmdCloseStolen:            return EventKey::CmdCloseStolen;
+        case EventType::CmdRefused:                return EventKey::CmdRefused;
     }
     return EventKey::Count;  // Unreachable: the switch is complete.
 }

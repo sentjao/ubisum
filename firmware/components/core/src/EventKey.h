@@ -27,6 +27,8 @@ enum class EventKey : uint8_t {
     ExternalPowerConnected,
     ExternalPowerDisconnected,
     FaultRecorded,
+    CmdCloseStolen,
+    CmdRefused,
     TimerCheckLimit,
     TimerTripRecheck,
     TimerAutosleep,

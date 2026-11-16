@@ -31,6 +31,8 @@ public:
                   movementName(item.movement));
     }
     void requestSession() override { log_.info(kTag, "would open a session"); }
+    // Nothing is kept, so nothing waits.
+    bool isEmpty() const override { return true; }
 
 private:
     static constexpr const char* kTag = "outbox";

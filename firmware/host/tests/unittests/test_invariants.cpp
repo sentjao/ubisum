@@ -3,6 +3,7 @@
 
 #include "Rig.h"
 #include <gtest/gtest.h>
+#include <array>
 #include <random>
 #include <set>
 #include <string>
@@ -10,6 +11,11 @@
 using namespace ubisum;
 
 namespace {
+
+// Every command the processor can hand to the machine.
+constexpr std::array<EventType, 6> kCommands{EventType::CmdStolen,  EventType::CmdCloseIncident,
+                                             EventType::CmdSetConfig, EventType::CmdOta,
+                                             EventType::CmdCloseStolen, EventType::CmdRefused};
 
 class Driver {
 public:
@@ -103,8 +109,12 @@ private:
             case 8:  return Event::createBatteryRecovered();
             case 9:  return pick(4) == 0 ? Event::createBatteryReserve() : Event::createBatteryRecovered();
             case 10: return Event::createOtaFinished(static_cast<OtaOutcome>(pick(5)));
-            case 11: return Event::createCommand(static_cast<EventType>(
-                                static_cast<int>(EventType::CmdStolen) + pick(4)), seq);
+            case 11:
+                // The command processor gives the machine no command in Depleted.
+                if (r.sm.powerMode() == PowerMode::Depleted)
+                    return timerEvent(r);
+                return commandEvent(kCommands[static_cast<size_t>(pick(static_cast<int>(kCommands.size())))], seq,
+                                    r.sm.fields().incidentId);
             case 12:
                 // A fault: the record now holds something, sometimes urgent;
                 // sometimes the sending side has emptied it meanwhile.
@@ -214,7 +224,8 @@ void checkInvariants(Rig& r, std::set<IncidentId>& open, size_t itemsSeen, int s
     ASSERT_EQ(r.auth.active, f.authOp);
 
     ASSERT_EQ(r.count(Counter::PlanOverflow), 0u);
-    ASSERT_EQ(r.count(Counter::MachineProgramError), 0u);
+    ASSERT_EQ(r.faultSink.count(FaultKind::StateMachineError), 0);
+    ASSERT_EQ(r.faultSink.count(FaultKind::ContractViolation), 0);
 }
 
 } // namespace

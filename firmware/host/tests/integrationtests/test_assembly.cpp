@@ -324,6 +324,8 @@ void arrive(Assembly& a, Ev e)
         case Ev::CmdCloseIncident:          a.command(EventType::CmdCloseIncident); return;
         case Ev::CmdSetConfig:              a.command(EventType::CmdSetConfig); return;
         case Ev::CmdOta:                    a.command(EventType::CmdOta); return;
+        case Ev::CmdCloseStolen:            a.command(EventType::CmdCloseStolen); return;
+        case Ev::CmdRefused:                a.command(EventType::CmdRefused); return;
         case Ev::ExternalPowerConnected:    a.post(Event::createExternalPowerConnected()); return;
         case Ev::ExternalPowerDisconnected: a.post(Event::createExternalPowerDisconnected()); return;
         case Ev::FaultRecorded:
@@ -351,7 +353,8 @@ Trace traceOf(const Assembly& a)
     t.power = a.sm.powerMode();
     t.charged = a.sm.reasons().has(StateReason::Charged);
     t.ignored = a.count(Counter::IgnoredEvents);
-    t.refused = a.count(Counter::CommandsInDepleted);
+    t.violations = static_cast<uint32_t>(a.faults.countContract(ContractViolationKind::CommandInDepleted));
+    t.commandsInDepleted = a.count(Counter::CommandsInDepleted);
     t.lastCmdSeq = a.sm.lastCmdSeq();
     t.stateEnteredUs = a.sm.fields().stateEnteredUs;
     return t;
@@ -406,7 +409,7 @@ void expectSleepAgrees(const Assembly& a, const std::optional<SleepPlan>& plan)
 
 void expectSound(const Assembly& a)
 {
-    EXPECT_EQ(a.count(Counter::MachineProgramError), 0u);
+    EXPECT_EQ(a.faults.count(FaultKind::StateMachineError), 0);
     EXPECT_TRUE(isValidPair(a.sm.state(), a.sm.movement()));
     EXPECT_TRUE(a.sm.reasons().isValidFor(a.sm.state())) << reasonsText(a.sm.reasons());
 }
@@ -457,6 +460,13 @@ void runCell(const Row& row, Col col, Col frozenIn)
         {
             EXPECT_EQ(a->crumb.beginCount, delivered0 + 1) << "an Ign cell led to more events";
         }
+        if (cell.first.kind == Outcome::Violation)
+        {
+            // The command, then the FaultRecorded its row rings -- Ign in
+            // Depleted, and the only Ign: the cell itself is not one.
+            EXPECT_EQ(a->crumb.beginCount, delivered0 + 2) << "not the command and its FaultRecorded";
+            EXPECT_EQ(a->count(Counter::IgnoredEvents), before.ignored + 1) << "a violation is not an Ign cell";
+        }
     }
     if (isCommand(row.event))
     {
@@ -467,7 +477,9 @@ void runCell(const Row& row, Col col, Col frozenIn)
     expectSound(*a);
     a->expectNothingDueLeft();
     expectSleepAgrees(*a, plan);
-    EXPECT_TRUE(a->faults.records.empty()) << faultsText(a->faults);
+    // The only fault a cell may cause is the violation it stands for.
+    const size_t expected = cell.first.kind == Outcome::Violation ? 1u : 0u;
+    EXPECT_EQ(a->faults.records.size(), expected) << faultsText(a->faults);
 }
 
 std::string cleanName(std::string s)

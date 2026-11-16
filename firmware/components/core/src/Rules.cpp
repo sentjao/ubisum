@@ -1,4 +1,5 @@
 #include "Rules.h"
+#include "core/loop/LoopConfig.h"
 
 namespace ubisum {
 
@@ -99,8 +100,22 @@ void onSetConfig(Ctx& c, CmdSeq seq) {
         c.nack(seq, NackReason::InvalidConfig);
 }
 
-void nackBusy(Ctx& c, CmdSeq seq) {
+// 0 leaves no time for the update; a limit that reaches the Service awake
+// limit would be cut by it. Either is an error in the command itself.
+bool isValidUpdateLimit(uint64_t limitUs) {
+    return limitUs != 0 && limitUs < kMaxAwakeServiceUs;
+}
+
+// An error in the command itself is named before being busy, whatever the
+// state: the server learns of a bad setting at once instead of offering the
+// same command again.
+void refuseUpdate(Ctx& c, CmdSeq seq) {
     c.acceptCommand(seq);
+    if (!isValidUpdateLimit(c.updateLimitUs(seq)))
+    {
+        c.nack(seq, NackReason::InvalidLimit);
+        return;
+    }
     c.nack(seq, NackReason::Busy);
 }
 

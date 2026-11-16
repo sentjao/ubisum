@@ -187,10 +187,21 @@ public:
     {
     }
 
-    void cmdStolen(CmdSeq seq) override { putCommand(EventType::CmdStolen, seq); }
-    void cmdCloseIncident(CmdSeq seq) override { putCommand(EventType::CmdCloseIncident, seq); }
-    void cmdSetConfig(CmdSeq seq) override { putCommand(EventType::CmdSetConfig, seq); }
-    void cmdOta(CmdSeq seq) override { putCommand(EventType::CmdOta, seq); }
+    void cmdStolen(CmdSeq seq) override { putCommand(Event::createCommand(EventType::CmdStolen, seq)); }
+    void cmdCloseIncident(CmdSeq seq, IncidentId incident) override
+    {
+        putCommand(Event::createCloseIncident(seq, incident));
+    }
+    void cmdSetConfig(CmdSeq seq) override { putCommand(Event::createCommand(EventType::CmdSetConfig, seq)); }
+    void cmdOta(CmdSeq seq) override { putCommand(Event::createCommand(EventType::CmdOta, seq)); }
+    void cmdCloseStolen(CmdSeq seq, IncidentId incident) override
+    {
+        putCommand(Event::createCloseStolen(seq, incident));
+    }
+    void cmdRefused(CmdSeq seq, const CommandRefusal& refusal) override
+    {
+        putCommand(Event::createRefused(seq, refusal));
+    }
     bool lastCommandHandled() const override
     {
         return handledNumber_.load(std::memory_order_acquire) == putNumber_.load(std::memory_order_acquire);
@@ -208,7 +219,7 @@ public:
     bool owns(EventType t) const override
     {
         return t == EventType::CmdStolen || t == EventType::CmdCloseIncident || t == EventType::CmdSetConfig ||
-               t == EventType::CmdOta;
+               t == EventType::CmdOta || t == EventType::CmdCloseStolen || t == EventType::CmdRefused;
     }
     void delivered(const Event& e) override
     {
@@ -228,15 +239,16 @@ private:
     // sees "handled" for a command still in the port. A command put before
     // the last one was handled breaks the processor's rule; it is recorded
     // even when the buffer had room and nothing was replaced.
-    void putCommand(EventType type, CmdSeq seq)
+    void putCommand(const Event& command)
     {
         const uint32_t last = putNumber_.load(std::memory_order_relaxed);   // Processor task only.
         const bool lastHandled = handledNumber_.load(std::memory_order_acquire) == last;
         putNumber_.store(last + 1, std::memory_order_release);
-        buffer_.post(Numbered{Event::createCommand(type, seq), last + 1}, static_cast<uint16_t>(type));
+        const auto type = static_cast<uint16_t>(command.type());
+        buffer_.post(Numbered{command, last + 1}, type);
         if (!lastHandled)
         {
-            faults_.record(FaultKind::SourceLimit, static_cast<uint16_t>(type));
+            faults_.record(FaultKind::SourceLimit, type);
         }
     }
 

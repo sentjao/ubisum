@@ -1,5 +1,5 @@
 #include "Cells.h"
-#include "core/loop/LoopConfig.h"
+#include "../Rules.h"
 
 namespace ubisum::handlers {
 
@@ -8,14 +8,22 @@ void captureParkingPoint(Ctx& c, const Event& /*e*/) {
     c.captureParkingPoint();
 }
 
-// Note 30: an update starts only in Guard, with a sane limit and enough charge.
+// An update starts only in Guard. In this order: a sane limit -- an error in
+// the command comes first; an empty outbox -- the facts go out before the
+// update, and an ACK means "started", nothing is kept for later; enough
+// charge.
 void startUpdate(Ctx& c, const Event& e) {
     const CmdSeq seq = e.cmdSeq();
     c.acceptCommand(seq);
     const uint64_t limit = c.updateLimitUs(seq);
-    if (limit >= kMaxAwakeServiceUs)
+    if (!isValidUpdateLimit(limit))
     {
         c.nack(seq, NackReason::InvalidLimit);
+        return;
+    }
+    if (!c.isOutboxEmpty())
+    {
+        c.nack(seq, NackReason::Busy);
         return;
     }
     if (!c.canUpdate())

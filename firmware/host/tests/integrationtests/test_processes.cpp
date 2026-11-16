@@ -260,7 +260,9 @@ TEST(Process, CommandIsAcceptedExceptInDepleted)
     d.a->settle();
     EXPECT_EQ(d.a->sm.lastCmdSeq(), seq) << "not taken: the cloud repeats it";
     EXPECT_FALSE(d.sawCall("ack(")) << d.w.journal.dump();
-    EXPECT_EQ(d.a->count(Counter::CommandsInDepleted), 1u);
+    // No command processor stands in front of the machine here, so the
+    // command reaches it: the machine records the broken contract.
+    EXPECT_EQ(d.a->faults.countContract(ContractViolationKind::CommandInDepleted), 1);
 }
 
 // The token fell out on the ride and the owner picked it up. The next

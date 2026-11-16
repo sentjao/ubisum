@@ -90,12 +90,14 @@ TEST(Dispatch, KeyOfCoversEveryEventAndTimer) {
         {Event::createBatteryRecovered(),                        EventKey::BatteryRecovered},
         {Event::createOtaFinished(OtaOutcome::Error),            EventKey::OtaFinished},
         {Event::createCommand(EventType::CmdStolen, 1),          EventKey::CmdStolen},
-        {Event::createCommand(EventType::CmdCloseIncident, 1),   EventKey::CmdCloseIncident},
+        {Event::createCloseIncident(1, 5),                       EventKey::CmdCloseIncident},
         {Event::createCommand(EventType::CmdSetConfig, 1),       EventKey::CmdSetConfig},
         {Event::createCommand(EventType::CmdOta, 1),             EventKey::CmdOta},
         {Event::createExternalPowerConnected(),                  EventKey::ExternalPowerConnected},
         {Event::createExternalPowerDisconnected(),               EventKey::ExternalPowerDisconnected},
         {Event::createFaultRecorded(),                           EventKey::FaultRecorded},
+        {Event::createCloseStolen(1, 5),                         EventKey::CmdCloseStolen},
+        {Event::createRefused(1, {NackReason::UnknownCommand, InvalidReason::Undecodable, 0}), EventKey::CmdRefused},
         {Event::createTimer(TimerType::CheckLimit),              EventKey::TimerCheckLimit},
         {Event::createTimer(TimerType::TripRecheck),             EventKey::TimerTripRecheck},
         {Event::createTimer(TimerType::Autosleep),               EventKey::TimerAutosleep},
@@ -137,7 +139,9 @@ TEST(Transition, SameStateGoLeavesTransitionStateAndPlanUntouched) {
     Ctx ctx(r.sm, plan, nullptr);
     ctx.go(State::Incident, Movement::Moving, StateReason::Motion);
 
-    EXPECT_EQ(r.count(Counter::MachineProgramError), 1u);
+    EXPECT_EQ(r.faultSink.count(FaultKind::StateMachineError), 1);
+    EXPECT_EQ(r.faultSink.lastDetail(FaultKind::StateMachineError),
+              static_cast<uint16_t>(StateMachineErrorKind::TransitionToSameState));
     EXPECT_EQ(r.count(Counter::IgnoredEvents), ignored0);
     EXPECT_TRUE(std::any_of(r.log.lines.begin(), r.log.lines.end(),
                             [](const std::string& l) { return l.rfind("E ", 0) == 0 && l.find("same state") != std::string::npos; }))
@@ -179,5 +183,5 @@ TEST(Transition, RestoreIntoTheSameStateRunsEntryActions) {
     EXPECT_EQ(r.sm.state(), State::Incident);
     EXPECT_EQ(r.sm.fields().incidentId, id) << "restore keeps the number";
     EXPECT_TRUE(r.journal.has("arm(IncidentTx")) << r.journal.dump();
-    EXPECT_EQ(r.count(Counter::MachineProgramError), 0u);
+    EXPECT_EQ(r.faultSink.count(FaultKind::StateMachineError), 0);
 }

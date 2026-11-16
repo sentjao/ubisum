@@ -1,4 +1,5 @@
 #pragma once
+#include "core/ICommandReply.h"
 #include "core/Timers.h"
 #include "core/Types.h"
 #include <cassert>
@@ -21,7 +22,7 @@ enum class EventType : uint8_t {
     BatteryRecovered,      // Voltage back above the reserve plus hysteresis.
     OtaFinished,           // The update service is done; see ota().
     CmdStolen,             // Cloud commands; see cmdSeq().
-    CmdCloseIncident,
+    CmdCloseIncident,      // See also incidentId().
     CmdSetConfig,
     CmdOta,
     // External power (USB) plugged in / pulled out (decision H1). Not for the
@@ -34,6 +35,10 @@ enum class EventType : uint8_t {
     // The fault port is a flag: several faults merge into one event, and the
     // cell asks the record what it holds (IFaultBacklog).
     FaultRecorded,
+    CmdCloseStolen,        // The owner closes a declared theft; see incidentId().
+    // The command processor could not hand a command over: unknown, or its
+    // body is not valid. It comes in the command's place; see refusal().
+    CmdRefused,
     // New values go to the end only, and update kEventTypeCount below.
     // There is no factory reset command: the server must not be able to
     // disarm the device. A full wipe is a workshop operation on the board.
@@ -59,11 +64,13 @@ constexpr const char* eventName(EventType e) {
         case EventType::ExternalPowerConnected:    return "ExternalPowerConnected";
         case EventType::ExternalPowerDisconnected: return "ExternalPowerDisconnected";
         case EventType::FaultRecorded:             return "FaultRecorded";
+        case EventType::CmdCloseStolen:            return "CmdCloseStolen";
+        case EventType::CmdRefused:                return "CmdRefused";
     }
     return "?";
 }
 
-inline constexpr size_t kEventTypeCount = static_cast<size_t>(EventType::FaultRecorded) + 1;
+inline constexpr size_t kEventTypeCount = static_cast<size_t>(EventType::CmdRefused) + 1;
 
 // See kStateReasonCount: a forgotten count update fails the build.
 static_assert(eventName(static_cast<EventType>(kEventTypeCount))[0] == '?',
@@ -80,6 +87,18 @@ struct AuthResult {
 // It carries no arming number; the machine consumes the entry first (H2).
 struct TimerFired {
     TimerType type;
+};
+
+// A command that names an incident: its number and the incident's.
+struct IncidentCommand {
+    CmdSeq     seq;
+    IncidentId incident;
+};
+
+// A command the processor refused: its number and why.
+struct RefusedCommand {
+    CmdSeq         seq;
+    CommandRefusal refusal;
 };
 
 // An event is a small value type: it is copied into the event queue and never
@@ -119,11 +138,27 @@ public:
         e.data_.ota = outcome;
         return e;
     }
-    // type must be one of the Cmd* types.
+    // type must be CmdStolen, CmdSetConfig or CmdOta: the commands that carry
+    // nothing but their number.
     static Event createCommand(EventType type, CmdSeq seq) {
         Event e(type);
-        assert(e.isCommand());
+        assert(e.isCommand() && !e.namesIncident() && type != EventType::CmdRefused);
         e.data_.cmdSeq = seq;
+        return e;
+    }
+    static Event createCloseIncident(CmdSeq seq, IncidentId incident) {
+        Event e(EventType::CmdCloseIncident);
+        e.data_.incidentCommand = IncidentCommand{seq, incident};
+        return e;
+    }
+    static Event createCloseStolen(CmdSeq seq, IncidentId incident) {
+        Event e(EventType::CmdCloseStolen);
+        e.data_.incidentCommand = IncidentCommand{seq, incident};
+        return e;
+    }
+    static Event createRefused(CmdSeq seq, const CommandRefusal& refusal) {
+        Event e(EventType::CmdRefused);
+        e.data_.refusedCommand = RefusedCommand{seq, refusal};
         return e;
     }
 
@@ -135,6 +170,8 @@ public:
             case EventType::CmdCloseIncident:
             case EventType::CmdSetConfig:
             case EventType::CmdOta:
+            case EventType::CmdCloseStolen:
+            case EventType::CmdRefused:
                 return true;
             case EventType::BindingComplete:
             case EventType::MotionStarted:
@@ -153,6 +190,11 @@ public:
                 return false;
         }
         return false;
+    }
+
+    // CmdCloseIncident and CmdCloseStolen.
+    bool namesIncident() const {
+        return type_ == EventType::CmdCloseIncident || type_ == EventType::CmdCloseStolen;
     }
 
     bool isAuthResult() const {
@@ -176,7 +218,20 @@ public:
     }
     CmdSeq cmdSeq() const {
         assert(isCommand());
+        if (namesIncident())
+            return data_.incidentCommand.seq;
+        if (type_ == EventType::CmdRefused)
+            return data_.refusedCommand.seq;
         return data_.cmdSeq;
+    }
+    // The incident a close command names.
+    IncidentId incidentId() const {
+        assert(namesIncident());
+        return data_.incidentCommand.incident;
+    }
+    const CommandRefusal& refusal() const {
+        assert(type_ == EventType::CmdRefused);
+        return data_.refusedCommand.refusal;
     }
     OtaOutcome ota() const {
         assert(type_ == EventType::OtaFinished);
@@ -191,11 +246,13 @@ private:
 
     EventType type_;
     union Data {
-        AuthResult auth;    // MovementAllowed
-        AuthOp     authOp;  // MovementUnverifiable
-        TimerFired timer;   // Timer
-        CmdSeq     cmdSeq;  // Cmd*
-        OtaOutcome ota;     // OtaFinished
+        AuthResult      auth;             // MovementAllowed
+        AuthOp          authOp;           // MovementUnverifiable
+        TimerFired      timer;            // Timer
+        CmdSeq          cmdSeq;           // CmdStolen, CmdSetConfig, CmdOta
+        IncidentCommand incidentCommand;  // CmdCloseIncident, CmdCloseStolen
+        RefusedCommand  refusedCommand;   // CmdRefused
+        OtaOutcome      ota;              // OtaFinished
     } data_;
 };
 

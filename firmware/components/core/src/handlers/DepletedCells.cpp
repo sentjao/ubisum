@@ -9,11 +9,12 @@ void recoverCharge(Ctx& c, const Event& /*e*/) {
     restoreAfterDepleted(c);
 }
 
-// Not accepted: no reply, no snapshot, the command counter stays; the cloud
-// repeats after recovery (finding N6).
+// The command processor gives the machine no command in Depleted: one that
+// arrives here broke that contract. Nothing is done -- no reply, no snapshot,
+// the command counter stays -- and the cloud repeats it after recovery.
 void refuseCommandDepleted(Ctx& c, const Event& /*e*/) {
-    c.count(Counter::CommandsInDepleted);
-    c.ignore();
+    c.recordContractViolation(ContractViolationKind::CommandInDepleted);
+    c.logError("command in Depleted; event dropped");
 }
 
 } // namespace ubisum::handlers

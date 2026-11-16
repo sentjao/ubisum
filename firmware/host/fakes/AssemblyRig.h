@@ -28,6 +28,7 @@
 // loop waits for it. It does not move time.
 
 #include "CallJournal.h"
+#include "CommandEvent.h"
 #include "FakeServices.h"
 #include "LoopFakes.h"
 #include "core/StateMachine.h"
@@ -490,9 +491,11 @@ public:
             case EventType::BatteryRecovered:          powerPort.batteryRecovered(); return;
             case EventType::OtaFinished:               otaPort.otaFinished(e.ota()); return;
             case EventType::CmdStolen:                 commandPort.cmdStolen(e.cmdSeq()); return;
-            case EventType::CmdCloseIncident:          commandPort.cmdCloseIncident(e.cmdSeq()); return;
+            case EventType::CmdCloseIncident:          commandPort.cmdCloseIncident(e.cmdSeq(), e.incidentId()); return;
             case EventType::CmdSetConfig:              commandPort.cmdSetConfig(e.cmdSeq()); return;
             case EventType::CmdOta:                    commandPort.cmdOta(e.cmdSeq()); return;
+            case EventType::CmdCloseStolen:            commandPort.cmdCloseStolen(e.cmdSeq(), e.incidentId()); return;
+            case EventType::CmdRefused:                commandPort.cmdRefused(e.cmdSeq(), e.refusal()); return;
             case EventType::ExternalPowerConnected:    powerPort.externalPowerConnected(); return;
             case EventType::ExternalPowerDisconnected: powerPort.externalPowerDisconnected(); return;
             case EventType::Timer:
@@ -511,7 +514,13 @@ public:
     // A command with the next number, as the command processor sends it.
     CmdSeq command(EventType type) {
         const CmdSeq seq = sm.lastCmdSeq() + 1;
-        post(Event::createCommand(type, seq));
+        post(commandEvent(type, seq, sm.fields().incidentId));
+        return seq;
+    }
+    // A close command for the given incident number.
+    CmdSeq closeIncident(IncidentId incident) {
+        const CmdSeq seq = sm.lastCmdSeq() + 1;
+        post(Event::createCloseIncident(seq, incident));
         return seq;
     }
     // A machine timer comes due now, as if armed for 0 (the forced-arm pass):
@@ -724,7 +733,8 @@ public:
     TimerConsumeTap   timerTap{ts};
 
     Services services{w.clock, log, timerTap, w.nvs, w.retained, w.outbox, sensor, auth, tamper,
-                      positioning, reply, ota, config, power, w.diagnostics, policy, recorder};
+                      positioning, reply, ota, config, power, w.diagnostics, policy, recorder,
+                      infra.faultSink()};
 
     // The upper layer of the core: the machine and the loop around it.
     FakeExternalPower external;

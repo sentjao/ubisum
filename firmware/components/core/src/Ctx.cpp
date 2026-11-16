@@ -33,6 +33,7 @@ bool Ctx::hasOutstandingFaults() const { return m_.services_.faults.hasOutstandi
 bool Ctx::hasNewDegradingFaults() const { return m_.services_.faults.hasNewDegradingRows(); }
 
 bool Ctx::canUpdate() const { return m_.services_.power.canUpdate(); }
+bool Ctx::isOutboxEmpty() const { return m_.services_.outbox.isEmpty(); }
 uint64_t Ctx::updateLimitUs(CmdSeq seq) const { return m_.services_.ota.updateLimitUs(seq); }
 bool Ctx::applyTrial(CmdSeq seq) { return m_.services_.config.applyTrial(seq); }
 
@@ -90,9 +91,9 @@ void Ctx::go(State to, Movement movement, StateReasons reasons, StateReason prim
 // started on entry -- a new incident number at every traffic light, a new key
 // search on every stop. Changing the movement within a state is setMovement().
 // A program error: nothing is changed, the cell goes on in the old position;
-// the counter and the tests catch it (table document, draft 3, section 4).
+// the fault row and the tests catch it.
 void Ctx::refuseSameStateTransition(Movement movement) {
-    count(Counter::MachineProgramError);
+    recordMachineError(StateMachineErrorKind::TransitionToSameState);
     m_.services_.log.error(kTag, "transition %s/%s -> %s/%s refused: same state",
         stateName(pos().state), movementName(pos().movement),
         stateName(pos().state), movementName(movement));
@@ -239,9 +240,13 @@ void Ctx::ack(CmdSeq seq) {
 }
 
 void Ctx::nack(CmdSeq seq, NackReason reason) {
+    nack(seq, CommandRefusal{reason, InvalidReason::Undecodable, 0});
+}
+
+void Ctx::nack(CmdSeq seq, const CommandRefusal& refusal) {
     p_.reply = Plan::Reply::Nack;
     p_.replySeq = seq;
-    p_.nackReason = reason;
+    p_.refusal = refusal;
 }
 
 void Ctx::startUpdate(CmdSeq seq) {
@@ -267,6 +272,14 @@ void Ctx::ignore() {
 }
 
 void Ctx::count(Counter c) { m_.services_.diagnostics.increment(c); }
+
+void Ctx::recordMachineError(StateMachineErrorKind kind) {
+    m_.services_.faultSink.record(FaultKind::StateMachineError, static_cast<uint16_t>(kind));
+}
+
+void Ctx::recordContractViolation(ContractViolationKind kind) {
+    m_.services_.faultSink.recordContract(kind);
+}
 
 void Ctx::logInfo(const char* what) { m_.services_.log.info(kTag, "%s", what); }
 

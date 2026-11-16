@@ -153,6 +153,11 @@ public:
         items.push_back(i);
     }
     void requestSession() override { j_.add("requestSession()"); ++sessions; }
+    bool isEmpty() const override { return !holdsUnsent; }
+
+    // Items wait to be sent: the test says so. `items` keeps every item
+    // ever queued, sent or not.
+    bool holdsUnsent = false;
 
     // The last message of a type, or nullptr.
     const OutboxItem* last(MessageType t) const {
@@ -234,10 +239,28 @@ private:
 class FakeCommandReply : public ICommandReply {
 public:
     explicit FakeCommandReply(CallJournal& j) : j_(j) {}
-    void ack(CmdSeq seq) override { j_.add("ack(%u)", seq); }
-    void nack(CmdSeq seq, NackReason r) override { j_.add("nack(%u,%s)", seq, nackReasonName(r)); }
+    // "ack(seq)" and "nack(seq,reason)" first, so that a test can look for
+    // them alone; then what the refusal names, and the incident if any.
+    void ack(CmdSeq seq, IncidentId incident) override
+    {
+        j_.add("ack(%u)%s", seq, incidentText(incident).c_str());
+    }
+    void nack(CmdSeq seq, const CommandRefusal& r, IncidentId incident) override
+    {
+        std::string invalid;
+        if (r.reason == NackReason::InvalidCommand)
+        {
+            invalid = std::string(" ") + invalidReasonName(r.invalid) + " field " + std::to_string(r.field);
+        }
+        j_.add("nack(%u,%s)%s%s", seq, nackReasonName(r.reason), invalid.c_str(), incidentText(incident).c_str());
+    }
 
 private:
+    static std::string incidentText(IncidentId incident)
+    {
+        return incident != 0 ? " #" + std::to_string(incident) : std::string();
+    }
+
     CallJournal& j_;
 };
 

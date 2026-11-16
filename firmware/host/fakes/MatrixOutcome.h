@@ -23,7 +23,8 @@ struct Trace {
     PowerMode power = PowerMode::Normal;
     bool      charged = false;          // The Charged reason is in the set.
     uint32_t  ignored = 0;              // IgnoredEvents.
-    uint32_t  refused = 0;              // CommandsInDepleted.
+    uint32_t  violations = 0;           // ContractViolation rows of a command in Depleted.
+    uint32_t  commandsInDepleted = 0;   // The processor's counter: the machine never moves it.
     CmdSeq    lastCmdSeq = 0;
     uint64_t  stateEnteredUs = 0;
 };
@@ -40,7 +41,8 @@ struct After {
 
 inline bool isCommand(Ev e)
 {
-    return e == Ev::CmdStolen || e == Ev::CmdCloseIncident || e == Ev::CmdSetConfig || e == Ev::CmdOta;
+    return e == Ev::CmdStolen || e == Ev::CmdCloseIncident || e == Ev::CmdSetConfig || e == Ev::CmdOta ||
+           e == Ev::CmdCloseStolen || e == Ev::CmdRefused;
 }
 
 inline bool endsWith(const std::string& s, const std::string& tail)
@@ -130,9 +132,12 @@ inline std::string mismatch(const Outcome& o, Ev ev, Col frozenIn, const Trace& 
                 need(false, "no restore row");
             }
             break;
-        case Outcome::Refused:
+        case Outcome::Violation:
+            // Not an Ign cell either. IgnoredEvents is checked by each pass
+            // itself: here the cell's own Ign cannot be told from the Ign of
+            // the FaultRecorded its row rings in the loop.
             need(t.power == PowerMode::Depleted, "not in Depleted");
-            need(t.refused == b.refused + 1, "not counted as a command in Depleted");
+            need(t.violations == b.violations + 1, "no contract violation recorded");
             need(t.lastCmdSeq == b.lastCmdSeq, "the command was accepted");
             samePosition();
             noCalls();
@@ -145,9 +150,14 @@ inline std::string mismatch(const Outcome& o, Ev ev, Col frozenIn, const Trace& 
     // A command that reaches a cell is accepted, whatever the cell does with
     // it: the counter moves to its number in the same write as the snapshot,
     // and exactly one reply goes to that number -- an ACK, or a NACK with the
-    // reason the cell gives. Ignored in Setup and refused in Depleted it is
-    // not accepted (checked above).
-    if (isCommand(ev) && o.kind != Outcome::Ign && o.kind != Outcome::Refused)
+    // reason the cell gives. Ignored in Setup and refused as a violation in
+    // Depleted it is not accepted (checked above).
+    if (o.kind != Outcome::Violation)
+    {
+        need(t.violations == b.violations, "a contract violation recorded");
+    }
+    need(t.commandsInDepleted == b.commandsInDepleted, "the machine counted CommandsInDepleted");
+    if (isCommand(ev) && o.kind != Outcome::Ign && o.kind != Outcome::Violation)
     {
         const CmdSeq seq = b.lastCmdSeq + 1;
         const std::string number = std::to_string(seq);

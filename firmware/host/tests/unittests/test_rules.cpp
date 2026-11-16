@@ -586,6 +586,185 @@ TEST(Close, OwnerClosesMovingKeyFoundTrip) {
     r.expectPosition(State::Trip, Movement::Moving);
 }
 
+// The number is checked first: a close command for another incident is a
+// late repeat -- ACK without action, carrying the current number.
+TEST(Close, AnotherIncidentNumberAcksWithoutAction) {
+    Rig r;
+    r.toIncidentStopped();
+    const IncidentId current = r.sm.fields().incidentId;
+    const StateReasons reasons = r.sm.reasons();
+    r.journal.clear();
+    const CmdSeq seq = r.closeIncident(current + 1);
+    r.expectPosition(State::Incident, Movement::Stopped);
+    EXPECT_EQ(r.sm.reasons(), reasons);
+    EXPECT_EQ(r.sm.fields().incidentId, current);
+    EXPECT_EQ(r.sm.lastCmdSeq(), seq);
+    EXPECT_TRUE(r.journal.has("ack(" + std::to_string(seq) + ") #" + std::to_string(current))) << r.journal.dump();
+    EXPECT_FALSE(r.journal.has("enqueue(IncidentClosed"));
+}
+
+// CLOSE_INCIDENT(12) in incident 13 with Stolen: the number decides, not the
+// theft -- ACK without action, not NACK.
+TEST(Close, NumberIsCheckedBeforeStolen) {
+    Rig r;
+    r.toGuard();
+    r.command(EventType::CmdStolen);
+    const IncidentId current = r.sm.fields().incidentId;
+    ASSERT_TRUE(r.sm.reasons().has(StateReason::Stolen));
+    r.journal.clear();
+    const CmdSeq seq = r.closeIncident(current - 1);
+    EXPECT_TRUE(r.journal.has("ack(" + std::to_string(seq) + ") #" + std::to_string(current))) << r.journal.dump();
+    EXPECT_FALSE(r.journal.has("nack("));
+    EXPECT_EQ(r.sm.state(), State::Incident);
+}
+
+// A declared theft is not closed by CLOSE_INCIDENT: NACK Stolen, and nothing
+// else changes -- movement, the ladder, timers, no key search.
+TEST(Close, CloseIncidentDoesNotCloseADeclaredTheft) {
+    Rig r;
+    r.toIncidentMoving();
+    r.command(EventType::CmdStolen);
+    const IncidentId current = r.sm.fields().incidentId;
+    const StateReasons reasons = r.sm.reasons();
+    const uint8_t step = r.sm.fields().incidentTxStep;
+    const uint64_t entered = r.sm.fields().stateEnteredUs;
+    r.journal.clear();
+    const CmdSeq seq = r.closeIncident(current);
+    r.expectPosition(State::Incident, Movement::Moving);
+    EXPECT_EQ(r.sm.reasons(), reasons);
+    EXPECT_EQ(r.sm.fields().incidentTxStep, step);
+    EXPECT_EQ(r.sm.fields().stateEnteredUs, entered);
+    EXPECT_EQ(r.sm.lastCmdSeq(), seq);
+    EXPECT_FALSE(r.auth.isSearching());
+    EXPECT_TRUE(r.journal.has("nack(" + std::to_string(seq) + ",Stolen) #" + std::to_string(current)))
+        << r.journal.dump();
+    for (const char* call : {"arm(", "cancel(", "cancelAll(", "requestCheck(", "enqueue(", "requestSession("})
+    {
+        EXPECT_FALSE(r.journal.has(call)) << call << "\n" << r.journal.dump();
+    }
+}
+
+// CLOSE_STOLEN closes whatever the reasons, with every closing action.
+TEST(Close, CloseStolenClosesADeclaredTheft) {
+    Rig r;
+    r.toGuard();
+    r.handle(Event::createTamperA());
+    r.command(EventType::CmdStolen);
+    const IncidentId current = r.sm.fields().incidentId;
+    ASSERT_TRUE(r.sm.reasons().has(StateReason::Stolen));
+    const uint32_t closed0 = r.count(Counter::IncidentsClosedByOwner);
+    r.journal.clear();
+    const CmdSeq seq = r.closeStolen(current);
+    r.expectPosition(State::Guard, Movement::Stopped);
+    EXPECT_EQ(r.sm.reasons(), StateReasons::of(StateReason::ClosedByOwner));
+    EXPECT_EQ(r.sm.lastCmdSeq(), seq);
+    EXPECT_EQ(r.outbox.last(MessageType::IncidentClosed)->closeReason, StateReason::ClosedByOwner);
+    EXPECT_EQ(r.count(Counter::IncidentsClosedByOwner), closed0 + 1);
+    EXPECT_TRUE(r.journal.has("retireBrokenLoops()")) << r.journal.dump();
+    EXPECT_TRUE(r.journal.inOrder({"persist(Guard", "enqueue(IncidentClosed", "ack(" + std::to_string(seq) + ")",
+                                   "requestSession()"}))
+        << r.journal.dump();
+    EXPECT_FALSE(r.journal.has("ack(" + std::to_string(seq) + ") #")) << "an ACK after the close names no incident";
+}
+
+TEST(Close, CloseStolenMovingGoesToCheck) {
+    Rig r;
+    r.toIncidentMoving();
+    r.command(EventType::CmdStolen);
+    r.closeStolen(r.sm.fields().incidentId);
+    r.expectPosition(State::Check, Movement::Moving);
+    EXPECT_TRUE(r.auth.isSearching());
+}
+
+TEST(Close, CloseStolenForAnotherIncidentAcksWithoutAction) {
+    Rig r;
+    r.toGuard();
+    r.command(EventType::CmdStolen);
+    const IncidentId current = r.sm.fields().incidentId;
+    r.journal.clear();
+    const CmdSeq seq = r.closeStolen(current + 1);
+    EXPECT_EQ(r.sm.state(), State::Incident);
+    EXPECT_TRUE(r.sm.reasons().has(StateReason::Stolen));
+    EXPECT_TRUE(r.journal.has("ack(" + std::to_string(seq) + ") #" + std::to_string(current))) << r.journal.dump();
+}
+
+TEST(Close, CloseStolenOutsideIncidentAcksWithoutAction) {
+    Rig r;
+    r.toTripStopped();
+    const CmdSeq seq = r.closeStolen(7);
+    r.expectPosition(State::Trip, Movement::Stopped);
+    EXPECT_EQ(r.sm.lastCmdSeq(), seq);
+    EXPECT_TRUE(r.journal.has("ack(" + std::to_string(seq) + ")"));
+    EXPECT_FALSE(r.journal.has("ack(" + std::to_string(seq) + ") #")) << "no incident, no number";
+}
+
+// A reason the snapshot could not restore comes back as Unrestored. Until the
+// loader exists, the stored snapshot is changed by hand and read at a reset.
+// The incident has not stopped since it began, so its first stop may still
+// be a short movement.
+static void restoreIncidentWith(Rig& r, StateReasons reasons, StateReason primary) {
+    r.toIncidentStopped();
+    ASSERT_TRUE(r.snapshots.stored.has_value());
+    r.snapshots.stored->reasons = reasons;
+    r.snapshots.stored->primaryReason = primary;
+    r.snapshots.stored->movementConfirmed = false;
+    r.reset();
+    ASSERT_EQ(r.sm.state(), State::Incident);
+    ASSERT_EQ(r.sm.reasons(), reasons);
+}
+
+// The same short movement after the same restore: an incident with no key
+// closes, one with Unrestored does not -- Unrestored is not of the "no key"
+// class, it hides a reason this image could not act on.
+TEST(Close, ShortMovementDoesNotCloseAnUnrestoredIncident) {
+    for (const StateReason reason : {StateReason::NoKey, StateReason::Unrestored})
+    {
+        SCOPED_TRACE(reasonName(reason));
+        Rig r;
+        restoreIncidentWith(r, StateReasons::of(reason), reason);
+        const IncidentId id = r.sm.fields().incidentId;
+        r.motionStarted();
+        r.advance(1);
+        r.motionStopped();
+        if (reason == StateReason::NoKey)
+        {
+            EXPECT_EQ(r.sm.state(), State::Guard) << "the control did not close: not a short movement";
+            continue;
+        }
+        EXPECT_EQ(r.sm.state(), State::Incident);
+        EXPECT_EQ(r.sm.fields().incidentId, id);
+        EXPECT_EQ(r.sm.reasons(), StateReasons::of(StateReason::Unrestored));
+        EXPECT_EQ(r.outbox.last(MessageType::IncidentClosed), nullptr);
+    }
+}
+
+// The key at a start closes it, as any incident without a declared theft.
+TEST(Close, KeyOnStartClosesAnUnrestoredIncident) {
+    Rig r;
+    restoreIncidentWith(r, StateReasons::of(StateReason::Unrestored), StateReason::Unrestored);
+    r.motionStarted();
+    ASSERT_TRUE(r.auth.isSearching());
+    r.keyFound();
+    r.expectPosition(State::Trip, Movement::Moving);
+    ASSERT_NE(r.outbox.last(MessageType::IncidentClosed), nullptr);
+}
+
+// With Stolen beside it the key does not close it; CLOSE_STOLEN does.
+TEST(Close, StolenWithUnrestoredClosesOnlyByCloseStolen) {
+    Rig r;
+    StateReasons reasons = StateReasons::of(StateReason::Stolen);
+    reasons.add(StateReason::Unrestored);
+    restoreIncidentWith(r, reasons, StateReason::Stolen);
+    r.motionStarted();
+    EXPECT_FALSE(r.auth.isSearching()) << "a key search with Stolen";
+    r.motionStopped();
+    EXPECT_EQ(r.sm.state(), State::Incident);
+    const CmdSeq refused = r.closeIncident(r.sm.fields().incidentId);
+    EXPECT_TRUE(r.journal.has("nack(" + std::to_string(refused) + ",Stolen)")) << r.journal.dump();
+    r.closeStolen(r.sm.fields().incidentId);
+    r.expectPosition(State::Guard, Movement::Stopped);
+}
+
 // ---------------------------------------------------------------------------
 // Test 8: antenna loops.
 
@@ -777,16 +956,23 @@ TEST(Ladder, RestoreStartsOver) {
 // ---------------------------------------------------------------------------
 // Test 12: Depleted.
 
+// A command that reaches the machine in Depleted broke the processor's
+// contract: a fault row and an error line, nothing else -- not an Ign cell,
+// and the processor, not the machine, counts commands kept from it.
 TEST(Depleted, StolenRefusedThenAcceptedAfterRecovery) {
     Rig r;
     r.toIncidentStopped1Min();
     r.handle(Event::createBatteryReserve());
     const CmdSeq before = r.sm.lastCmdSeq();
+    const uint32_t ignored0 = r.count(Counter::IgnoredEvents);
     r.journal.clear();
     r.command(EventType::CmdStolen);
     EXPECT_EQ(r.sm.lastCmdSeq(), before);  // Not accepted.
     EXPECT_TRUE(r.journal.calls.empty());
-    EXPECT_EQ(r.count(Counter::CommandsInDepleted), 1u);
+    EXPECT_EQ(r.faultSink.countContract(ContractViolationKind::CommandInDepleted), 1);
+    EXPECT_EQ(r.faultSink.records.size(), 1u);
+    EXPECT_EQ(r.count(Counter::IgnoredEvents), ignored0);
+    EXPECT_EQ(r.count(Counter::CommandsInDepleted), 0u);
 
     r.handle(Event::createBatteryRecovered());
     r.command(EventType::CmdStolen);  // The cloud repeats the same number.
@@ -908,6 +1094,85 @@ TEST(Ota, NewOtaInServiceIsBusy) {
     r.toService();
     const CmdSeq seq = r.command(EventType::CmdOta);
     EXPECT_TRUE(r.journal.has("nack(" + std::to_string(seq) + ",Busy)"));
+    EXPECT_EQ(r.sm.state(), State::Service);
+}
+
+TEST(Ota, ZeroLimitIsRefused) {
+    Rig r;
+    r.toGuard();
+    r.ota.limitUs = 0;
+    const CmdSeq seq = r.command(EventType::CmdOta);
+    EXPECT_EQ(r.sm.state(), State::Guard);
+    EXPECT_TRUE(r.journal.has("nack(" + std::to_string(seq) + ",InvalidLimit)")) << r.journal.dump();
+    EXPECT_FALSE(r.journal.has("startUpdate("));
+}
+
+// Guard checks the limit, then the outbox, then the charge: with items
+// waiting, low charge is not reached.
+TEST(Ota, UnsentItemsMakeItBusy) {
+    Rig r;
+    r.toGuard();
+    r.outbox.holdsUnsent = true;
+    r.power.updateAllowed = false;
+    const CmdSeq seq = r.command(EventType::CmdOta);
+    EXPECT_EQ(r.sm.state(), State::Guard);
+    EXPECT_TRUE(r.journal.has("nack(" + std::to_string(seq) + ",Busy)")) << r.journal.dump();
+    EXPECT_FALSE(r.journal.has("startUpdate("));
+}
+
+// Another command of the same reply has left its outcome in the outbox: a
+// sane OTA after it is busy, a bad limit is named all the same.
+TEST(Ota, AfterAnotherCommandOfTheReply) {
+    const struct {
+        uint64_t    limitUs;
+        const char* reply;
+    } cases[] = {
+        {0, "InvalidLimit"},
+        {kMaxAwakeServiceUs, "InvalidLimit"},
+        {kMaxAwakeServiceUs + 1, "InvalidLimit"},
+        {5ULL * 60 * 1'000'000, "Busy"},
+    };
+    for (const auto& c : cases)
+    {
+        Rig r;
+        r.toGuard();
+        r.command(EventType::CmdSetConfig);
+        r.outbox.holdsUnsent = true;
+        r.ota.limitUs = c.limitUs;
+        const CmdSeq seq = r.command(EventType::CmdOta);
+        EXPECT_EQ(r.sm.state(), State::Guard) << c.limitUs;
+        EXPECT_TRUE(r.journal.has("nack(" + std::to_string(seq) + "," + c.reply + ")"))
+            << c.limitUs << "\n" << r.journal.dump();
+    }
+}
+
+// Outside Guard an update never starts, but a bad limit is an error in the
+// command itself and is named whatever the state.
+TEST(Ota, StolenThenZeroLimitInOneReply) {
+    Rig r;
+    r.toGuard();
+    r.command(EventType::CmdStolen);
+    ASSERT_EQ(r.sm.state(), State::Incident);
+    r.outbox.holdsUnsent = true;
+    r.ota.limitUs = 0;
+    const CmdSeq seq = r.command(EventType::CmdOta);
+    EXPECT_TRUE(r.journal.has("nack(" + std::to_string(seq) + ",InvalidLimit)")) << r.journal.dump();
+}
+
+TEST(Ota, SaneLimitInIncidentIsBusy) {
+    Rig r;
+    r.toIncidentStopped();
+    const CmdSeq seq = r.command(EventType::CmdOta);
+    EXPECT_TRUE(r.journal.has("nack(" + std::to_string(seq) + ",Busy)")) << r.journal.dump();
+    EXPECT_EQ(r.sm.state(), State::Incident);
+}
+
+TEST(Ota, LimitAboveTheCeilingInServiceIsInvalid) {
+    Rig r;
+    r.toService();
+    r.ota.limitUs = kMaxAwakeServiceUs + 1;
+    const CmdSeq seq = r.command(EventType::CmdOta);
+    EXPECT_TRUE(r.journal.has("nack(" + std::to_string(seq) + ",InvalidLimit)")) << r.journal.dump();
     EXPECT_EQ(r.sm.state(), State::Service);
 }
 
@@ -1051,6 +1316,68 @@ TEST(Commands, CloseOutsideIncidentAcksWithoutAction) {
     const CmdSeq seq = r.command(EventType::CmdCloseIncident);
     r.expectPosition(State::Trip, Movement::Moving);
     EXPECT_TRUE(r.journal.has("ack(" + std::to_string(seq) + ")"));
+}
+
+// The processor's refusal: its NACK with the reason and the field; the number
+// moves in the snapshot; the position stays.
+TEST(Commands, RefusedCommandIsNackedAndMovesTheNumber) {
+    Rig r;
+    r.toTripMoving();
+    const uint64_t entered = r.sm.fields().stateEnteredUs;
+    r.journal.clear();
+    const CmdSeq seq = r.refused({NackReason::InvalidCommand, InvalidReason::FieldOutOfRange, 3});
+    r.expectPosition(State::Trip, Movement::Moving);
+    EXPECT_EQ(r.sm.fields().stateEnteredUs, entered);
+    EXPECT_EQ(r.sm.lastCmdSeq(), seq);
+    EXPECT_EQ(r.snapshots.stored->lastCmdSeq, seq);
+    EXPECT_TRUE(r.journal.has("nack(" + std::to_string(seq) + ",InvalidCommand) FieldOutOfRange field 3"))
+        << r.journal.dump();
+}
+
+TEST(Commands, UnknownCommandInAnIncidentNamesIt) {
+    Rig r;
+    r.toIncidentStopped();
+    const IncidentId current = r.sm.fields().incidentId;
+    const CmdSeq seq = r.refused({NackReason::UnknownCommand, InvalidReason::Undecodable, 0});
+    EXPECT_EQ(r.sm.state(), State::Incident);
+    EXPECT_TRUE(r.journal.has("nack(" + std::to_string(seq) + ",UnknownCommand) #" + std::to_string(current)))
+        << r.journal.dump();
+}
+
+TEST(Commands, SetupIgnoresARefusal) {
+    Rig r;
+    r.startFresh();
+    const uint32_t ignored0 = r.count(Counter::IgnoredEvents);
+    r.refused({NackReason::UnknownCommand, InvalidReason::Undecodable, 0});
+    EXPECT_EQ(r.sm.lastCmdSeq(), 0u);
+    EXPECT_EQ(r.count(Counter::IgnoredEvents), ignored0 + 1);
+    EXPECT_FALSE(r.journal.has("nack("));
+}
+
+// Every ACK and NACK after which the device is in an incident names it;
+// otherwise no number.
+TEST(Commands, OutcomeNamesTheIncidentTheDeviceIsInAfterIt) {
+    {
+        Rig r;
+        r.toGuard();
+        const CmdSeq seq = r.command(EventType::CmdStolen);
+        const IncidentId opened = r.sm.fields().incidentId;
+        ASSERT_NE(opened, 0u);
+        EXPECT_TRUE(r.journal.has("ack(" + std::to_string(seq) + ") #" + std::to_string(opened))) << "STOLEN";
+    }
+    {
+        Rig r;
+        r.toIncidentStopped();
+        const std::string number = " #" + std::to_string(r.sm.fields().incidentId);
+        const CmdSeq config = r.command(EventType::CmdSetConfig);
+        EXPECT_TRUE(r.journal.has("ack(" + std::to_string(config) + ")" + number)) << "SET_CONFIG";
+        const CmdSeq ota = r.command(EventType::CmdOta);
+        EXPECT_TRUE(r.journal.has("nack(" + std::to_string(ota) + ",Busy)" + number)) << "OTA";
+        const CmdSeq close = r.command(EventType::CmdCloseIncident);
+        ASSERT_EQ(r.sm.state(), State::Guard);
+        EXPECT_TRUE(r.journal.has("ack(" + std::to_string(close) + ")"));
+        EXPECT_FALSE(r.journal.has("ack(" + std::to_string(close) + ") #")) << "CLOSE_INCIDENT";
+    }
 }
 
 TEST(Commands, SetupIgnoresCommands) {

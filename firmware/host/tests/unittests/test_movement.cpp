@@ -125,7 +125,7 @@ TEST_P(MovementChange, KeepsState) {
 
     r.expectPosition(c.state, c.movement);
     EXPECT_EQ(r.sm.fields().stateEnteredUs, b.stateEnteredUs) << "a transition happened";
-    EXPECT_EQ(r.count(Counter::MachineProgramError), 0u);
+    EXPECT_EQ(r.faultSink.count(FaultKind::StateMachineError), 0);
     c.kept(r, b);
 }
 

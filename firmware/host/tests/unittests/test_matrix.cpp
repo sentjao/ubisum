@@ -134,12 +134,15 @@ Event eventOf(Rig& r, Ev e)
         case Ev::BatteryRecovered:          return Event::createBatteryRecovered();
         case Ev::OtaFinished:               return Event::createOtaFinished(OtaOutcome::Error);
         case Ev::CmdStolen:                 return Event::createCommand(EventType::CmdStolen, seq);
-        case Ev::CmdCloseIncident:          return Event::createCommand(EventType::CmdCloseIncident, seq);
+        case Ev::CmdCloseIncident:          return Event::createCloseIncident(seq, r.sm.fields().incidentId);
         case Ev::CmdSetConfig:              return Event::createCommand(EventType::CmdSetConfig, seq);
         case Ev::CmdOta:                    return Event::createCommand(EventType::CmdOta, seq);
         case Ev::ExternalPowerConnected:    return Event::createExternalPowerConnected();
         case Ev::ExternalPowerDisconnected: return Event::createExternalPowerDisconnected();
         case Ev::FaultRecorded:             return Event::createFaultRecorded();
+        case Ev::CmdCloseStolen:            return Event::createCloseStolen(seq, r.sm.fields().incidentId);
+        case Ev::CmdRefused:
+            return Event::createRefused(seq, CommandRefusal{NackReason::InvalidCommand, InvalidReason::FieldMissing, 2});
         case Ev::CheckLimit:
         case Ev::TripRecheck:
         case Ev::Autosleep:
@@ -164,7 +167,8 @@ Trace traceOf(const Rig& r)
     t.power = r.sm.powerMode();
     t.charged = r.sm.reasons().has(StateReason::Charged);
     t.ignored = r.count(Counter::IgnoredEvents);
-    t.refused = r.count(Counter::CommandsInDepleted);
+    t.violations = static_cast<uint32_t>(r.faultSink.countContract(ContractViolationKind::CommandInDepleted));
+    t.commandsInDepleted = r.count(Counter::CommandsInDepleted);
     t.lastCmdSeq = r.sm.lastCmdSeq();
     t.stateEnteredUs = r.sm.fields().stateEnteredUs;
     return t;
@@ -203,7 +207,7 @@ void expectCell(const Cell& cell, Ev e, Col frozenIn, const Trace& before, const
 
 void expectSound(const Rig& r)
 {
-    EXPECT_EQ(r.count(Counter::MachineProgramError), 0u);
+    EXPECT_EQ(r.faultSink.count(FaultKind::StateMachineError), 0);
     EXPECT_TRUE(isValidPair(r.sm.state(), r.sm.movement()));
     EXPECT_TRUE(r.sm.reasons().isValidFor(r.sm.state())) << reasonsText(r.sm.reasons());
 }
@@ -231,7 +235,12 @@ void runCell(const Row& row, Col col, Col frozenIn)
 
     r.handle(e);
 
-    expectCell(row.cells[static_cast<int>(col)], row.event, frozenIn, before, afterOf(r));
+    const Cell& cell = row.cells[static_cast<int>(col)];
+    expectCell(cell, row.event, frozenIn, before, afterOf(r));
+    if (cell.first.kind == Outcome::Violation)
+    {
+        EXPECT_EQ(r.count(Counter::IgnoredEvents), before.ignored) << "a violation is not an Ign cell";
+    }
     expectSound(r);
 }
 
@@ -660,6 +669,28 @@ TEST(Matrix, MovementConfirmConfirms)
     EXPECT_TRUE(r.sm.fields().movementConfirmed);
 }
 
+// The matrix runs OTA with a sane limit. A bad one is named as InvalidLimit
+// in every column where the command reaches a cell: Guard and the rest alike.
+TEST(Matrix, OtaWithABadLimitIsInvalidEverywhere)
+{
+    for (int i = static_cast<int>(Col::Guard); i < kPairCols; ++i)
+    {
+        for (const uint64_t limitUs : {uint64_t{0}, kMaxAwakeServiceUs})
+        {
+            Rig r;
+            reachPair(r, static_cast<Col>(i));
+            SCOPED_TRACE(std::string(colName(static_cast<Col>(i))) + ", limit " + std::to_string(limitUs));
+            const State state = r.sm.state();
+            r.ota.limitUs = limitUs;
+            r.journal.clear();
+            const CmdSeq seq = r.command(EventType::CmdOta);
+            EXPECT_TRUE(r.journal.has("nack(" + std::to_string(seq) + ",InvalidLimit)")) << r.journal.dump();
+            EXPECT_EQ(r.sm.state(), state);
+            EXPECT_EQ(r.sm.lastCmdSeq(), seq);
+        }
+    }
+}
+
 TEST(Matrix, AllowedPairsReachable)
 {
     for (int i = 0; i < kPairCols; ++i)
@@ -668,6 +699,6 @@ TEST(Matrix, AllowedPairsReachable)
         reachPair(r, static_cast<Col>(i));
         SCOPED_TRACE(colName(static_cast<Col>(i)));
         EXPECT_TRUE(isValidPair(r.sm.state(), r.sm.movement()));
-        EXPECT_EQ(r.count(Counter::MachineProgramError), 0u);
+        EXPECT_EQ(r.faultSink.count(FaultKind::StateMachineError), 0);
     }
 }

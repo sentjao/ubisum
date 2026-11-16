@@ -24,7 +24,8 @@ void batteryReserve(Ctx& c, const Event& e);          // Note 16: freeze in Depl
 void stolen(Ctx& c, const Event& e);                  // Notes 25, 26.
 void ackCommand(Ctx& c, const Event& e);              // Note 27.
 void setConfig(Ctx& c, const Event& e);               // Note 29.
-void refuseOtaBusy(Ctx& c, const Event& e);           // OTA outside Guard.
+void refuseOta(Ctx& c, const Event& e);               // OTA outside Guard.
+void refuseCommand(Ctx& c, const Event& e);           // The processor's refusal: its NACK.
 void sendHeartbeat(Ctx& c, const Event& e);           // Guard, Incident (draft 3, 9.1).
 void deferHeartbeat(Ctx& c, const Event& e);          // Check, Trip, Service: no radio.
 void startCheck(Ctx& c, const Event& e);              // Note 2: a start is a check.
@@ -69,7 +70,8 @@ void incidentSearchEnded(Ctx& c, const Event& e);     // Note 10.
 void incidentTrackPoint(Ctx& c, const Event& e);      // Note 24.
 void incidentTransmit(Ctx& c, const Event& e);        // Note 24.
 void closeIncidentByKey(Ctx& c, const Event& e);      // Note 10.
-void closeIncidentByOwner(Ctx& c, const Event& e);    // Note 28.
+void closeIncidentOnCommand(Ctx& c, const Event& e);  // The number, then Stolen, then close.
+void closeStolenIncident(Ctx& c, const Event& e);     // The number, then close.
 
 // --- Service (ServiceCells.cpp) ---
 

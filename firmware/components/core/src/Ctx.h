@@ -42,6 +42,7 @@ public:
     std::optional<uint64_t> incidentTxDelayUs(uint8_t step) const;
     uint64_t                heartbeatIntervalUs() const;
     bool                    canUpdate() const;
+    bool                    isOutboxEmpty() const;
     uint64_t                updateLimitUs(CmdSeq seq) const;
     bool                    applyTrial(CmdSeq seq);  // Repeat is harmless.
 
@@ -63,7 +64,7 @@ public:
     // cells do not repeat them. For Incident, confirmedIfStopped is
     // movementConfirmed when it is entered stopped (note 19). Only for a
     // change of STATE: into the same state it is refused as a program error
-    // (MachineProgramError) -- a change of movement is setMovement().
+    // (a StateMachineError fault row) -- a change of movement is setMovement().
     void go(State to, Movement movement, StateReasons reasons, StateReason primary,
             bool confirmedIfStopped = false);
     void go(State to, Movement movement, StateReason reason) {
@@ -101,6 +102,7 @@ public:
     void enqueue(const OutboxItem& item);
     void ack(CmdSeq seq);
     void nack(CmdSeq seq, NackReason reason);
+    void nack(CmdSeq seq, const CommandRefusal& refusal);
     void retireLoops() { p_.retireLoops = true; }
     void captureParkingPoint() { p_.captureParkingPoint = true; }
     void requestTrackPoint() { p_.requestTrackPoint = true; }
@@ -115,6 +117,10 @@ public:
     // An Ign cell: counter and a debug line with the event and the position.
     void ignore();
     void count(Counter c);
+    // A fault row: the machine broke its own invariant.
+    void recordMachineError(StateMachineErrorKind kind);
+    // A fault row: a caller gave the machine what their contract excludes.
+    void recordContractViolation(ContractViolationKind kind);
     void logInfo(const char* what);
     void logError(const char* what);
 

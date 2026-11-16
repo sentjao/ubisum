@@ -31,8 +31,17 @@ void setConfig(Ctx& c, const Event& e) {
     onSetConfig(c, e.cmdSeq());
 }
 
-void refuseOtaBusy(Ctx& c, const Event& e) {
-    nackBusy(c, e.cmdSeq());
+void refuseOta(Ctx& c, const Event& e) {
+    refuseUpdate(c, e.cmdSeq());
+}
+
+// The processor's refusal comes in the command's place: its NACK, and the
+// number moves, so one bad command does not hold the ones behind it. The
+// position does not change.
+void refuseCommand(Ctx& c, const Event& e) {
+    const CmdSeq seq = e.cmdSeq();
+    c.acceptCommand(seq);
+    c.nack(seq, e.refusal());
 }
 
 // Guard and Incident: HEARTBEAT, a session, and the next one a full interval
@@ -98,9 +107,10 @@ void sendFaultReport(Ctx& c, const Event& /*e*/) {
 void deferFaultReport(Ctx& /*c*/, const Event& /*e*/) {}
 
 // The event is not handled: the position is broken, and any cell would be a
-// guess. Counter and an error line; the invariant tests check it never happens.
+// guess. A fault row and an error line; the invariant tests check it never
+// happens.
 void invalidPair(Ctx& c, const Event& /*e*/) {
-    c.count(Counter::MachineProgramError);
+    c.recordMachineError(StateMachineErrorKind::InvalidAxisPair);
     c.logError("invalid (state, movement) pair; event dropped");
 }
 

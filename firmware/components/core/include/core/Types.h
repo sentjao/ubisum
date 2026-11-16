@@ -11,8 +11,13 @@ namespace ubisum {
 // Numbers handed out by counters. Compared only for equality; 0 means "none".
 using IncidentId = uint32_t;  // Never reset, not even on re-binding.
 using AuthOp     = uint32_t;  // One key search (spec 5.2, section 5.3).
-using CmdSeq     = uint32_t;  // Cloud command number (HLD section 13.3).
 using KeyId      = uint32_t;  // A key in the tracker's key list.
+
+// The cloud's command number. Unlike the numbers above it is compared in
+// order, unsigned: a number not above the last accepted one is a repeat. It
+// is never 0 in a command -- the reply reader takes no command without a
+// number -- it never wraps, and only a new binding starts it again.
+using CmdSeq = uint32_t;
 
 // Advances a number counter and returns the new number. On wrap-around the
 // counter skips 0, because 0 means "none". 32 bits are enough: even ten

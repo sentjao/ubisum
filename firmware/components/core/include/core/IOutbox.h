@@ -15,6 +15,9 @@ public:
     // A communication session as soon as possible. Requests before the
     // session merge into one.
     virtual void requestSession() = 0;
+
+    // Nothing waits to be sent: every item queued so far was acknowledged.
+    virtual bool isEmpty() const = 0;
 };
 
 } // namespace ubisum
