@@ -8,8 +8,16 @@
 
 namespace ubisum {
 
+// An outbox item's number: unique for ever, never reused, grows with gaps;
+// 0 means "none". Handed out by the outbox (IOutbox::takeSeq()).
+using ItemSeq = uint32_t;
+
+// An incident's number: the number of its INCIDENT_START item, so it never
+// repeats, not even after a lost snapshot or a re-binding. Compared only for
+// equality; 0 means "none".
+using IncidentId = ItemSeq;
+
 // Numbers handed out by counters. Compared only for equality; 0 means "none".
-using IncidentId = uint32_t;  // Never reset, not even on re-binding.
 using AuthOp     = uint32_t;  // One key search (spec 5.2, section 5.3).
 using KeyId      = uint32_t;  // A key in the tracker's key list.
 

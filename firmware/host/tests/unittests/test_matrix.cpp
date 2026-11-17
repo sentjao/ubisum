@@ -474,9 +474,10 @@ struct KeyActions {
 };
 
 const KeyActions kKeyActions[] = {
-    // Into Incident: snapshot before the radio, START, session last.
-    {Col::Guard,        Ev::TamperA,      {"persist(Incident/Stopped {TamperA} #1", "enqueue(IncidentStart #1)",
-                                           "enqueue(Tamper #1)", "requestSession()"}},
+    // Into Incident: the numbers, then the snapshot before the radio, START,
+    // session last.
+    {Col::Guard,        Ev::TamperA,      {"takeSeq()", "persist(Incident/Stopped {TamperA}", "enqueue(IncidentStart",
+                                           "enqueue(Tamper", "requestSession()"}},
     {Col::Service,      Ev::TamperA,      {"abortUpdate()", "persist(Incident/Stopped", "enqueue(IncidentStart",
                                            "enqueue(Tamper", "requestSession()"}},
     {Col::CheckMoving,  Ev::CheckLimit,   {"cancelCheck(", "persist(Incident/Moving {NoKey}", "enqueue(IncidentStart",

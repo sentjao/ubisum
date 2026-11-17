@@ -98,9 +98,17 @@ public:
     explicit FakeSnapshotStore(CallJournal& j) : j_(j) {}
 
     bool persist(const MachineSnapshot& s) override {
-        j_.add("persist(%s/%s%s %s #%u cmd=%u)", stateName(s.state), movementName(s.movement),
-               s.powerMode == PowerMode::Depleted ? " Depleted" : "",
-               reasonsText(s.reasons).c_str(), s.incidentId, s.lastCmdSeq);
+        if (s.position)
+        {
+            const SnapshotPosition& p = *s.position;
+            j_.add("persist(%s/%s%s %s #%u cmd=%u)", stateName(p.state), movementName(p.movement),
+                   p.powerMode == PowerMode::Depleted ? " Depleted" : "",
+                   reasonsText(p.reasons).c_str(), p.incidentId, s.lastCmdSeq);
+        }
+        else
+        {
+            j_.add("persist(no position cmd=%u)", s.lastCmdSeq);
+        }
         if (fail) return false;
         if (failNext > 0)
         {
@@ -145,11 +153,19 @@ class FakeOutbox : public IOutbox {
 public:
     explicit FakeOutbox(CallJournal& j) : j_(j) {}
 
+    ItemSeq takeSeq() override {
+        j_.add("takeSeq()=%u", nextSeq);
+        return nextSeq++;
+    }
     void enqueue(const OutboxItem& i) override {
         if (i.incidentId != 0)
-            j_.add("enqueue(%s #%u)", messageName(i.type), i.incidentId);
+        {
+            j_.add("enqueue(%s #%u) seq=%u", messageName(i.type), i.incidentId, i.seq);
+        }
         else
-            j_.add("enqueue(%s)", messageName(i.type));
+        {
+            j_.add("enqueue(%s) seq=%u", messageName(i.type), i.seq);
+        }
         items.push_back(i);
     }
     void requestSession() override { j_.add("requestSession()"); ++sessions; }
@@ -158,6 +174,9 @@ public:
     // Items wait to be sent: the test says so. `items` keeps every item
     // ever queued, sent or not.
     bool holdsUnsent = false;
+    // The number takeSeq() gives next: a test reads a new incident's number
+    // ahead -- it is the first number its transition takes.
+    ItemSeq nextSeq = 1;
 
     // The last message of a type, or nullptr.
     const OutboxItem* last(MessageType t) const {
@@ -240,20 +259,26 @@ class FakeCommandReply : public ICommandReply {
 public:
     explicit FakeCommandReply(CallJournal& j) : j_(j) {}
     // "ack(seq)" and "nack(seq,reason)" first, so that a test can look for
-    // them alone; then what the refusal names, and the incident if any.
-    void ack(CmdSeq seq, IncidentId incident) override
+    // them alone; then what the refusal names, the incident if any, and the
+    // outcome's own item number.
+    void ack(CmdSeq seq, ItemSeq item, IncidentId incident) override
     {
-        j_.add("ack(%u)%s", seq, incidentText(incident).c_str());
+        j_.add("ack(%u)%s item=%u", seq, incidentText(incident).c_str(), item);
+        lastItem = item;
     }
-    void nack(CmdSeq seq, const CommandRefusal& r, IncidentId incident) override
+    void nack(CmdSeq seq, ItemSeq item, const CommandRefusal& r, IncidentId incident) override
     {
+        lastItem = item;
         std::string invalid;
         if (r.reason == NackReason::InvalidCommand)
         {
             invalid = std::string(" ") + invalidReasonName(r.invalid) + " field " + std::to_string(r.field);
         }
-        j_.add("nack(%u,%s)%s%s", seq, nackReasonName(r.reason), invalid.c_str(), incidentText(incident).c_str());
+        j_.add("nack(%u,%s)%s%s item=%u", seq, nackReasonName(r.reason), invalid.c_str(),
+               incidentText(incident).c_str(), item);
     }
+
+    ItemSeq lastItem = 0;   // The item number of the last outcome.
 
 private:
     static std::string incidentText(IncidentId incident)

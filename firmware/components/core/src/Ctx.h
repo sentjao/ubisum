@@ -83,6 +83,10 @@ public:
     // Normal / Depleted. Not a change of state: no exit or entry actions.
     void setPowerMode(PowerMode mode);
 
+    // A new incident's number: the number of its INCIDENT_START item, taken
+    // now, before any other number of the transition.
+    IncidentId takeIncidentNumber();
+
     // A new command number: written in the same snapshot (finding N5).
     void acceptCommand(CmdSeq seq) { m_.f_.lastCmdSeq = seq; }
 

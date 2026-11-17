@@ -1,6 +1,7 @@
 #pragma once
 #include "core/Event.h"
 #include "core/IMotionSensor.h"
+#include "core/Position.h"
 #include "core/Services.h"
 #include "core/Snapshot.h"
 #include "core/Types.h"
@@ -13,23 +14,11 @@ namespace ubisum {
 class Ctx;
 struct Plan;
 
-// The machine's position: the three axes and the reasons (spec 5.2, section 4).
-// Cells read it but cannot change it directly: a transition goes through
-// Ctx::go() and friends, which also record the exit and entry actions.
-struct Position {
-    State        state         = State::Setup;
-    Movement     movement      = Movement::Stopped;
-    PowerMode    powerMode     = PowerMode::Normal;
-    StateReasons reasons       = StateReasons::of(StateReason::Unbound);
-    StateReason  primaryReason = StateReason::Unbound;
-};
-
 // Everything else the machine remembers between events (spec 5.2, 4.4).
 // Cells may change these fields through Ctx::st().
 struct MachineFields {
     // In the NVS snapshot.
     IncidentId    incidentId        = 0;
-    IncidentId    lastIncidentId    = 0;
     bool          movementConfirmed = false;
     uint8_t       incidentTxStep    = 0;
     DepletedCause depletedCause     = DepletedCause::None;
@@ -79,6 +68,8 @@ public:
     // Restores the position once per wake-up, before the first handle():
     // after deep sleep the snapshot as it is, with the timer table and the
     // retained data; after a reset the restore table of spec 5.2, section 8.
+    // A snapshot without a position starts as no snapshot at all; its other
+    // fields still count.
     void start(const StartInfo& info, const std::optional<MachineSnapshot>& stored);
 
     // --- IMachine: the event loop's view (event loop spec 6.3) ---
@@ -115,6 +106,7 @@ private:
 
     bool isStaleAuthResult(const Event& e) const;
     void dispatch(Ctx& ctx, const Event& e);
+    void numberPlanItems(Plan& plan);
     void commit(Plan& plan);
     void persistSnapshotIfChanged();
     RetainedState retained() const;

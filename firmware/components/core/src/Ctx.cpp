@@ -123,6 +123,8 @@ void Ctx::addReason(StateReason r) { m_.pos_.reasons.add(r); }
 
 void Ctx::setPowerMode(PowerMode mode) { m_.pos_.powerMode = mode; }
 
+IncidentId Ctx::takeIncidentNumber() { return m_.services_.outbox.takeSeq(); }
+
 // Spec 5.2, section 9.3: the actions live in the state tables
 // (transitions/StateActions.cpp); here only the lookup and the rule common to
 // every entry.

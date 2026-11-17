@@ -33,13 +33,15 @@ struct CommandRefusal {
     uint32_t      field;
 };
 
-// Replies to cloud commands; puts ACK / NACK into the outbox. The incident is
+// Replies to cloud commands; puts ACK / NACK into the outbox. `item` is the
+// outcome's own item number, taken with the transition's other numbers --
+// after INCIDENT_START's when the command opened an incident. The incident is
 // the one the device is in after the command; 0 when it is in none.
 class ICommandReply : Interface {
 public:
     virtual ~ICommandReply() = default;
-    virtual void ack(CmdSeq seq, IncidentId incident) = 0;
-    virtual void nack(CmdSeq seq, const CommandRefusal& refusal, IncidentId incident) = 0;
+    virtual void ack(CmdSeq seq, ItemSeq item, IncidentId incident) = 0;
+    virtual void nack(CmdSeq seq, ItemSeq item, const CommandRefusal& refusal, IncidentId incident) = 0;
 };
 
 const char* nackReasonName(NackReason r);

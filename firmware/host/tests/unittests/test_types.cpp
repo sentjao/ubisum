@@ -92,19 +92,6 @@ TEST(Numbers, CounterSkipsZeroOnWrap) {
     EXPECT_EQ(nextId(counter), 2u);
 }
 
-TEST(Numbers, IncidentIdWrapsToOne) {
-    Rig r;
-    MachineSnapshot s;
-    s.state = State::Guard;
-    s.reasons = StateReasons::of(StateReason::Boot);
-    s.primaryReason = StateReason::Boot;
-    s.lastIncidentId = UINT32_MAX;
-    r.snapshots.stored = s;
-    r.reset(ResetReason::PowerOn);
-    r.handle(Event::createTamperA());
-    EXPECT_EQ(r.sm.fields().incidentId, 1u);
-}
-
 TEST(Event, ExternalPowerEventsCarryNoData) {
     EXPECT_EQ(Event::createExternalPowerConnected().type(), EventType::ExternalPowerConnected);
     EXPECT_EQ(Event::createExternalPowerDisconnected().type(), EventType::ExternalPowerDisconnected);

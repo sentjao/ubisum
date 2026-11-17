@@ -35,11 +35,13 @@ enum class HelloReason : uint8_t {
 // keySeenAgoS when the time of the last key is not known.
 inline constexpr uint32_t kKeySeenUnknown = UINT32_MAX;
 
-// What the machine knows about a message. Time, message number, position,
-// battery and signature are added by the outbox and the protocol (spec
-// "Commands and protocol"). Each field is meaningful only for some types.
+// What the machine knows about a message, its number included. Time,
+// position, battery and signature are added by the outbox and the protocol.
+// Each field is meaningful only for some types.
 struct OutboxItem {
     MessageType   type          = MessageType::Hello;
+    // Taken when the transition is decided (IOutbox::takeSeq()); 0 until then.
+    ItemSeq       seq           = 0;
 
     // Hello, Heartbeat, BatteryDead.
     State         state         = State::Setup;

@@ -142,8 +142,9 @@ TEST(Heartbeat, IncidentEntryThenCloseBeforeNotice) {
     const size_t first = r.w.outbox.items.size();
     // Both arrive together. The walk takes the tamper port, then -- the
     // notices armed by the entry are laid out meanwhile -- the command port
-    // before the timer port. The command names the incident the tamper opens.
-    const IncidentId opened = r->sm.fields().lastIncidentId + 1;
+    // before the timer port. The command names the incident the tamper opens:
+    // its number is the first item number that transition takes.
+    const IncidentId opened = r.w.outbox.nextSeq;
     r->post(Event::createTamperA());
     r->closeIncident(opened);
     r->settle();

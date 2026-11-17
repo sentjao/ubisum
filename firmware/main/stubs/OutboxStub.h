@@ -13,6 +13,10 @@ class OutboxStub : public IOutbox {
 public:
     explicit OutboxStub(ILog& log) : log_(log) {}
 
+    // From 1 at every start: nothing leaves the device yet, and the outbox
+    // that keeps the numbers unique for ever does not exist yet.
+    ItemSeq takeSeq() override { return ++lastSeq_; }
+
     void enqueue(const OutboxItem& item) override
     {
         if (item.type != MessageType::Hello)
@@ -37,6 +41,7 @@ public:
 private:
     static constexpr const char* kTag = "outbox";
     ILog& log_;
+    ItemSeq lastSeq_ = 0;
 };
 
 } // namespace ubisum

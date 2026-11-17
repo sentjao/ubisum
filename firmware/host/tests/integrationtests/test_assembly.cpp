@@ -180,7 +180,7 @@ TEST(Assembly, InsuranceWriteAfterAFailedTransitionWrite) {
     EXPECT_EQ(p->reason(), SleepReason::Regular);
     EXPECT_EQ(w.nvs.writes, writes + 1) << "the insurance write before sleep";
     ASSERT_TRUE(w.nvs.stored.has_value());
-    EXPECT_EQ(w.nvs.stored->state, State::Guard);
+    EXPECT_EQ(w.nvs.stored->position->state, State::Guard);
     EXPECT_TRUE(*w.nvs.stored == a->sm.snapshot());
 
     const std::optional<SleepPlan> again = a->settle();

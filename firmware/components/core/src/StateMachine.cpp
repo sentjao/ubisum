@@ -39,23 +39,25 @@ StateMachine::StateMachine(const Services& services) : services_(services) {}
 void StateMachine::start(const StartInfo& info, const std::optional<MachineSnapshot>& stored) {
     pos_ = Position{};
     f_ = MachineFields{};
-    if (stored) {
+    if (stored)
+    {
         const MachineSnapshot& n = *stored;
-        pos_.state = n.state;
-        pos_.movement = n.movement;
-        pos_.powerMode = n.powerMode;
-        pos_.reasons = n.reasons;
-        pos_.primaryReason = n.primaryReason;
-        f_.incidentId = n.incidentId;
-        f_.lastIncidentId = n.lastIncidentId;
         f_.movementConfirmed = n.movementConfirmed;
         f_.incidentTxStep = n.incidentTxStep;
         f_.depletedCause = n.depletedCause;
         f_.lastCmdSeq = n.lastCmdSeq;
     }
+    // A snapshot without a position starts as no snapshot at all.
+    const bool hasPosition = stored && stored->position;
+    if (hasPosition)
+    {
+        pos_ = static_cast<const Position&>(*stored->position);
+        f_.incidentId = stored->position->incidentId;
+    }
     persisted_ = stored;
 
-    if (info.kind == StartKind::DeepSleepWake && stored) {
+    if (info.kind == StartKind::DeepSleepWake && hasPosition)
+    {
         // The position as it is; the timer table and the retained data
         // survived. Nothing is written or sent: the wake-up causes arrive
         // as events.
@@ -162,6 +164,23 @@ void StateMachine::dispatch(Ctx& ctx, const Event& e) {
     handlers::cellFor(*column, keyOf(e))(ctx, e);
 }
 
+// Step 2: the plan's items take their numbers in the order step 5 queues
+// them, the command's outcome last. A new incident's INCIDENT_START has
+// its number already -- the incident's, taken first, when the cell decided.
+void StateMachine::numberPlanItems(Plan& p) {
+    for (uint8_t i = 0; i < p.messageCount; ++i)
+    {
+        if (p.messages[i].seq == 0)
+        {
+            p.messages[i].seq = services_.outbox.takeSeq();
+        }
+    }
+    if (p.reply != Plan::Reply::None)
+    {
+        p.replyItem = services_.outbox.takeSeq();
+    }
+}
+
 // Executes the plan in the order of spec 5.2, section 9.4.
 void StateMachine::commit(Plan& p) {
     // 1. Exit actions: operations and timers.
@@ -184,7 +203,9 @@ void StateMachine::commit(Plan& p) {
         }
     }
 
-    // 2. The decision in RAM was made by the cell.
+    // 2. The decision in RAM was made by the cell; the plan's items take
+    //    their numbers now, before the snapshot.
+    numberPlanItems(p);
 
     // 3. Broken loops out of service before the snapshot: a reset in between
     //    is harmless (finding N4).
@@ -205,8 +226,8 @@ void StateMachine::commit(Plan& p) {
     const IncidentId incident = pos_.state == State::Incident ? f_.incidentId : 0;
     switch (p.reply) {
         case Plan::Reply::None: break;
-        case Plan::Reply::Ack:  services_.reply.ack(p.replySeq, incident); break;
-        case Plan::Reply::Nack: services_.reply.nack(p.replySeq, p.refusal, incident); break;
+        case Plan::Reply::Ack:  services_.reply.ack(p.replySeq, p.replyItem, incident); break;
+        case Plan::Reply::Nack: services_.reply.nack(p.replySeq, p.replyItem, p.refusal, incident); break;
     }
 
     // 6. Entry actions: sensor, timers, operations.
@@ -258,13 +279,7 @@ void StateMachine::persistSnapshotIfChanged() {
 
 MachineSnapshot StateMachine::snapshot() const {
     MachineSnapshot n;
-    n.state = pos_.state;
-    n.movement = pos_.movement;
-    n.powerMode = pos_.powerMode;
-    n.reasons = pos_.reasons;
-    n.primaryReason = pos_.primaryReason;
-    n.incidentId = f_.incidentId;
-    n.lastIncidentId = f_.lastIncidentId;
+    n.position = SnapshotPosition{pos_, f_.incidentId};
     n.movementConfirmed = f_.movementConfirmed;
     n.incidentTxStep = f_.incidentTxStep;
     n.depletedCause = f_.depletedCause;

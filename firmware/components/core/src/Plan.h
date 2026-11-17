@@ -44,6 +44,7 @@ struct Plan {
     uint8_t    messageCount = 0;
     Reply      reply        = Reply::None;
     CmdSeq     replySeq     = 0;
+    ItemSeq    replyItem    = 0;   // The outcome's own item number, taken at step 2.
     CommandRefusal refusal{};   // Nack.
 
     // Step 6: entry actions, timers, operations. The sensor mode is derived

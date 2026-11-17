@@ -157,9 +157,9 @@ void checkEndedWithoutKey(Ctx& c, StateReason reason) {
 
     // Short: INCIDENT_START and INCIDENT_CLOSED in one transition; without
     // network they leave as one batch and the cloud does not notify.
-    MachineFields& f = c.st();
     OutboxItem start = c.item(MessageType::IncidentStart);
-    start.incidentId = nextId(f.lastIncidentId);
+    start.incidentId = c.takeIncidentNumber();
+    start.seq = start.incidentId;
     start.reasons = reasons;
     start.primaryReason = reason;
     start.movementConfirmed = false;

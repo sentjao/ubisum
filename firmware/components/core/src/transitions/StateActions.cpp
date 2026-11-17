@@ -92,7 +92,7 @@ void enterTrip(Ctx& c, State /*from*/, Entry /*entry*/, bool /*confirmedIfStoppe
 void startNewIncident(Ctx& c, bool confirmedIfStopped) {
     MachineFields& f = c.st();
     const MachineConfig& cfg = c.config();
-    f.incidentId = nextId(f.lastIncidentId);
+    f.incidentId = c.takeIncidentNumber();
     if (!c.isMoving())
     {
         f.movementConfirmed = confirmedIfStopped;
@@ -141,6 +141,12 @@ void enterIncident(Ctx& c, State /*from*/, Entry entry, bool confirmedIfStopped)
     }
 
     OutboxItem start = c.item(MessageType::IncidentStart);
+    if (entry == Entry::Normal)
+    {
+        // A new incident's number is its INCIDENT_START's. A restore repeats
+        // the START under the old number, with a new item number.
+        start.seq = f.incidentId;
+    }
     start.movementConfirmed = f.movementConfirmed;
     start.keySeenAgoS = c.keySeenAgoS();
     c.enqueue(start);

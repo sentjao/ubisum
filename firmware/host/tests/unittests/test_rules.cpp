@@ -12,10 +12,11 @@ namespace {
 
 MachineSnapshot snapshotOf(State s, Movement m, StateReasons reasons, StateReason primary) {
     MachineSnapshot n;
-    n.state = s;
-    n.movement = m;
-    n.reasons = reasons;
-    n.primaryReason = primary;
+    n.position.emplace();
+    n.position->state = s;
+    n.position->movement = m;
+    n.position->reasons = reasons;
+    n.position->primaryReason = primary;
     return n;
 }
 
@@ -159,8 +160,10 @@ TEST(ShortMovement, StopInCheckThenLimit) {
     EXPECT_EQ(closed->incidentId, r.outbox.last(MessageType::IncidentStart)->incidentId);
     EXPECT_TRUE(r.journal.inOrder({"persist(Guard", "enqueue(IncidentStart", "enqueue(IncidentClosed", "requestSession()"}))
         << r.journal.dump();
-    // The incident number was used up and saved.
-    EXPECT_EQ(r.snapshots.stored->lastIncidentId, closed->incidentId);
+    // The incident's number is its INCIDENT_START's, taken before the CLOSED's.
+    const OutboxItem* start = r.outbox.last(MessageType::IncidentStart);
+    EXPECT_EQ(start->seq, start->incidentId);
+    EXPECT_GT(closed->seq, start->seq);
 }
 
 TEST(ShortMovement, InIncidentBeforeThreshold) {
@@ -698,15 +701,15 @@ TEST(Close, CloseStolenOutsideIncidentAcksWithoutAction) {
     EXPECT_FALSE(r.journal.has("ack(" + std::to_string(seq) + ") #")) << "no incident, no number";
 }
 
-// A reason the snapshot could not restore comes back as Unrestored. Until the
-// loader exists, the stored snapshot is changed by hand and read at a reset.
-// The incident has not stopped since it began, so its first stop may still
-// be a short movement.
+// Unrestored comes only in a snapshot a newer firmware wrote for this one: the
+// stored snapshot is changed by hand and read at a reset. The incident has not
+// stopped since it began, so its first stop may still be a short movement.
 static void restoreIncidentWith(Rig& r, StateReasons reasons, StateReason primary) {
     r.toIncidentStopped();
     ASSERT_TRUE(r.snapshots.stored.has_value());
-    r.snapshots.stored->reasons = reasons;
-    r.snapshots.stored->primaryReason = primary;
+    ASSERT_TRUE(r.snapshots.stored->position.has_value());
+    r.snapshots.stored->position->reasons = reasons;
+    r.snapshots.stored->position->primaryReason = primary;
     r.snapshots.stored->movementConfirmed = false;
     r.reset();
     ASSERT_EQ(r.sm.state(), State::Incident);
@@ -789,9 +792,10 @@ TEST(WriteOrder, EnteringIncident) {
     Rig r;
     r.toCheckMoving();
     r.journal.clear();
+    const std::string incident = "#" + std::to_string(r.outbox.nextSeq);
     r.fire(TimerType::CheckLimit);
-    EXPECT_TRUE(r.journal.inOrder({"cancelCheck(", "persist(Incident/Moving {NoKey} #1", "enqueue(IncidentStart #1",
-                                   "arm(Gnss", "requestSession()"}))
+    EXPECT_TRUE(r.journal.inOrder({"takeSeq()", "cancelCheck(", "persist(Incident/Moving {NoKey} " + incident,
+                                   "enqueue(IncidentStart " + incident, "arm(Gnss", "requestSession()"}))
         << r.journal.dump();
     EXPECT_EQ(r.journal.calls.back(), "requestSession()");
 }
@@ -802,7 +806,8 @@ TEST(WriteOrder, CommandSnapshotBeforeAck) {
     r.journal.clear();
     const CmdSeq seq = r.command(EventType::CmdStolen);
     char persist[64];
-    std::snprintf(persist, sizeof persist, "persist(Incident/Stopped {NoKey,Stolen} #1 cmd=%u)", seq);
+    std::snprintf(persist, sizeof persist, "persist(Incident/Stopped {NoKey,Stolen} #%u cmd=%u)",
+                  r.sm.fields().incidentId, seq);
     char ack[32];
     std::snprintf(ack, sizeof ack, "ack(%u)", seq);
     EXPECT_TRUE(r.journal.inOrder({persist, ack})) << r.journal.dump();
@@ -828,7 +833,7 @@ TEST(WriteOrder, PersistFailureStillSends) {
     // The next commit tries again.
     r.snapshots.fail = false;
     r.fire(TimerType::Gnss);
-    EXPECT_EQ(r.snapshots.stored->state, State::Incident);
+    EXPECT_EQ(r.snapshots.stored->position->state, State::Incident);
 }
 
 // ---------------------------------------------------------------------------
@@ -1415,8 +1420,7 @@ TEST(Start, SnapshotWrittenByHand) {
     StateReasons reasons = StateReasons::of(StateReason::TamperB);
     reasons.add(StateReason::Stolen);
     MachineSnapshot s = snapshotOf(State::Incident, Movement::Moving, reasons, StateReason::TamperB);
-    s.incidentId = 5;
-    s.lastIncidentId = 5;
+    s.position->incidentId = 5;
     r.snapshots.stored = s;
     r.reset();
     r.expectPosition(State::Incident, Movement::Stopped);
@@ -1513,12 +1517,12 @@ TEST(Persist, InsuranceRetriesAFailedWrite) {
     r.snapshots.fail = true;
     r.motionStarted();                        // Check: the write in commit() fails.
     ASSERT_EQ(r.count(Counter::PersistFailed), 1u);
-    ASSERT_EQ(r.snapshots.stored->state, State::Guard);
+    ASSERT_EQ(r.snapshots.stored->position->state, State::Guard);
 
     r.snapshots.fail = false;
     IMachine& machine = r.sm;                 // As the loop calls it.
     machine.persistIfChanged();
-    EXPECT_EQ(r.snapshots.stored->state, State::Check);
+    EXPECT_EQ(r.snapshots.stored->position->state, State::Check);
     EXPECT_EQ(r.count(Counter::PersistFailed), 1u);
 }
 
@@ -1541,4 +1545,101 @@ TEST(Persist, InsuranceAfterDeepSleepWake) {
     const int writes = r.snapshots.writes;
     r.sm.persistIfChanged();
     EXPECT_EQ(r.snapshots.writes, writes);
+}
+
+// ---------------------------------------------------------------------------
+// A snapshot without a position: the stored one could not be trusted. The
+// machine starts as without a snapshot; the other fields still count.
+
+TEST(Start, NoPositionStartsAsWithoutSnapshot) {
+    Rig r;
+    MachineSnapshot s;
+    s.lastCmdSeq = 40;
+    r.snapshots.stored = s;
+    r.reset();
+    r.expectPosition(State::Setup, Movement::Stopped);
+    EXPECT_EQ(r.sm.lastCmdSeq(), 40u);
+    EXPECT_FALSE(r.journal.has("enqueue(")) << r.journal.dump();
+    ASSERT_TRUE(r.snapshots.stored->position.has_value()) << "the machine's own position is written";
+    EXPECT_EQ(r.snapshots.stored->lastCmdSeq, 40u);
+}
+
+TEST(Start, WakeWithoutPositionTakesTheRestorePath) {
+    Rig r;
+    MachineSnapshot s;
+    s.lastCmdSeq = 40;
+    r.snapshots.stored = s;
+    r.deepSleepWake();
+    r.expectPosition(State::Setup, Movement::Stopped);
+    EXPECT_EQ(r.sm.lastCmdSeq(), 40u);
+    // The wake path writes nothing; the restore path writes the position.
+    EXPECT_TRUE(r.journal.has("persist(Setup/Stopped {Unbound} #0 cmd=40)")) << r.journal.dump();
+}
+
+// ---------------------------------------------------------------------------
+// The numbers of a transition's items: taken when it is decided, before the
+// snapshot -- a new incident's INCIDENT_START first, its number the
+// incident's -- then the others in the order they are queued.
+
+TEST(Numbers, IncidentNumberIsItsStartsNumber) {
+    Rig r;
+    r.toGuard();
+    const ItemSeq next = r.outbox.nextSeq;
+    r.journal.clear();
+    r.handle(Event::createTamperA());
+    const OutboxItem* start = r.outbox.last(MessageType::IncidentStart);
+    const OutboxItem* tamper = r.outbox.last(MessageType::Tamper);
+    ASSERT_NE(start, nullptr);
+    ASSERT_NE(tamper, nullptr);
+    EXPECT_EQ(r.sm.fields().incidentId, next);
+    EXPECT_EQ(start->seq, next);
+    EXPECT_EQ(start->incidentId, next);
+    EXPECT_EQ(tamper->incidentId, next);
+    EXPECT_GT(tamper->seq, start->seq);
+    EXPECT_TRUE(r.journal.inOrder({"takeSeq()=" + std::to_string(next), "takeSeq()", "persist(",
+                                   "enqueue(IncidentStart", "enqueue(Tamper"}))
+        << r.journal.dump();
+}
+
+TEST(Numbers, OutcomeOfACommandThatOpensAnIncidentComesAfterIt) {
+    Rig r;
+    r.toGuard();
+    const ItemSeq next = r.outbox.nextSeq;
+    const CmdSeq seq = r.command(EventType::CmdStolen);
+    ASSERT_EQ(r.sm.state(), State::Incident);
+    EXPECT_EQ(r.sm.fields().incidentId, next);
+    EXPECT_EQ(r.outbox.last(MessageType::IncidentStart)->seq, next);
+    EXPECT_GT(r.reply.lastItem, next);
+    EXPECT_TRUE(r.journal.has("ack(" + std::to_string(seq) + ") #" + std::to_string(next) + " item="))
+        << r.journal.dump();
+}
+
+TEST(Numbers, RestoredIncidentRepeatsStartUnderTheOldNumber) {
+    Rig r;
+    r.toIncidentStopped();
+    const IncidentId incident = r.sm.fields().incidentId;
+    const ItemSeq first = r.outbox.last(MessageType::IncidentStart)->seq;
+    r.reset();
+    const OutboxItem* start = r.outbox.last(MessageType::IncidentStart);
+    ASSERT_NE(start, nullptr);
+    EXPECT_EQ(r.sm.fields().incidentId, incident);
+    EXPECT_EQ(start->incidentId, incident);
+    EXPECT_GT(start->seq, first);
+}
+
+// The numbers do not live in the snapshot: an incident lost with a failed
+// write does not give its number to the next one.
+TEST(Numbers, FailedWriteThenResetGivesTheNextIncidentANewNumber) {
+    Rig r;
+    r.toGuard();
+    r.snapshots.fail = true;
+    r.handle(Event::createTamperA());
+    ASSERT_EQ(r.sm.state(), State::Incident);
+    const IncidentId lost = r.sm.fields().incidentId;
+    r.snapshots.fail = false;
+    r.reset();                        // The last good snapshot: Guard.
+    r.expectPosition(State::Guard, Movement::Stopped);
+    r.handle(Event::createTamperA());
+    ASSERT_EQ(r.sm.state(), State::Incident);
+    EXPECT_GT(r.sm.fields().incidentId, lost);
 }

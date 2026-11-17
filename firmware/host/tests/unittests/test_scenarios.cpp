@@ -86,10 +86,12 @@ TEST(Scenario, TamperThenStolen) {
     Rig r;
     r.toGuard();
     r.journal.clear();
+    const std::string incident = "#" + std::to_string(r.outbox.nextSeq);
     r.handle(Event::createTamperA());
     r.expectPosition(State::Incident, Movement::Stopped);
-    EXPECT_TRUE(r.journal.inOrder({"cancelPositioning()", "persist(Incident/Stopped {TamperA} #1",
-                                   "enqueue(IncidentStart #1)", "enqueue(Tamper #1)", "requestSession()"}))
+    EXPECT_TRUE(r.journal.inOrder({"cancelPositioning()", "persist(Incident/Stopped {TamperA} " + incident,
+                                   "enqueue(IncidentStart " + incident + ")", "enqueue(Tamper " + incident + ")",
+                                   "requestSession()"}))
         << r.journal.dump();
 
     r.command(EventType::CmdStolen);
@@ -124,7 +126,7 @@ TEST(Scenario, DroppedTokenPickedUp) {
     EXPECT_FALSE(r.timers.armed(TimerType::Gnss));
     EXPECT_FALSE(r.timers.armed(TimerType::IncidentTx));
     EXPECT_TRUE(r.timers.armed(TimerType::TripRecheck));
-    EXPECT_EQ(r.snapshots.stored->incidentId, 0u);
+    EXPECT_EQ(r.snapshots.stored->position->incidentId, 0u);
 }
 
 // 19.9 and HLD: gave the bike to a friend without the key.
@@ -135,7 +137,7 @@ TEST(Scenario, FriendWithoutKey) {
     r.command(EventType::CmdCloseIncident);
     r.fire(TimerType::CheckLimit);
     EXPECT_EQ(r.sm.state(), State::Incident);
-    EXPECT_EQ(r.sm.fields().incidentId, first + 1);
+    EXPECT_GT(r.sm.fields().incidentId, first);
 }
 
 // HLD: the thief started while the owner sat in a cafe with the key in range.
@@ -257,8 +259,9 @@ TEST(Scenario, BleAntennaDamaged) {
     r.toCheckMoving();
     r.unverifiable();
     EXPECT_EQ(r.sm.reasons(), StateReasons::of(StateReason::Unverifiable));
+    const IncidentId first = r.sm.fields().incidentId;
     r.command(EventType::CmdCloseIncident);
     r.unverifiable();
     EXPECT_EQ(r.sm.state(), State::Incident);
-    EXPECT_EQ(r.sm.fields().incidentId, 2u);
+    EXPECT_GT(r.sm.fields().incidentId, first);
 }
