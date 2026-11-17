@@ -36,3 +36,6 @@ __pycache__/
 
 # Codex settings of the local machine
 .codex/
+
+# Files the Claude desktop app saves from the chat: never in git
+/Claude outputs/
