@@ -79,6 +79,10 @@ public:
 private:
     // Reads the stored record into d_.
     void load(CrashGuardDecision& decision);
+    // A reason this image does not know -- written by a newer image before a
+    // rollback -- reads as Other. Done before the copy the write compares
+    // with, so a rollback does not write flash at every start.
+    void replaceUnknownReasons();
     void takeOverIfConfirmedImage(const StartFacts& facts);
     // True: this start was a fault and was counted.
     bool count(const StartFacts& facts);

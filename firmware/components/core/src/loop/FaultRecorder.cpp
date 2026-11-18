@@ -1,4 +1,5 @@
 #include "core/loop/FaultRecorder.h"
+#include "FaultRecordCompatibility.h"
 #include "core/loop/Crc32.h"
 
 namespace ubisum {
@@ -23,6 +24,11 @@ uint32_t degradingOverflowBit(FaultKind kind, uint16_t detail)
     }
     return kOtherDegradingOverflowBit;
 }
+
+uint32_t firstWord(const ImageFingerprint& image)
+{
+    return uint32_t{image[0]} | uint32_t{image[1]} << 8 | uint32_t{image[2]} << 16 | uint32_t{image[3]} << 24;
+}
 }  // namespace
 
 FaultRecorder::FaultRecorder(FaultRecordData& record, Breadcrumb& crumb, ICriticalSection& cs,
@@ -37,6 +43,11 @@ uint32_t FaultRecorder::recordCrc(const FaultRecordData& d)
 uint32_t FaultRecorder::crumbCrc(const Breadcrumb& c)
 {
     return crc32(&c, kCrumbCrcLen);
+}
+
+uint32_t FaultRecorder::crumbMagicFor(const ImageFingerprint& image)
+{
+    return kCrumbMagic ^ firstWord(image);
 }
 
 bool FaultRecorder::isRecordValid() const
@@ -57,12 +68,18 @@ uint32_t FaultRecorder::unknownLifeId()
     return kUnknownLifeBit | random_.next32();
 }
 
-void FaultRecorder::initialize()
+void FaultRecorder::initialize(const StartFacts& facts)
 {
+    crumbMagic_ = crumbMagicFor(facts.image);
+    readBreadcrumb(facts.resetReason);
     {
         CriticalGuard g(cs_);
         if (isRecordValid())
+        {
+            normalizeStoredRecord(rec_);
+            rec_.crc = recordCrc(rec_);
             return;
+        }
     }
     // Empty after a power loss, or corrupt: a new life. The counter writes
     // flash, so it is asked outside the section; nothing records yet, because
@@ -79,6 +96,20 @@ void FaultRecorder::initialize()
     {
         startLife(unknownLifeId());
     }
+}
+
+void FaultRecorder::readBreadcrumb(ResetReason reason)
+{
+    const bool crumbValid = crumb_.magic == crumbMagic_ && crumbCrc(crumb_) == crumb_.crc;
+    if (!crumbValid)
+        return;
+    // The breadcrumb explains a hang, so it is read only after one.
+    if (crumb_.active && isHangReset(reason))
+    {
+        crumbAtReset_ = BreadcrumbAtReset{crumb_.eventType, crumb_.state, crumb_.movement, crumb_.power};
+    }
+    crumb_.active = false;
+    crumb_.crc = crumbCrc(crumb_);
 }
 
 void FaultRecorder::restartCorruptRecord()
@@ -136,17 +167,23 @@ void FaultRecorder::fillNewRow(FaultRow& row, FaultKind kind, uint16_t detail)
     row.count = 1;
 }
 
-void FaultRecorder::countOverflow(FaultKind kind, uint16_t detail, uint16_t faults)
+bool FaultRecorder::countOverflow(FaultKind kind, uint16_t detail, uint16_t faults)
 {
     rec_.live.overflowCount = addSaturated(rec_.live.overflowCount, faults);
-    if (isProtectionDegrading(kind))
-    {
-        rec_.newDegradedMask |= degradingOverflowBit(kind, detail);
-    }
+    if (!isProtectionDegrading(kind))
+        return false;
+    const uint32_t bit = degradingOverflowBit(kind, detail);
+    const bool isNewBit = (rec_.newDegradedMask & bit) == 0;
+    rec_.newDegradedMask |= bit;
+    return isNewBit;
 }
 
 void FaultRecorder::record(FaultKind kind, uint16_t detail)
 {
+    // The machine hears only of a new row or a new degraded bit: a repeat of a
+    // live row only counts. Otherwise a fault at every attempt to sleep (a
+    // snapshot write on dead flash) would cancel every sleep.
+    bool shouldNotify = false;
     {
         CriticalGuard g(cs_);
         // Validate magic AND CRC before trusting the record: a record with good
@@ -169,11 +206,12 @@ void FaultRecorder::record(FaultKind kind, uint16_t detail)
         {
             // 2^32 rows in one life cannot happen; if it ever does, no id is
             // reused: the fault is counted as overflow.
-            countOverflow(kind, detail, 1);
+            shouldNotify = countOverflow(kind, detail, 1);
         }
         else if (FaultRow* free = findFreeRow())
         {
             fillNewRow(*free, kind, detail);
+            shouldNotify = true;
         }
         else if (FaultRow* victim = isProtectionDegrading(kind) ? findNewestLiveOrdinaryRow() : nullptr)
         {
@@ -182,16 +220,20 @@ void FaultRecorder::record(FaultKind kind, uint16_t detail)
             // nothing the server holds is lost (Ch3 11.6).
             countOverflow(victim->kind, victim->detail, victim->count);
             fillNewRow(*victim, kind, detail);
+            shouldNotify = true;
         }
         else
         {
-            countOverflow(kind, detail, 1);
+            shouldNotify = countOverflow(kind, detail, 1);
         }
         rec_.crc = recordCrc(rec_);  // Rows and CRC in the same section (G7).
     }
     // After the section: the port's flag is an atomic and its doorbell takes
     // no lock.
-    events_.faultRecorded();
+    if (shouldNotify)
+    {
+        events_.faultRecorded();
+    }
 }
 
 void FaultRecorder::announceUrgentFaultLostInSleep()
@@ -220,7 +262,7 @@ void FaultRecorder::noteGuardLateness(uint64_t lateUs)
 
 void FaultRecorder::beginHandling(EventType eventType, State state, Movement movement, PowerMode power)
 {
-    crumb_.magic = kCrumbMagic;
+    crumb_.magic = crumbMagic_;
     crumb_.eventType = static_cast<uint16_t>(eventType);
     crumb_.state = static_cast<uint8_t>(state);
     crumb_.movement = static_cast<uint8_t>(movement);
@@ -233,23 +275,6 @@ void FaultRecorder::endHandling()
 {
     crumb_.active = false;
     crumb_.crc = crumbCrc(crumb_);
-}
-
-std::optional<BreadcrumbAtReset> FaultRecorder::takeBreadcrumb(ResetReason reason)
-{
-    const bool crumbValid = crumb_.magic == kCrumbMagic && crumbCrc(crumb_) == crumb_.crc;
-    if (!crumbValid)
-        return std::nullopt;
-
-    std::optional<BreadcrumbAtReset> at;
-    // The breadcrumb explains a hang, so it is read only after one (G7).
-    if (crumb_.active && isHangReset(reason))
-    {
-        at = BreadcrumbAtReset{crumb_.eventType, crumb_.state, crumb_.movement, crumb_.power};
-    }
-    crumb_.active = false;
-    crumb_.crc = crumbCrc(crumb_);
-    return at;
 }
 
 FaultReportSnapshot FaultRecorder::freezeForReport()

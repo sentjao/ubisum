@@ -53,6 +53,24 @@ constexpr bool isChipReset(ResetReason r) {
     return true;
 }
 
+// A value this image knows. A value read from flash may come from a newer
+// image after a rollback: a value appended at the end keeps the format.
+constexpr bool isKnownResetReason(ResetReason r) {
+    switch (r) {
+        case ResetReason::PowerOn:
+        case ResetReason::DeepSleepWake:
+        case ResetReason::Panic:
+        case ResetReason::Watchdog:
+        case ResetReason::Software:
+        case ResetReason::OtaReboot:
+        case ResetReason::ForcedSleep:
+        case ResetReason::Brownout:
+        case ResetReason::Other:
+            return true;
+    }
+    return false;
+}
+
 const char* resetReasonName(ResetReason r);
 
 } // namespace ubisum

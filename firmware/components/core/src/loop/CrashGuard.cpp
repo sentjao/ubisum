@@ -15,6 +15,7 @@ void CrashGuard::load(CrashGuardDecision& decision)
             if (loaded.data.formatMagic == kFormatMagic)
             {
                 d_ = loaded.data;
+                replaceUnknownReasons();
                 decision.read = CrashGuardDecision::Read::Found;
                 return;
             }
@@ -29,6 +30,17 @@ void CrashGuard::load(CrashGuardDecision& decision)
     }
     d_ = CrashGuardData{};
     d_.formatMagic = kFormatMagic;
+}
+
+void CrashGuard::replaceUnknownReasons()
+{
+    for (ResetReason& reason : d_.lastReasons)
+    {
+        if (!isKnownResetReason(reason))
+        {
+            reason = ResetReason::Other;
+        }
+    }
 }
 
 void CrashGuard::takeOverIfConfirmedImage(const StartFacts& facts)

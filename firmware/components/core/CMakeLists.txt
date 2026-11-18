@@ -26,6 +26,7 @@ idf_component_register(
         "src/loop/ActivitySource.cpp"
         "src/loop/CrashGuard.cpp"
         "src/loop/EventLoop.cpp"
+        "src/loop/FaultRecordCompatibility.cpp"
         "src/loop/FaultRecorder.cpp"
         "src/loop/ForcedSleepPlanner.cpp"
         "src/loop/GuardLimits.cpp"

@@ -132,7 +132,7 @@ std::optional<SleepPlan> CoreAssembly::start()
 {
     facts_ = startFactsReader_.read();
     logStartFacts();
-    infra_.faultRecord().initialize();
+    infra_.faultRecord().initialize(facts_);
     const CrashGuardDecision decision = crashGuard_.onStart(facts_);
     logCrashGuard(decision);
     if (decision.safeMode)

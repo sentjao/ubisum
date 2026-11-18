@@ -88,6 +88,7 @@ add_library(core
     ${CORE_DIR}/src/loop/ActivitySource.cpp
     ${CORE_DIR}/src/loop/CrashGuard.cpp
     ${CORE_DIR}/src/loop/EventLoop.cpp
+    ${CORE_DIR}/src/loop/FaultRecordCompatibility.cpp
     ${CORE_DIR}/src/loop/FaultRecorder.cpp
     ${CORE_DIR}/src/loop/ForcedSleepPlanner.cpp
     ${CORE_DIR}/src/loop/GuardLimits.cpp
@@ -155,6 +156,7 @@ add_executable(ubisum_tests
     tests/unittests/test_regularplanner.cpp
     tests/unittests/test_eventloop.cpp
     tests/unittests/test_commandprocessor.cpp
+    tests/unittests/test_faultrecordcompatibility.cpp
     tests/unittests/test_faultrecorder.cpp
     tests/unittests/test_faultreportcells.cpp
     tests/unittests/test_faultrecorder_stress.cpp

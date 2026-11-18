@@ -22,6 +22,13 @@ namespace ubisum {
 
 inline constexpr size_t kFaultRowCount = 16;  // K: revisit with fleet data (Ch3 17).
 
+// The detail of a row whose detail this image does not know: after a rollback
+// a row may name a value appended by a newer image. Used only for kinds whose
+// detail is an enumeration or an index, none of which reaches this value; the
+// report then carries the row without its detail. A kind whose detail is an
+// error code or a number keeps any value (0xFFFF is ESP_FAIL there).
+inline constexpr uint16_t kDetailNotSet = 0xFFFF;
+
 enum class FaultRowState : uint8_t {
     Free,    // Holds nothing.
     Live,    // Collects faults of its kind + detail; not yet in any report.

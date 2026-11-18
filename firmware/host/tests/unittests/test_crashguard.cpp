@@ -4,6 +4,8 @@
 #include "loop/FakeFaultSink.h"
 #include <gtest/gtest.h>
 
+#include <cstring>
+
 using namespace ubisum;
 using namespace ubisum::fakes;
 
@@ -301,4 +303,24 @@ TEST(CrashGuard, SafeModePauseStepAtTheCeilingOfTheCount) {
     EXPECT_EQ(f.cg.faultsInRow(), 0xFF);
     EXPECT_EQ(f.cg.safeModePauseStep(), 0xFF - CrashGuard::kSafeModeThreshold);
     EXPECT_EQ(forcedBackoffUs(f.cg.safeModePauseStep()), forcedBackoffUs(kForcedBackoffCount - 1));
+}
+
+// After a rollback the record may name a reason a newer image appended: it
+// reads as Other. The copy the write compares with is taken after that, so a
+// normal start does not write flash just for the replacement.
+TEST(CrashGuard, UnknownStoredReasonReadsAsOtherWithoutAWrite) {
+    Fix f;
+    f.storeCount(1);
+    const auto newer = static_cast<uint8_t>(static_cast<uint8_t>(ResetReason::Other) + 1);
+    std::memcpy(&f.store.stored->lastReasons[1], &newer, 1);
+    f.store.stored->lastReasons[0] = ResetReason::Panic;
+    const int savesBefore = f.store.saves;
+    f.cg.onStart(Fix::facts(ResetReason::PowerOn));
+    EXPECT_EQ(f.store.saves, savesBefore) << "nothing changed but the replacement";
+
+    f.cg.onStart(Fix::facts(ResetReason::Panic));   // a fault: the count is written
+    ASSERT_TRUE(f.store.stored.has_value());
+    EXPECT_EQ(f.store.stored->lastReasons[0], ResetReason::Panic);
+    EXPECT_EQ(f.store.stored->lastReasons[1], ResetReason::Panic);
+    EXPECT_EQ(f.store.stored->lastReasons[2], ResetReason::Other) << "the unknown one, shifted";
 }

@@ -11,6 +11,7 @@
 #include "core/loop/IRandomSource.h"
 #include "core/loop/IRecordLifeCounter.h"
 #include "core/loop/OperationKind.h"
+#include "core/loop/StartFacts.h"
 #include "core/loop/ports/IFaultEvents.h"
 #include <cstddef>
 #include <cstdint>
@@ -52,7 +53,21 @@ public:
     // one starts a new life with the next number from the life counter -- or
     // an unknown life if the counter fails. The counter writes flash, so it is
     // never called inside the critical section.
-    void initialize();
+    //
+    // A kept record may hold values of a newer image after a rollback (a
+    // value appended at the end keeps the format): each one this image does
+    // not know is replaced here, so nothing later meets an unknown value.
+    //
+    // The breadcrumb's magic includes the running image's fingerprint, so
+    // only a breadcrumb this image wrote is read: after a hang -- a watchdog
+    // or a panic reset -- it is kept for breadcrumbAtReset(); it is cleared in
+    // any case.
+    void initialize(const StartFacts& facts);
+
+    // Where the loop was when the device hung, as initialize() found it;
+    // nothing when the start was not a hang or the breadcrumb was not this
+    // image's.
+    std::optional<BreadcrumbAtReset> breadcrumbAtReset() const { return crumbAtReset_; }
 
     // Writes a fault, fast and without waiting. The row+CRC change is inside
     // the critical section; after it the fault port is told -- an atomic flag
@@ -75,10 +90,6 @@ public:
     // would not know of it until the next session, hours later. Ordinary
     // faults wait for that session; after a reset the rows go with HELLO.
     void announceUrgentFaultLostInSleep();
-
-    // Reads the breadcrumb at start-up, only after a hang -- a watchdog or a
-    // panic reset (isHangReset()) -- and clears it in any case (G7).
-    std::optional<BreadcrumbAtReset> takeBreadcrumb(ResetReason reason);
 
     // The sending side, when it builds a report: freezes the live rows, the
     // live counts if no frozen set waits for its ack, and adds the new
@@ -118,6 +129,10 @@ public:
     static constexpr uint32_t kRecordMagic = 0x55B1C0F5u;
     static constexpr uint32_t kCrumbMagic  = 0x55B1CB06u;
 
+    // The breadcrumb's magic for one image: the format XOR the first four
+    // bytes of the image's fingerprint.
+    static uint32_t crumbMagicFor(const ImageFingerprint& image);
+
 private:
     static uint32_t recordCrc(const FaultRecordData& d);
     static uint32_t crumbCrc(const Breadcrumb& c);
@@ -129,6 +144,7 @@ private:
     // of the spec change log): starts over as an unknown life, so its rows can
     // never be mistaken for rows of another life.
     void restartCorruptRecord();
+    void readBreadcrumb(ResetReason reason);
 
     FaultRow* findLiveRow(FaultKind kind, uint16_t detail);
     FaultRow* findFreeRow();
@@ -136,7 +152,9 @@ private:
     // degrading fault may take over when the table is full (Ch3 11.6).
     FaultRow* findNewestLiveOrdinaryRow();
     void fillNewRow(FaultRow& row, FaultKind kind, uint16_t detail);
-    void countOverflow(FaultKind kind, uint16_t detail, uint16_t faults);
+    // True when it set a degraded bit that was not there: a new fact the
+    // machine must hear of.
+    bool countOverflow(FaultKind kind, uint16_t detail, uint16_t faults);
     // Moves the live counts into the frozen set under a new id, if no frozen
     // set waits for its ack and there is anything to move.
     void freezeAccumulators();
@@ -150,6 +168,8 @@ private:
     IFaultEvents&       events_;
     IRecordLifeCounter& lives_;
     IRandomSource&      random_;
+    uint32_t            crumbMagic_ = kCrumbMagic;
+    std::optional<BreadcrumbAtReset> crumbAtReset_;
 };
 
 } // namespace ubisum

@@ -1,7 +1,9 @@
 // FaultRecorder: summary rows with ids, the record's life, freeze and ack
 // (spec change Ch3 11 and 14; spec change log 4.11-4.13; A2b).
+#include "core/Event.h"
 #include "core/loop/Breadcrumb.h"
 #include "core/loop/Crc32.h"
+#include "core/loop/FaultKind.h"
 #include "core/loop/FaultRecordData.h"
 #include "core/loop/FaultRecorder.h"
 #include "core/loop/OperationKind.h"
@@ -14,6 +16,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstring>
 #include <memory>
 #include <vector>
 
@@ -41,6 +44,19 @@ struct Board {
     }
 };
 
+// The image the tests run as, and another one: a cable flash of another build
+// or a rollback.
+constexpr ImageFingerprint kImage{0xA1, 0xB2, 0xC3, 0xD4, 0x01, 0x02, 0x03, 0x04};
+constexpr ImageFingerprint kOtherImage{0x11, 0x22, 0x33, 0x44, 0x01, 0x02, 0x03, 0x04};
+
+StartFacts startAfter(ResetReason reason, ImageFingerprint image = kImage)
+{
+    StartFacts facts;
+    facts.resetReason = reason;
+    facts.image = image;
+    return facts;
+}
+
 struct Fix {
     Board b;
     std::unique_ptr<FaultRecorder> recorder;
@@ -52,10 +68,10 @@ struct Fix {
     }
 
     // A start of app_main: a new recorder over the same RTC memory.
-    void boot()
+    void boot(ResetReason reason = ResetReason::DeepSleepWake, ImageFingerprint image = kImage)
     {
         recorder = std::make_unique<FaultRecorder>(b.rec, b.crumb, b.cs, b.port, b.lives, b.random);
-        recorder->initialize();
+        recorder->initialize(startAfter(reason, image));
     }
 
     FaultRecorder& fr()
@@ -179,7 +195,7 @@ TEST(FaultRecorder, BrokenLifeCounterGivesAnUnknownLifeAndStillRecords)
     Board b;
     b.lives.broken = true;
     FaultRecorder fr{b.rec, b.crumb, b.cs, b.port, b.lives, b.random};
-    fr.initialize();
+    fr.initialize(startAfter(ResetReason::PowerOn));
     EXPECT_TRUE(isUnknownLife(b.rec.recordId)) << std::hex << b.rec.recordId;
     fr.record(FaultKind::SafeMode, 0);
     EXPECT_TRUE(fr.hasOutstandingRows());
@@ -723,7 +739,7 @@ TEST(FaultRecorder, TwoUnknownLivesDoNotShareIds)
     Board b;
     b.lives.broken = true;
     FaultRecorder fr{b.rec, b.crumb, b.cs, b.port, b.lives, b.random};
-    fr.initialize();
+    fr.initialize(startAfter(ResetReason::PowerOn));
     fr.record(FaultKind::OperationTimeout, 1);
     const auto a = fr.freezeForReport();            // life X, row 1; the ack is late
 
@@ -857,15 +873,25 @@ TEST(FaultRecorder, FrozenHealthCountersAloneDoNotStartAReport)
     EXPECT_FALSE(f.fr().hasOutstandingRows());
 }
 
-// --- breadcrumb (G7) ---------------------------------------------------------
+// --- breadcrumb ---------------------------------------------------------------
+
+namespace {
+
+void handleSomething(FaultRecorder& fr)
+{
+    fr.beginHandling(static_cast<EventType>(5), static_cast<State>(1), static_cast<Movement>(2),
+                     static_cast<PowerMode>(0));
+}
+
+} // namespace
 
 TEST(FaultRecorder, BreadcrumbOnlyForWatchdogOrPanic)
 {
     {
         Fix f;
-        f.fr().beginHandling(static_cast<EventType>(5), static_cast<State>(1),
-                             static_cast<Movement>(2), static_cast<PowerMode>(0));
-        const auto at = f.fr().takeBreadcrumb(ResetReason::Watchdog);
+        handleSomething(f.fr());
+        f.boot(ResetReason::Watchdog);
+        const auto at = f.fr().breadcrumbAtReset();
         ASSERT_TRUE(at.has_value());
         EXPECT_EQ(at->eventType, 5);
         EXPECT_EQ(at->state, 1);
@@ -874,16 +900,242 @@ TEST(FaultRecorder, BreadcrumbOnlyForWatchdogOrPanic)
     }
     {
         Fix f;
-        f.fr().beginHandling(static_cast<EventType>(5), static_cast<State>(1),
-                             static_cast<Movement>(2), static_cast<PowerMode>(0));
-        EXPECT_FALSE(f.fr().takeBreadcrumb(ResetReason::DeepSleepWake).has_value());   // not a hang path
-        EXPECT_FALSE(f.b.crumb.active);
+        handleSomething(f.fr());
+        f.boot(ResetReason::Panic);
+        EXPECT_TRUE(f.fr().breadcrumbAtReset().has_value());
     }
     {
         Fix f;
-        f.fr().beginHandling(static_cast<EventType>(5), static_cast<State>(1),
-                             static_cast<Movement>(2), static_cast<PowerMode>(0));
-        f.fr().endHandling();             // finished cleanly
-        EXPECT_FALSE(f.fr().takeBreadcrumb(ResetReason::Watchdog).has_value());   // not active
+        handleSomething(f.fr());
+        f.boot(ResetReason::DeepSleepWake);
+        EXPECT_FALSE(f.fr().breadcrumbAtReset().has_value());   // not a hang path
+        EXPECT_FALSE(f.b.crumb.active);                          // cleared in any case
     }
+    {
+        Fix f;
+        handleSomething(f.fr());
+        f.fr().endHandling();   // finished cleanly
+        f.boot(ResetReason::Watchdog);
+        EXPECT_FALSE(f.fr().breadcrumbAtReset().has_value());   // not active
+    }
+}
+
+// The breadcrumb's magic includes the image's fingerprint: one written by
+// another build -- a rollback, a cable flash -- reads as none, and is left
+// as it is.
+TEST(FaultRecorder, BreadcrumbOfAnotherImageIsNotRead)
+{
+    Fix f;
+    handleSomething(f.fr());
+    const Breadcrumb before = f.b.crumb;
+    f.boot(ResetReason::Watchdog, kOtherImage);
+    EXPECT_FALSE(f.fr().breadcrumbAtReset().has_value());
+    EXPECT_EQ(std::memcmp(&before, &f.b.crumb, sizeof before), 0) << "a breadcrumb that is not ours is not touched";
+}
+
+TEST(FaultRecorder, BreadcrumbCarriesTheImagesMagic)
+{
+    Fix f;
+    handleSomething(f.fr());
+    EXPECT_EQ(f.b.crumb.magic, FaultRecorder::kCrumbMagic ^ 0xD4C3B2A1u);
+    f.boot(ResetReason::PowerOn, kOtherImage);
+    handleSomething(f.fr());
+    EXPECT_EQ(f.b.crumb.magic, FaultRecorder::kCrumbMagic ^ 0x44332211u);
+}
+
+// --- the doorbell: only for a new row or a new degraded bit ------------------
+
+TEST(FaultRecorder, RepeatOfALiveRowDoesNotRing)
+{
+    Fix f;
+    f.fr().record(FaultKind::SnapshotNotWritten, 0x1105);
+    ASSERT_EQ(f.b.wake.ringCount, 1);
+    f.b.port.take();
+    f.fr().record(FaultKind::SnapshotNotWritten, 0x1105);   // every attempt to sleep, dead flash
+    f.fr().record(FaultKind::SnapshotNotWritten, 0x1105);
+    EXPECT_EQ(f.b.wake.ringCount, 1);
+    EXPECT_FALSE(f.b.port.nonEmpty()) << "nothing new: the sleep must not be cancelled";
+    EXPECT_EQ(f.rec.rows[0].count, 3);
+}
+
+TEST(FaultRecorder, AnotherDetailIsANewRowAndRings)
+{
+    Fix f;
+    f.fr().record(FaultKind::OperationTimeout, op(OperationKind::GnssFix));
+    f.fr().record(FaultKind::OperationTimeout, op(OperationKind::PmuRead));
+    EXPECT_EQ(f.b.wake.ringCount, 2);
+    EXPECT_EQ(rowsIn(f.rec, FaultRowState::Live), 2);
+}
+
+TEST(FaultRecorder, TheSameFaultAfterTheFreezeRingsAgain)
+{
+    Fix f;
+    f.fr().record(FaultKind::SnapshotNotWritten, 0x1105);
+    f.fr().freezeForReport();
+    f.fr().record(FaultKind::SnapshotNotWritten, 0x1105);   // a new live row
+    EXPECT_EQ(f.b.wake.ringCount, 2);
+}
+
+namespace {
+
+void fillAllRows(Fix& f, FaultKind kind)
+{
+    for (uint16_t i = 0; i < kFaultRowCount; ++i)
+    {
+        f.fr().record(kind, i);
+    }
+}
+
+} // namespace
+
+TEST(FaultRecorder, ANewDegradedBitRingsARepeatedOneDoesNot)
+{
+    Fix f;
+    fillAllRows(f, FaultKind::SafeMode);   // all rows urgent: nothing to take over
+    const int rings = f.b.wake.ringCount;
+    f.fr().record(FaultKind::ServiceDegraded, op(OperationKind::PmuRead));
+    EXPECT_EQ(f.b.wake.ringCount, rings + 1) << "a new bit: the machine must hear of it";
+    f.fr().record(FaultKind::ServiceDegraded, op(OperationKind::PmuRead));
+    EXPECT_EQ(f.b.wake.ringCount, rings + 1) << "the bit is already set";
+}
+
+TEST(FaultRecorder, OrdinaryOverflowDoesNotRing)
+{
+    Fix f;
+    fillAllRows(f, FaultKind::OperationTimeout);
+    const int rings = f.b.wake.ringCount;
+    f.fr().record(FaultKind::SourceLimit, 3);
+    EXPECT_EQ(f.b.wake.ringCount, rings);
+    const auto s = f.fr().freezeForReport();
+    EXPECT_EQ(s.accumulators.overflowCount, 1);
+}
+
+TEST(FaultRecorder, AnUrgentFaultTakingOverARowRings)
+{
+    Fix f;
+    fillAllRows(f, FaultKind::OperationTimeout);
+    const int rings = f.b.wake.ringCount;
+    f.fr().record(FaultKind::SafeMode, 3);
+    EXPECT_EQ(f.b.wake.ringCount, rings + 1);
+}
+
+// --- values of a newer image, after a rollback -------------------------------
+
+namespace {
+
+// A record as a newer image could leave it: values appended at the end of an
+// enumeration keep the format, so the magic and the CRC are good.
+void writeRowOfNewerImage(Fix& f, int index, uint8_t kind, uint8_t state, uint16_t detail, uint16_t count)
+{
+    FaultRow& row = f.rec.rows[index];
+    row.faultId = 100 + static_cast<uint32_t>(index);
+    std::memcpy(&row.kind, &kind, 1);
+    std::memcpy(&row.state, &state, 1);
+    row.detail = detail;
+    row.count = count;
+    f.rec.nextFaultId = std::max(f.rec.nextFaultId, row.faultId + 1);   // as a newer image left it
+    reseal(f.rec);
+}
+
+} // namespace
+
+TEST(FaultRecorder, ARowOfAnUnknownKindGoesToTheOverflowAsUrgent)
+{
+    Fix f;
+    writeRowOfNewerImage(f, 0, static_cast<uint8_t>(kFaultKindCount), static_cast<uint8_t>(FaultRowState::Live), 0, 40);
+    f.boot(ResetReason::Software);
+    EXPECT_EQ(f.rec.rows[0].state, FaultRowState::Free);
+    EXPECT_TRUE(f.fr().hasNewDegradingRows()) << "unknown counts as urgent";
+    const auto s = f.fr().freezeForReport();
+    EXPECT_EQ(s.rowCount, 0);
+    EXPECT_EQ(s.accumulators.overflowCount, 40) << "its faults, not one";
+    EXPECT_EQ(s.degradedMask, kOtherDegradingOverflowBit);
+}
+
+// A row in a state this image does not know may already have been reported:
+// it is dropped without moving its faults, so they are never counted twice.
+TEST(FaultRecorder, ARowOfAnUnknownStateIsDroppedWithoutItsCount)
+{
+    Fix f;
+    writeRowOfNewerImage(f, 0, static_cast<uint8_t>(FaultKind::SourceLimit), 3, 0, 7);
+    f.boot(ResetReason::Software);
+    EXPECT_EQ(f.rec.rows[0].state, FaultRowState::Free);
+    EXPECT_TRUE(f.fr().hasNewDegradingRows()) << "unknown counts as urgent";
+    EXPECT_EQ(f.rec.live.overflowCount, 0);
+}
+
+// A newer image froze a row of its new kind into a report; the server stored
+// and counted it, but its acknowledgement was lost; then the image was rolled
+// back. Moving the 40 faults to the overflow would send them again under a new
+// number, and the server would count 80.
+TEST(FaultRecorder, AFrozenRowOfAnUnknownKindIsNotCountedTwiceAfterARollback)
+{
+    Fix f;
+    writeRowOfNewerImage(f, 0, static_cast<uint8_t>(kFaultKindCount), static_cast<uint8_t>(FaultRowState::Frozen), 0, 40);
+    f.boot(ResetReason::Software);
+    EXPECT_EQ(f.rec.rows[0].state, FaultRowState::Free);
+    EXPECT_TRUE(f.fr().hasNewDegradingRows()) << "the server still hears of something urgent";
+    const auto s = f.fr().freezeForReport();
+    EXPECT_EQ(s.rowCount, 0);
+    EXPECT_EQ(s.accumulators.overflowCount, 0) << "the 40 may already be counted under their own number";
+    EXPECT_EQ(s.degradedMask, kOtherDegradingOverflowBit);
+}
+
+TEST(FaultRecorder, AnUnknownDetailBecomesNotSet)
+{
+    Fix f;
+    const uint8_t live = static_cast<uint8_t>(FaultRowState::Live);
+    writeRowOfNewerImage(f, 0, static_cast<uint8_t>(FaultKind::OperationTimeout), live,
+                         static_cast<uint16_t>(kOperationKindCount), 1);
+    writeRowOfNewerImage(f, 1, static_cast<uint8_t>(FaultKind::SourceLimit), live,
+                         static_cast<uint16_t>(kEventTypeCount + 2), 1);
+    writeRowOfNewerImage(f, 2, static_cast<uint8_t>(FaultKind::WatchdogReset), live, 0x0109, 1);
+    writeRowOfNewerImage(f, 3, static_cast<uint8_t>(FaultKind::ContractViolation), live,
+                         static_cast<uint16_t>(kContractViolationKindCount), 1);
+    writeRowOfNewerImage(f, 4, static_cast<uint8_t>(FaultKind::AwakeLimit), live, 108, 1);
+    f.boot(ResetReason::Software);
+    for (int i = 0; i < 5; ++i)
+    {
+        EXPECT_EQ(f.rec.rows[i].detail, kDetailNotSet) << "row " << i;
+        EXPECT_EQ(f.rec.rows[i].state, FaultRowState::Live) << "the row stays";
+    }
+    EXPECT_FALSE(f.fr().hasNewDegradingRows()) << "known ordinary kinds stay ordinary";
+}
+
+TEST(FaultRecorder, KnownValuesAndCodesAreKept)
+{
+    Fix f;
+    const uint8_t live = static_cast<uint8_t>(FaultRowState::Live);
+    writeRowOfNewerImage(f, 0, static_cast<uint8_t>(FaultKind::OperationTimeout), live, op(OperationKind::PmuRead), 2);
+    writeRowOfNewerImage(f, 1, static_cast<uint8_t>(FaultKind::SnapshotLost), live, 0xFFFF, 1);   // ESP_FAIL
+    writeRowOfNewerImage(f, 2, static_cast<uint8_t>(FaultKind::WatchdogReset), live,
+                         static_cast<uint16_t>(ResetReason::Watchdog), 1);
+    const FaultRecordData before = f.rec;
+    f.boot(ResetReason::Software);
+    EXPECT_EQ(std::memcmp(&before, &f.rec, sizeof before), 0) << "nothing to replace, nothing changed";
+}
+
+TEST(FaultRecorder, UnknownSnapshotFieldBitsAreCleared)
+{
+    Fix f;
+    const uint16_t known = static_cast<uint16_t>(1u << 2);
+    writeRowOfNewerImage(f, 0, static_cast<uint8_t>(FaultKind::SnapshotPartial),
+                         static_cast<uint8_t>(FaultRowState::Live),
+                         static_cast<uint16_t>(known | (1u << kSnapshotFieldCount)), 1);
+    f.boot(ResetReason::Software);
+    EXPECT_EQ(f.rec.rows[0].detail, known);
+}
+
+TEST(FaultRecorder, UnknownDegradedBitsMoveToBit31)
+{
+    Fix f;
+    f.rec.newDegradedMask = (1u << kOperationKindCount) | 1u;
+    f.rec.sentDegradedMask = 1u << 30;
+    f.rec.sentDegradedId = 5;
+    f.rec.nextFaultId = 6;   // as a newer image left it
+    reseal(f.rec);
+    f.boot(ResetReason::Software);
+    EXPECT_EQ(f.rec.newDegradedMask, kOtherDegradingOverflowBit | 1u);
+    EXPECT_EQ(f.rec.sentDegradedMask, kOtherDegradingOverflowBit);
+    EXPECT_EQ(f.rec.crc, crc32(&f.rec, offsetof(FaultRecordData, crc))) << "resealed";
 }

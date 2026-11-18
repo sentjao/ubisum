@@ -61,7 +61,7 @@ TEST(FaultRecorderStress, ConcurrentRecordsFreezesAndAcksLoseNothing)
     FakeRecordLifeCounter lives;
     FakeRandomSource      random;
     FaultRecorder         fr{rec, crumb, cs, port, lives, random};
-    fr.initialize();
+    fr.initialize(StartFacts{});
 
     std::atomic<bool> stop{false};
     uint64_t acknowledged = 0;   // Faults in rows the "server" acknowledged.
