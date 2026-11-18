@@ -2,6 +2,7 @@
 #include "core/IClock.h"
 #include "core/loop/ILock.h"
 #include "core/loop/IWakeSignal.h"
+#include "core/loop/OpToken.h"
 #include "core/loop/OperationKind.h"
 #include "core/loop/SleepGate.h"
 #include <etl/intrusive_links.h>
@@ -15,12 +16,6 @@ class ActivityRegistry;
 // The link that puts a source into the registry's intrusive list (ETL): the
 // list stores no copies and needs no heap -- each source carries its own link.
 using ActivityLink = etl::forward_link<0>;
-
-// The identity of one operation (decision I3). Like a .NET CancellationToken:
-// a small value handed to the operation's body. id 0 = no operation.
-struct OpToken {
-    uint32_t id = 0;
-};
 
 // What every activity source needs from the composition root. Bundled so a
 // service's constructor stays short.

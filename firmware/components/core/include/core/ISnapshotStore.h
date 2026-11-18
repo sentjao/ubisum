@@ -1,6 +1,6 @@
 #pragma once
 #include "core/Interface.h"
-#include "core/Snapshot.h"
+#include "core/MachineSnapshot.h"
 #include <optional>
 
 namespace ubisum {

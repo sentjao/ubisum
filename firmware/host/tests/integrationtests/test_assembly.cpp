@@ -1,4 +1,4 @@
-// The real StateMachine inside the real EventLoop (AssemblyRig.h).
+// The real StateMachine inside the real EventLoop (assembly/Assembly.h).
 //
 // The machine's logic is proven by the unit tests; these prove the wiring:
 // that events reach the machine through their ports and the round-robin walk,
@@ -19,10 +19,19 @@
 //   6. Commands through the loop: the walk's order, one command per pass, the
 //      commands' data before the cell.
 
-#include "AssemblyRig.h"
 #include "MatrixOutcome.h"
 #include "MatrixSibylla.h"
+#include "assembly/Assembly.h"
+#include "assembly/RigTime.h"
+#include "assembly/World.h"
+#include "commands/ReplyCommand.h"
+#include "commands/TestCommandData.h"
+#include "core/StartInfo.h"
 #include "core/loop/SleepPolicy.h"
+#include "core/loop/TimerTableData.h"
+#include "loop/FakeFaultSink.h"
+#include "services/FakeCommPolicy.h"
+#include "services/FakeSnapshotStore.h"
 #include <gtest/gtest.h>
 
 #include <atomic>
@@ -36,6 +45,7 @@
 #include <vector>
 
 using namespace ubisum;
+using namespace ubisum::fakes;
 using namespace ubisum::sibylla;
 
 namespace {

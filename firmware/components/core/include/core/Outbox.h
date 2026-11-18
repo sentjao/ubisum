@@ -1,6 +1,5 @@
 #pragma once
 #include "core/ResetReason.h"
-#include "core/Snapshot.h"
 #include "core/Types.h"
 #include <cstdint>
 #include <type_traits>

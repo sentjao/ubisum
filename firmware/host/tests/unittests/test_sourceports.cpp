@@ -3,11 +3,22 @@
 // replaces quietly; the charge is one state; two tamper loops never replace
 // each other; the fault port's flag. The commands' port, the command
 // processor, has its own tests.
+#include "commands/FakeCommandSeqView.h"
+#include "commands/FakeConfigIntake.h"
+#include "commands/FakeOtaIntake.h"
+#include "commands/FakePowerModeView.h"
 #include "core/commands/CommandProcessor.h"
-#include "core/loop/SourcePorts.h"
-#include "CommandFakes.h"
-#include "FakeServices.h"
-#include "LoopFakes.h"
+#include "core/loop/ports/BindingPort.h"
+#include "core/loop/ports/FaultEventPort.h"
+#include "core/loop/ports/KeySearchPort.h"
+#include "core/loop/ports/MotionPort.h"
+#include "core/loop/ports/OtaPort.h"
+#include "core/loop/ports/PowerPort.h"
+#include "core/loop/ports/TamperPort.h"
+#include "loop/FakeFaultSink.h"
+#include "loop/FakePortLock.h"
+#include "loop/FakeWakeSignal.h"
+#include "services/FakeDiagnostics.h"
 #include <gtest/gtest.h>
 
 #include <functional>
@@ -15,6 +26,7 @@
 #include <vector>
 
 using namespace ubisum;
+using namespace ubisum::fakes;
 
 namespace {
 

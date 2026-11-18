@@ -2,10 +2,16 @@
 // next only after delivered(); repeats skipped by order; the gates read the
 // state at the moment of the take, stop the reply and clear the rest; the
 // reply is checked and let go only in take(), at every end.
-#include "CommandFakes.h"
-#include "FakeServices.h"
-#include "LoopFakes.h"
+#include "commands/FakeCommandSeqView.h"
+#include "commands/FakeConfigIntake.h"
+#include "commands/FakeOtaIntake.h"
+#include "commands/FakePowerModeView.h"
+#include "commands/FakeReplyCommands.h"
+#include "commands/ReplyCommand.h"
+#include "commands/TestCommandData.h"
 #include "core/commands/CommandProcessor.h"
+#include "loop/FakeFaultSink.h"
+#include "services/FakeDiagnostics.h"
 #include <gtest/gtest.h>
 
 #include <array>
@@ -14,6 +20,7 @@
 #include <vector>
 
 using namespace ubisum;
+using namespace ubisum::fakes;
 
 namespace {
 

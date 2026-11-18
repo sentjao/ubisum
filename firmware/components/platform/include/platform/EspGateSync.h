@@ -2,7 +2,7 @@
 #include "core/loop/IGateSync.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
-#include "platform/EspLocks.h"
+#include "platform/EspMutex.h"
 
 namespace ubisum {
 

@@ -2,13 +2,17 @@
 // decisions I3, J1, J4, J7, J16, L2, L9).
 #include "core/loop/ActivityRegistry.h"
 #include "core/loop/LoopConfig.h"
-#include "LoopFakes.h"
+#include "core/loop/OpToken.h"
+#include "loop/ActivityRig.h"
+#include "loop/HostLock.h"
+#include "loop/TestSource.h"
 #include <gtest/gtest.h>
 
 #include <memory>
 #include <thread>
 
 using namespace ubisum;
+using namespace ubisum::fakes;
 
 TEST(Activity, BusyOnlyInsideTheBody) {
     ActivityRig r;

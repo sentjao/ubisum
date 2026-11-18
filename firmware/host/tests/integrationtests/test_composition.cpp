@@ -1,12 +1,15 @@
 // The real pieces together, as app_main wires them (event loop spec 6, 11.7,
 // 15 "composition root"), now with the real StateMachine (part II, A5b):
-// AssemblyRig.h. DISCHARGED on the charger, a battery check every 5 minutes
+// assembly/Assembly.h. DISCHARGED on the charger, a battery check every 5 minutes
 // (decisions F9, I4, J1, J2, J4, J14).
-#include "AssemblyRig.h"
+#include "assembly/Assembly.h"
+#include "assembly/RigTime.h"
+#include "assembly/World.h"
 #include <gtest/gtest.h>
 #include <memory>
 
 using namespace ubisum;
+using namespace ubisum::fakes;
 
 namespace {
 

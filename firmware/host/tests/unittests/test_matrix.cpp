@@ -20,6 +20,7 @@
 #include <vector>
 
 using namespace ubisum;
+using namespace ubisum::fakes;
 using namespace ubisum::sibylla;
 
 namespace {

@@ -1,9 +1,15 @@
 #include "core/loop/ForcedSleepPlanner.h"
 #include "core/loop/LoopConfig.h"
-#include "LoopFakes.h"
+#include "core/loop/OpToken.h"
+#include "loop/ActivityRig.h"
+#include "loop/FakeExternalPower.h"
+#include "loop/FakeMachine.h"
+#include "loop/HostLock.h"
+#include "loop/TestSource.h"
 #include <gtest/gtest.h>
 
 using namespace ubisum;
+using namespace ubisum::fakes;
 
 namespace {
 struct Fix {

@@ -5,10 +5,10 @@
 // trace behind it in its own rig; mismatch() compares them with the outcome.
 
 #include "CallJournal.h"
-#include "FakeServices.h"
 #include "MatrixSibylla.h"
 #include "core/Config.h"
 #include "core/Types.h"
+#include "services/FakeCommPolicy.h"
 
 #include <cstdint>
 #include <optional>
@@ -203,7 +203,7 @@ inline std::string mismatch(const Outcome& o, Ev ev, Col frozenIn, const Trace& 
         case Outcome::Send:
         {
             const uint64_t intervalUs =
-                heartbeat ? FakeCommPolicy::kHeartbeatUs : MachineConfig{}.faultReportMinIntervalUs;
+                heartbeat ? fakes::FakeCommPolicy::kHeartbeatUs : MachineConfig{}.faultReportMinIntervalUs;
             need(j.inOrder({heartbeat ? "enqueue(Heartbeat" : "enqueue(FaultReport", "requestSession()"}),
                  "not sent:\n" + j.dump());
             need(deadline.has_value() && *deadline == a.nowUs + intervalUs, "not re-armed a full interval ahead");

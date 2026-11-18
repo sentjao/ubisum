@@ -7,9 +7,13 @@
 // the overflow count. That would fail if the critical section did not
 // serialize, or if a fault recorded between a freeze and its ack could vanish
 // (Ch3 11.3, scenario 3).
+#include "core/loop/Breadcrumb.h"
+#include "core/loop/FaultRecordData.h"
 #include "core/loop/FaultRecorder.h"
-#include "core/loop/SourcePorts.h"
-#include "LoopFakes.h"
+#include "core/loop/ports/FaultEventPort.h"
+#include "loop/FakeRandomSource.h"
+#include "loop/FakeRecordLifeCounter.h"
+#include "loop/HostWakeSignal.h"
 #include <gtest/gtest.h>
 
 #include <atomic>
@@ -19,6 +23,7 @@
 #include <vector>
 
 using namespace ubisum;
+using namespace ubisum::fakes;
 
 namespace {
 

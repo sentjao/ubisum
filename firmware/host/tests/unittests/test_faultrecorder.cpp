@@ -1,11 +1,16 @@
 // FaultRecorder: summary rows with ids, the record's life, freeze and ack
 // (spec change Ch3 11 and 14; spec change log 4.11-4.13; A2b).
+#include "core/loop/Breadcrumb.h"
 #include "core/loop/Crc32.h"
+#include "core/loop/FaultRecordData.h"
 #include "core/loop/FaultRecorder.h"
 #include "core/loop/OperationKind.h"
-#include "core/loop/SourcePorts.h"
 #include "core/loop/StartFacts.h"
-#include "LoopFakes.h"
+#include "core/loop/ports/FaultEventPort.h"
+#include "loop/FakeCriticalSection.h"
+#include "loop/FakeRandomSource.h"
+#include "loop/FakeRecordLifeCounter.h"
+#include "loop/FakeWakeSignal.h"
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -13,6 +18,7 @@
 #include <vector>
 
 using namespace ubisum;
+using namespace ubisum::fakes;
 
 namespace {
 

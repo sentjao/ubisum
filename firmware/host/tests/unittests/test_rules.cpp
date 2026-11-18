@@ -7,6 +7,7 @@
 #include <type_traits>
 
 using namespace ubisum;
+using namespace ubisum::fakes;
 
 namespace {
 

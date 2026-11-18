@@ -1,15 +1,36 @@
 // EventLoop mechanics with scripted planners (event loop spec 7, 15; decisions
 // F4, F10, G7, G13, I1, I5, J2, J11, J16).
+#include "commands/FakeCommandIntake.h"
+#include "commands/FakeCommandSeqView.h"
+#include "commands/FakeConfigIntake.h"
+#include "commands/FakeOtaIntake.h"
+#include "commands/FakePowerModeView.h"
+#include "commands/ReplyCommand.h"
+#include "commands/ScriptedReplyDelivery.h"
+#include "commands/TestCommandData.h"
 #include "core/commands/CommandProcessor.h"
 #include "core/loop/EventLoop.h"
 #include "core/loop/EventPorts.h"
 #include "core/loop/FaultDetail.h"
-#include "CommandFakes.h"
-#include "FakeServices.h"
-#include "LoopFakes.h"
+#include "loop/ActivityRig.h"
+#include "loop/FakeBreadcrumb.h"
+#include "loop/FakeFaultSink.h"
+#include "loop/FakeLoopClock.h"
+#include "loop/FakeMachine.h"
+#include "loop/FakePorts.h"
+#include "loop/FakeRadioPower.h"
+#include "loop/FakeSleepPlanner.h"
+#include "loop/FakeTimerLayout.h"
+#include "loop/FakeWakeSignal.h"
+#include "loop/FakeWatchdog.h"
+#include "loop/HostLock.h"
+#include "loop/Log.h"
+#include "loop/TestSource.h"
+#include "services/FakeDiagnostics.h"
 #include <gtest/gtest.h>
 
 using namespace ubisum;
+using namespace ubisum::fakes;
 
 namespace {
 SleepPlan forcedPlan(ForcedCause c) { return SleepPlan::forced(c, 100); }

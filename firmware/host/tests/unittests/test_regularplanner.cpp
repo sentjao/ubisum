@@ -1,11 +1,19 @@
 // RegularSleepPlanner: four conditions and the wait moment (event loop spec
 // 11.3, 15; decisions F4, G4, G5, H9, I1, I4, I6, J14).
 #include "core/loop/LoopConfig.h"
+#include "core/loop/OpToken.h"
 #include "core/loop/RegularSleepPlanner.h"
-#include "LoopFakes.h"
+#include "loop/ActivityRig.h"
+#include "loop/FakeExternalPower.h"
+#include "loop/FakeMachine.h"
+#include "loop/FakePorts.h"
+#include "loop/FakeTimerSchedule.h"
+#include "loop/HostLock.h"
+#include "loop/TestSource.h"
 #include <gtest/gtest.h>
 
 using namespace ubisum;
+using namespace ubisum::fakes;
 
 namespace {
 struct Fix {

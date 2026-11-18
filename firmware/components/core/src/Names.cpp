@@ -4,7 +4,6 @@
 #include "core/IMotionSensor.h"
 #include "core/Outbox.h"
 #include "core/ResetReason.h"
-#include "core/Snapshot.h"
 #include "core/Timers.h"
 #include "core/Types.h"
 

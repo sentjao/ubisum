@@ -5,7 +5,12 @@
 // faked, and time is virtual. A process is a story over time -- a trip, a
 // stop, a sleep, a wake-up -- so these tests see what the machine and the
 // loop do together, which the unit tests of each part cannot.
-#include "AssemblyRig.h"
+#include "assembly/Assembly.h"
+#include "assembly/RigTime.h"
+#include "assembly/World.h"
+#include "core/StartInfo.h"
+#include "core/loop/TimerTableData.h"
+#include "services/FakeCommPolicy.h"
 #include <gtest/gtest.h>
 
 #include <memory>
@@ -13,6 +18,7 @@
 #include <vector>
 
 using namespace ubisum;
+using namespace ubisum::fakes;
 
 namespace {
 

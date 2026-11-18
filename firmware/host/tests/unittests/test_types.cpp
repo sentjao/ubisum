@@ -3,7 +3,7 @@
 #include "Rig.h"
 #include "core/Event.h"
 #include "core/Outbox.h"
-#include "core/Snapshot.h"
+#include "core/StartInfo.h"
 #include "core/loop/StartFacts.h"
 #include "core/Types.h"
 #include "core/ICommandReply.h"

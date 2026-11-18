@@ -1,7 +1,7 @@
 // Temporary: removed when the binding service lands.
 #pragma once
 #include "core/loop/ActivitySource.h"
-#include "core/loop/ISourcePorts.h"
+#include "core/loop/ports/IBindingEvents.h"
 
 namespace ubisum {
 

@@ -3,10 +3,15 @@
 #include "core/loop/EventPorts.h"
 #include "core/loop/CircularPortBuffer.h"
 #include "core/loop/TypeSetPort.h"
-#include "LoopFakes.h"
+#include "core/loop/ports/PortBuffers.h"
+#include "loop/FakeEventPort.h"
+#include "loop/FakeFaultSink.h"
+#include "loop/FakePortLock.h"
+#include "loop/FakeWakeSignal.h"
 #include <gtest/gtest.h>
 
 using namespace ubisum;
+using namespace ubisum::fakes;
 
 namespace {
 struct Rig {

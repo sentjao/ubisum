@@ -2,8 +2,20 @@
 // 5.3, 10, 15; decisions J1, J6, J13, L3, L4, L7, L8).
 #include "core/loop/LastSleepCheck.h"
 #include "core/loop/LoopConfig.h"
+#include "core/loop/OpToken.h"
 #include "core/loop/SleepGate.h"
-#include "LoopFakes.h"
+#include "loop/ActivityRig.h"
+#include "loop/FakeFaultSink.h"
+#include "loop/FakeGateSync.h"
+#include "loop/FakeLoopClock.h"
+#include "loop/FakePorts.h"
+#include "loop/FakeTaskIdentity.h"
+#include "loop/FakeTimerSchedule.h"
+#include "loop/HostGateSync.h"
+#include "loop/HostLock.h"
+#include "loop/HostWakeSignal.h"
+#include "loop/TestSource.h"
+#include "loop/ThreadTaskIdentity.h"
 #include <gtest/gtest.h>
 
 #include <atomic>
@@ -11,6 +23,7 @@
 #include <thread>
 
 using namespace ubisum;
+using namespace ubisum::fakes;
 
 namespace {
 

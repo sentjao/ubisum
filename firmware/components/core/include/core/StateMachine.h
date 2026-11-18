@@ -3,9 +3,11 @@
 #include "core/ICommandSeqView.h"
 #include "core/IMotionSensor.h"
 #include "core/IPowerModeView.h"
+#include "core/MachineSnapshot.h"
 #include "core/Position.h"
+#include "core/RetainedState.h"
 #include "core/Services.h"
-#include "core/Snapshot.h"
+#include "core/StartInfo.h"
 #include "core/Types.h"
 #include "core/loop/IMachine.h"
 #include <cstdint>

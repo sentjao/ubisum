@@ -1,8 +1,11 @@
 #include "core/loop/CrashGuard.h"
-#include "LoopFakes.h"
+#include "core/loop/CrashGuardData.h"
+#include "loop/FakeCrashCounterStore.h"
+#include "loop/FakeFaultSink.h"
 #include <gtest/gtest.h>
 
 using namespace ubisum;
+using namespace ubisum::fakes;
 
 namespace {
 

@@ -1,12 +1,15 @@
 // The start order of the core, as CoreAssembly::start() runs it on the board
 // and in every assembly test. The order is read from the steps the rig's
 // fakes tell while the core starts.
-#include "AssemblyRig.h"
+#include "assembly/Assembly.h"
+#include "assembly/RigTime.h"
+#include "assembly/World.h"
 #include <gtest/gtest.h>
 #include <string>
 #include <vector>
 
 using namespace ubisum;
+using namespace ubisum::fakes;
 
 namespace {
 

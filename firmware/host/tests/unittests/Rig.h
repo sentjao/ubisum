@@ -1,13 +1,30 @@
 #pragma once
 #include "CallJournal.h"
 #include "CommandEvent.h"
-#include "FakeServices.h"
-#include "LoopFakes.h"
+#include "core/StartInfo.h"
 #include "core/StateMachine.h"
+#include "loop/FakeFaultSink.h"
+#include "services/FakeAuthorization.h"
+#include "services/FakeClock.h"
+#include "services/FakeCommPolicy.h"
+#include "services/FakeCommandReply.h"
+#include "services/FakeConfigStore.h"
+#include "services/FakeDiagnostics.h"
+#include "services/FakeFaultBacklog.h"
+#include "services/FakeLog.h"
+#include "services/FakeMotionSensor.h"
+#include "services/FakeOta.h"
+#include "services/FakeOutbox.h"
+#include "services/FakePositioning.h"
+#include "services/FakePowerStatus.h"
+#include "services/FakeRetainedStore.h"
+#include "services/FakeSnapshotStore.h"
+#include "services/FakeTamperMonitor.h"
+#include "services/FakeTimers.h"
 #include <gtest/gtest.h>
 #include <optional>
 
-namespace ubisum {
+namespace ubisum::fakes {
 
 // A state machine wired to fakes, plus helpers that drive it the way the
 // event loop and the services would. Members are constructed in declaration
@@ -168,4 +185,4 @@ struct Rig {
     }
 };
 
-} // namespace ubisum
+} // namespace ubisum::fakes

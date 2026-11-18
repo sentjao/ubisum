@@ -1,6 +1,6 @@
 #pragma once
 #include "core/IRetainedStore.h"
-#include "core/Snapshot.h"
+#include "core/RetainedState.h"
 
 namespace ubisum {
 

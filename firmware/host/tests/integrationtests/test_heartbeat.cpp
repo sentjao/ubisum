@@ -1,7 +1,7 @@
 // Step 2 of part II: HEARTBEAT without the "postponed" flag (table document,
 // draft 3, section 9; review 1, items 8-10; review 2, R6).
 //
-// These tests run the real machine inside the real event loop (AssemblyRig.h,
+// These tests run the real machine inside the real event loop (assembly/Assembly.h,
 // part II, A5b), with the real TimerService and the real ports: the order in
 // which a notice reaches the machine -- after which other event, and whether
 // its entry was re-armed or cancelled meanwhile -- is exactly what the rules of
@@ -13,13 +13,17 @@
 // is taken before the next notice -- that is how "the motion comes first" is
 // arranged below, with the sensor reacting to its new mode.
 
-#include "AssemblyRig.h"
+#include "assembly/Assembly.h"
+#include "assembly/PowerCut.h"
+#include "assembly/RigTime.h"
+#include "assembly/World.h"
 #include <gtest/gtest.h>
 #include <memory>
 #include <string>
 #include <vector>
 
 using namespace ubisum;
+using namespace ubisum::fakes;
 
 namespace {
 

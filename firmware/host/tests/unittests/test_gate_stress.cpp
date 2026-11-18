@@ -10,7 +10,15 @@
 //      time the check says "sleep", no operation may be touching the fact for
 //      as long as the gate stays closed (the J1 property).
 #include "core/loop/LastSleepCheck.h"
-#include "LoopFakes.h"
+#include "core/loop/OpToken.h"
+#include "loop/FakeFaultSink.h"
+#include "loop/FakeLoopClock.h"
+#include "loop/FakePorts.h"
+#include "loop/FakeTimerSchedule.h"
+#include "loop/HostGateSync.h"
+#include "loop/HostLock.h"
+#include "loop/HostWakeSignal.h"
+#include "loop/ThreadTaskIdentity.h"
 #include <gtest/gtest.h>
 
 #include <atomic>
@@ -20,6 +28,7 @@
 #include <thread>
 
 using namespace ubisum;
+using namespace ubisum::fakes;
 
 namespace {
 

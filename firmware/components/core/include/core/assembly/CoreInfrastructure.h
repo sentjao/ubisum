@@ -3,7 +3,9 @@
 #include "core/assembly/ICoreTrace.h"
 #include "core/loop/ActivityRegistry.h"
 #include "core/loop/ActivitySource.h"
+#include "core/loop/Breadcrumb.h"
 #include "core/loop/CriticalSection.h"
+#include "core/loop/FaultRecordData.h"
 #include "core/loop/FaultRecorder.h"
 #include "core/loop/ForcedSleepState.h"
 #include "core/loop/IBreadcrumb.h"
@@ -18,10 +20,17 @@
 #include "core/loop/ITaskIdentity.h"
 #include "core/loop/IWakeSignal.h"
 #include "core/loop/SleepGate.h"
-#include "core/loop/SourcePorts.h"
 #include "core/loop/TimerService.h"
 #include "core/loop/TimerTable.h"
+#include "core/loop/TimerTableData.h"
 #include "core/loop/TypeSetPort.h"
+#include "core/loop/ports/BindingPort.h"
+#include "core/loop/ports/FaultEventPort.h"
+#include "core/loop/ports/KeySearchPort.h"
+#include "core/loop/ports/MotionPort.h"
+#include "core/loop/ports/OtaPort.h"
+#include "core/loop/ports/PowerPort.h"
+#include "core/loop/ports/TamperPort.h"
 
 namespace ubisum {
 

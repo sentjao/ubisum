@@ -3,8 +3,16 @@
 // J10, L1, L5, L6, L8). There is no alarm: the loop waits until
 // nextLayoutDeadline() and lays out itself.
 #include "core/loop/LoopConfig.h"
+#include "core/loop/OpToken.h"
 #include "core/loop/TimerService.h"
-#include "LoopFakes.h"
+#include "core/loop/TimerTableData.h"
+#include "loop/ActivityRig.h"
+#include "loop/FakePortLock.h"
+#include "loop/FakeTaskIdentity.h"
+#include "loop/HostLock.h"
+#include "loop/HostWakeSignal.h"
+#include "loop/TestSource.h"
+#include "loop/ThreadTaskIdentity.h"
 #include <gtest/gtest.h>
 #include <atomic>
 #include <chrono>
@@ -13,6 +21,7 @@
 #include <thread>
 
 using namespace ubisum;
+using namespace ubisum::fakes;
 
 namespace {
 

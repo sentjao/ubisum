@@ -3,13 +3,19 @@
 // deadline re-armed to 0, a wake-up late past a deadline, a reset or Depleted
 // while a notice waits in the timer port, a ride longer than the awake
 // ceiling, and a forced sleep with an event still in a port.
-#include "AssemblyRig.h"
+#include "assembly/Assembly.h"
+#include "assembly/RigTime.h"
+#include "assembly/World.h"
+#include "core/StartInfo.h"
+#include "core/loop/TimerTableData.h"
+#include "services/FakeCommPolicy.h"
 #include <gtest/gtest.h>
 
 #include <memory>
 #include <optional>
 
 using namespace ubisum;
+using namespace ubisum::fakes;
 
 namespace {
 

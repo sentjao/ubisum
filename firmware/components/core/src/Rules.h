@@ -1,7 +1,6 @@
 #pragma once
 #include "Ctx.h"
 #include "core/Event.h"
-#include "core/Snapshot.h"
 #include "core/Types.h"
 
 // Behaviour shared by several cells (state machine spec, part II, 18.5).

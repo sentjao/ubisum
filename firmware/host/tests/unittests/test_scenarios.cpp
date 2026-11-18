@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 using namespace ubisum;
+using namespace ubisum::fakes;
 
 // 19.2: the owner walks up with the token and rides away.
 TEST(Scenario, OwnerRidesAwayWithToken) {

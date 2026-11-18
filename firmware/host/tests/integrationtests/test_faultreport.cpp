@@ -4,7 +4,12 @@
 // leaves when its deadline comes in a position with radio. The sending side
 // (freeze, encode, ack) is not written yet; the tests play its part by calling
 // freezeForReport() and markReported() on the record.
-#include "AssemblyRig.h"
+#include "assembly/Assembly.h"
+#include "assembly/RigTime.h"
+#include "assembly/World.h"
+#include "core/StartInfo.h"
+#include "core/loop/FaultRecordData.h"
+#include "core/loop/TimerTableData.h"
 #include <gtest/gtest.h>
 
 #include <memory>
@@ -12,6 +17,7 @@
 #include <vector>
 
 using namespace ubisum;
+using namespace ubisum::fakes;
 
 namespace {
 

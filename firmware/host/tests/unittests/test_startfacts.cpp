@@ -1,8 +1,9 @@
 #include "core/loop/StartFactsReader.h"
-#include "LoopFakes.h"
+#include "loop/FakeChipStartReasons.h"
 #include <gtest/gtest.h>
 
 using namespace ubisum;
+using namespace ubisum::fakes;
 
 namespace {
 

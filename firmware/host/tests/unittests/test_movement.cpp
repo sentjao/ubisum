@@ -10,6 +10,7 @@
 #include <string>
 
 using namespace ubisum;
+using namespace ubisum::fakes;
 
 namespace {
 

@@ -4,8 +4,11 @@
 // reaches the loop, and an event posted during the walk is never slept through.
 // Runs under ThreadSanitizer in the sanitizer build.
 #include "core/loop/EventPorts.h"
-#include "core/loop/SourcePorts.h"
-#include "LoopFakes.h"
+#include "core/loop/ports/FaultEventPort.h"
+#include "core/loop/ports/MotionPort.h"
+#include "loop/FakeFaultSink.h"
+#include "loop/FakePortLock.h"
+#include "loop/HostWakeSignal.h"
 #include <gtest/gtest.h>
 
 #include <atomic>
@@ -14,6 +17,7 @@
 #include <vector>
 
 using namespace ubisum;
+using namespace ubisum::fakes;
 
 TEST(PortStress, LastStateArrivesAndOrderHolds) {
     FakePortLock   lock;
