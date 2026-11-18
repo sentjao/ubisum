@@ -626,8 +626,14 @@ public:
     std::deque<std::optional<SleepPlan>> script;   // one scripted answer per call, in order
     std::optional<uint64_t>  timeout;
     int planCount = 0, timeoutCount = 0;
+    Log*        log = nullptr;   // Optional: each plan() call as "<name>.plan".
+    std::string name;
     std::optional<SleepPlan> plan(uint64_t) override {
         ++planCount;
+        if (log)
+        {
+            log->push_back(name + ".plan");
+        }
         if (!script.empty()) { auto r = script.front(); script.pop_front(); return r; }
         return result;
     }

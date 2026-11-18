@@ -1,9 +1,11 @@
 // EventLoop mechanics with scripted planners (event loop spec 7, 15; decisions
 // F4, F10, G7, G13, I1, I5, J2, J11, J16).
+#include "core/commands/CommandProcessor.h"
 #include "core/loop/EventLoop.h"
 #include "core/loop/EventPorts.h"
 #include "core/loop/FaultDetail.h"
-#include "core/loop/SourcePorts.h"
+#include "CommandFakes.h"
+#include "FakeServices.h"
 #include "LoopFakes.h"
 #include <gtest/gtest.h>
 
@@ -18,6 +20,8 @@ struct Fix {
     FakeWakeSignal  wake{&log};
     FakePorts       ports{&log};
     FakeTimerLayout timers{&log};
+    ScriptedReplyDelivery delivery{&log};
+    FakeCommandIntake     commands;
     FakeMachine     machine{&log};
     FakeFaultSink   faults;
     HostLock        regLock;
@@ -29,7 +33,7 @@ struct Fix {
     FakeRadioPower  radio{&log};
     ForcedSleepData fsd;
     ForcedSleepState forcedState{fsd};
-    EventLoop loop{EventLoopDeps{wake, ports, timers, machine, reg, forced, regular, clock,
+    EventLoop loop{EventLoopDeps{wake, ports, timers, delivery, commands, machine, reg, forced, regular, clock,
                                  wd, crumb, faults, radio, forcedState}};
 };
 }  // namespace
@@ -76,11 +80,11 @@ TEST(EventLoop, DeliversEventsThenRegularSleep) {
     EXPECT_EQ(f.wd.feedCount, 2);
     EXPECT_FALSE(f.wd.subscribed);                // unsubscribed on return
 
-    // Per pass: layout -> take -> begin -> handle -> end -> delivered -> feed.
+    // Per pass: layout -> step -> take -> begin -> handle -> end -> delivered -> feed.
     const Log expect = {
-        "layout", "take", "begin", "handle", "end", "delivered", "feed",
-        "layout", "take", "begin", "handle", "end", "delivered", "feed",
-        "layout", "persist",
+        "layout", "step", "take", "begin", "handle", "end", "delivered", "feed",
+        "layout", "step", "take", "begin", "handle", "end", "delivered", "feed",
+        "layout", "step", "persist",
     };
     EXPECT_EQ(f.log, expect);
 }
@@ -180,60 +184,141 @@ TEST(EventLoop, BreadcrumbCarriesEventAndPosition) {
     EXPECT_EQ(f.crumb.lastMovement, static_cast<uint8_t>(Movement::Moving));
 }
 
-// The command receipt through the loop, with the real command port: still
-// "not handled" while the machine handles the command, "handled" right after.
-TEST(EventLoop, CommandReceiptComesAfterHandle)
+// The reply's line runs after the timer lay-out and before the forced plan:
+// an acknowledgement is applied even before an emergency sleep.
+TEST(EventLoop, ReplyStepComesAfterLayoutAndBeforeTheForcedPlan)
 {
-    struct Put {
-        const char* name;
-        void (*call)(ICommandEvents&);
-    };
-    const Put commands[] = {
-        {"cmdStolen", [](ICommandEvents& c) { c.cmdStolen(7); }},
-        {"cmdCloseIncident", [](ICommandEvents& c) { c.cmdCloseIncident(7, 3); }},
-        {"cmdSetConfig", [](ICommandEvents& c) { c.cmdSetConfig(7); }},
-        {"cmdOta", [](ICommandEvents& c) { c.cmdOta(7); }},
-        {"cmdCloseStolen", [](ICommandEvents& c) { c.cmdCloseStolen(7, 3); }},
-        {"cmdRefused",
-         [](ICommandEvents& c) { c.cmdRefused(7, {NackReason::UnknownCommand, InvalidReason::Undecodable, 0}); }},
-    };
-    for (const Put& put : commands)
+    Fix f;
+    f.forced.result = forcedPlan(ForcedCause::IdleLimit);
+    f.forced.log = &f.log;
+    f.forced.name = "forced";
+    f.loop.runUntilSleep();
+    ASSERT_GE(f.log.size(), 4u);
+    EXPECT_EQ(f.log[0], "layout");
+    EXPECT_EQ(f.log[1], "step");
+    EXPECT_EQ(f.log[2], "forced.plan") << "the forced plan was asked before the reply";
+    EXPECT_EQ(f.log[3], "persist");
+    EXPECT_EQ(f.delivery.steps, 1);
+    EXPECT_EQ(f.forced.planCount, 1);
+}
+
+namespace {
+
+// The loop with the real command processor as its only port. The machine moves
+// L for every command it handles.
+struct CommandFix {
+    Log                   log;
+    FakeWakeSignal        wake{&log};
+    FakeTimerLayout       timers{&log};
+    ScriptedReplyDelivery delivery{&log};
+    FakeCommandSeqView    commandSeq;
+    FakePowerModeView     power;
+    FakeConfigIntake      config;
+    FakeOtaIntake         ota;
+    FakeDiagnostics       diagnostics;
+    FakeFaultSink         faults;
+    CommandProcessor      processor{CommandProcessorDeps{commandSeq, power, config, ota, diagnostics, faults}};
+    PortSet               ports;
+    FakeMachine           machine{&log};
+    HostLock              regLock;
+    ActivityRegistry      reg{faults, faults, regLock};
+    FakeSleepPlanner      forced;
+    FakeSleepPlanner      regular;
+    FakeLoopClock         clock;
+    FakeWatchdog          wd{&log};
+    FakeBreadcrumb        crumb{&log};
+    FakeRadioPower        radio{&log};
+    ForcedSleepData       fsd;
+    ForcedSleepState      forcedState{fsd};
+    EventLoop loop{EventLoopDeps{wake, ports, timers, delivery, processor, machine, reg, forced, regular, clock, wd,
+                                 crumb, faults, radio, forcedState}};
+    std::vector<int> handledInPass;   // The pass (timer lay-outs so far) of each handled command.
+
+    CommandFix()
     {
-        SCOPED_TRACE(put.name);
-        Log              log;
-        FakeWakeSignal   wake{&log};
-        FakePortLock     lock;
-        FakeFaultSink    faults;
-        CommandPort      port{lock, wake, faults};
-        PortSet          ports;
-        FakeTimerLayout  timers{&log};
-        FakeMachine      machine{&log};
-        HostLock         regLock;
-        ActivityRegistry reg{faults, faults, regLock};
-        FakeSleepPlanner forced;
-        FakeSleepPlanner regular;
-        FakeLoopClock    clock;
-        FakeWatchdog     wd{&log};
-        FakeBreadcrumb   crumb{&log};
-        FakeRadioPower   radio{&log};
-        ForcedSleepData  fsd;
-        ForcedSleepState forcedState{fsd};
-        EventLoop loop{EventLoopDeps{wake, ports, timers, machine, reg, forced, regular, clock, wd, crumb, faults,
-                                     radio, forcedState}};
-        ports.add(port);
+        ports.add(processor);
         regular.result = regularPlan();
-
-        int handledInside = 0;
-        machine.onHandle = [&](const Event& e) {
+        machine.onHandle = [this](const Event& e) {
             EXPECT_TRUE(e.isCommand());
-            EXPECT_FALSE(port.lastCommandHandled()) << "the receipt came before handle() ended";
-            ++handledInside;
+            EXPECT_FALSE(processor.isIdle()) << "the reply let go while its command is handled";
+            commandSeq.last = e.cmdSeq();
+            handledInPass.push_back(timers.calls);
         };
-        put.call(port);
-        loop.runUntilSleep();
-
-        EXPECT_EQ(handledInside, 1);
-        EXPECT_TRUE(port.lastCommandHandled()) << "no receipt after handle()";
-        EXPECT_TRUE(faults.records.empty());
     }
+};
+
+}  // namespace
+
+// A reply handed over in the pass's step: its first command goes out in that
+// same pass, the next in the next pass, and the reply is let go before sleep.
+TEST(EventLoop, CommandsGoOutOnePerPassFromTheStepsPass)
+{
+    CommandFix f;
+    f.delivery.waiting.push_back({ReplyCommand{5, DecodedCommand::stolen()},
+                                  ReplyCommand{6, DecodedCommand::closeIncident(3)}});
+    const SleepPlan plan = f.loop.runUntilSleep();
+    EXPECT_EQ(plan.reason(), SleepReason::Regular);
+    ASSERT_EQ(f.machine.handled.size(), 2u);
+    EXPECT_EQ(f.machine.handled[0], EventType::CmdStolen);
+    EXPECT_EQ(f.machine.handled[1], EventType::CmdCloseIncident);
+    EXPECT_EQ(f.handledInPass, (std::vector<int>{1, 2})) << "not one command per pass from the first";
+    EXPECT_TRUE(f.processor.isIdle());
+    EXPECT_TRUE(f.faults.records.empty());
+}
+
+// Every command kind is handed to the machine once; whatever the cell did,
+// the processor moves on and lets the reply go.
+TEST(EventLoop, EveryCommandKindIsDeliveredWhateverTheCell)
+{
+    const DecodedCommand kinds[] = {
+        DecodedCommand::stolen(),
+        DecodedCommand::closeIncident(3),
+        DecodedCommand::setConfig(kTestConfigBytes, kTestConfigHash),
+        DecodedCommand::ota(300'000'000, kTestImagePath),
+        DecodedCommand::closeStolen(3),
+        DecodedCommand::refused({NackReason::UnknownCommand, InvalidReason::Undecodable, 0}),
+    };
+    for (const DecodedCommand& kind : kinds)
+    {
+        SCOPED_TRACE(static_cast<int>(kind.kind()));
+        CommandFix f;
+        f.delivery.waiting.push_back({ReplyCommand{7, kind}});
+        f.loop.runUntilSleep();
+        EXPECT_EQ(f.machine.handled.size(), 1u);
+        EXPECT_TRUE(f.processor.isIdle()) << "the reply was not let go";
+        EXPECT_TRUE(f.faults.records.empty());
+    }
+}
+
+// A forced plan while the processor still holds commands: the device sleeps,
+// the commands not handed out are lost with RAM, L stays where it was -- the
+// cloud sends them again.
+TEST(EventLoop, ForcedPlanLosesTheCommandsNotHandedOut)
+{
+    CommandFix f;
+    f.forced.script = {std::nullopt};   // first pass: no forced plan
+    f.forced.result = forcedPlan(ForcedCause::IdleLimit);
+    f.delivery.waiting.push_back({ReplyCommand{5, DecodedCommand::stolen()},
+                                  ReplyCommand{6, DecodedCommand::stolen()}});
+    const SleepPlan plan = f.loop.runUntilSleep();
+    EXPECT_EQ(plan.reason(), SleepReason::Forced);
+    EXPECT_EQ(f.machine.handled.size(), 1u);
+    EXPECT_EQ(f.commandSeq.last, 5u);
+}
+
+// While the processor holds a reply, the step hands it no other: the next
+// reply waits in the receive buffer until the processor is idle.
+TEST(EventLoop, NextReplyWaitsForAnIdleProcessor)
+{
+    CommandFix f;
+    // The scripted planner does not look at the ports: it lets two passes go
+    // by without a plan, enough for the second reply.
+    f.regular.script = {std::nullopt, std::nullopt};
+    f.delivery.waiting.push_back({ReplyCommand{5, DecodedCommand::stolen()},
+                                  ReplyCommand{6, DecodedCommand::stolen()}});
+    f.delivery.waiting.push_back({ReplyCommand{7, DecodedCommand::stolen()}});
+    f.loop.runUntilSleep();
+    EXPECT_EQ(f.machine.handled.size(), 3u);
+    EXPECT_EQ(f.faults.countContract(ContractViolationKind::BeginWhileBusy), 0);
+    EXPECT_TRUE(f.processor.isIdle());
 }

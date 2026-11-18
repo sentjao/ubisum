@@ -1,8 +1,11 @@
 #pragma once
+#include "core/IConfigIntake.h"
+#include "core/IOtaIntake.h"
 #include "core/Services.h"
 #include "core/Snapshot.h"
 #include "core/StateMachine.h"
 #include "core/assembly/CoreInfrastructure.h"
+#include "core/assembly/LoopPorts.h"
 #include "core/loop/ActivitySource.h"
 #include "core/loop/CrashGuard.h"
 #include "core/loop/EventLoop.h"
@@ -10,6 +13,7 @@
 #include "core/loop/ForcedSleepState.h"
 #include "core/loop/IExternalPower.h"
 #include "core/loop/IRadioPower.h"
+#include "core/loop/IReplyDelivery.h"
 #include "core/loop/IWatchdog.h"
 #include "core/loop/LastSleepCheck.h"
 #include "core/loop/RegularSleepPlanner.h"
@@ -21,15 +25,20 @@
 
 namespace ubisum {
 
-// The seams the loop needs besides the lower layer.
+// The seams the loop needs besides the lower layer: the loop's own, and where
+// the command processor hands SET_CONFIG's and OTA's data over.
 struct LoopSeams {
     IExternalPower& externalPower;
     IWatchdog&      watchdog;
     IRadioPower&    radio;
+    IReplyDelivery& delivery;
+    IConfigIntake&  configIntake;
+    IOtaIntake&     otaIntake;
 };
 
-// The upper layer of the core: the state machine, both sleep planners, the
-// event loop and the last check before sleep. Built last, from the lower
+// The upper layer of the core: the state machine, the ports the loop walks
+// with the command processor among them, both sleep planners, the event loop
+// and the last check before sleep. Built last, from the lower
 // layer and the services the composition root built on it.
 //
 // start() is the single place of the start order. The board's app_main and
@@ -72,6 +81,7 @@ public:
     const CrashGuard& crashGuard() const { return crashGuard_; }
 
     StateMachine&        machine() { return machine_; }
+    LoopPorts&           loopPorts() { return loopPorts_; }
     EventLoop&           loop() { return loop_; }
     LastSleepCheck&      lastSleepCheck() { return lastSleepCheck_; }
     ForcedSleepState&    forcedSleepState() { return forcedSleepState_; }
@@ -89,6 +99,7 @@ private:
     CrashGuard          crashGuard_;
     StartFacts          facts_;
     StateMachine        machine_;
+    LoopPorts           loopPorts_;   // After the machine: the command processor reads it.
     ForcedSleepPlanner  forcedPlanner_;
     RegularSleepPlanner regularPlanner_;
     EventLoop           loop_;

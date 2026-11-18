@@ -240,8 +240,9 @@ TEST(Process, TamperThenStolenIsOneIncident)
     EXPECT_FALSE(d.sawCall("requestCheck(")) << "after STOLEN no key is searched";
 }
 
-// A command reaches the machine; in Depleted it is not taken, the
-// counter does not move, and the cloud repeats it later.
+// A command reaches the machine; in Depleted the command processor's gate
+// stops it before the machine: L does not move, and the cloud repeats it
+// later.
 TEST(Process, CommandIsAcceptedExceptInDepleted)
 {
     Device d;
@@ -260,9 +261,9 @@ TEST(Process, CommandIsAcceptedExceptInDepleted)
     d.a->settle();
     EXPECT_EQ(d.a->sm.lastCmdSeq(), seq) << "not taken: the cloud repeats it";
     EXPECT_FALSE(d.sawCall("ack(")) << d.w.journal.dump();
-    // No command processor stands in front of the machine here, so the
-    // command reaches it: the machine records the broken contract.
-    EXPECT_EQ(d.a->faults.countContract(ContractViolationKind::CommandInDepleted), 1);
+    // Counted at the gate; the machine never saw it, so no broken contract.
+    EXPECT_EQ(d.a->count(Counter::CommandsInDepleted), 1u);
+    EXPECT_EQ(d.a->faults.countContract(ContractViolationKind::CommandInDepleted), 0);
 }
 
 // The token fell out on the ride and the owner picked it up. The next

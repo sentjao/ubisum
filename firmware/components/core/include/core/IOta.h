@@ -5,8 +5,9 @@
 
 namespace ubisum {
 
-// Firmware update service (HLD section 17). The body of the OTA command stays
-// with the command processor; the service takes it by its number.
+// Firmware update service. The OTA command's limit and image
+// path reach the service before the command reaches the machine (IOtaIntake);
+// the machine names them by the command's number.
 class IOta : Interface {
 public:
     virtual ~IOta() = default;

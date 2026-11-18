@@ -20,8 +20,8 @@ public:
     // sleep must not sleep then.
     virtual bool anyNonEmpty() const = 0;
 
-    // handle() finished: the receipt, needed only by the command processor
-    // (decision F12, H10). A no-op for the other ports, timers included.
+    // handle() finished: the step is over. Only the command processor needs
+    // it -- it moves on to its next command. A no-op for the other ports.
     virtual void delivered(const Event& e) = 0;
 };
 
@@ -31,7 +31,7 @@ public:
     virtual ~IEventPort() = default;
     virtual std::optional<Event> take() = 0;
     virtual bool nonEmpty() const = 0;
-    // Each EventType belongs to exactly one port: the receipt finds its port by type.
+    // Each EventType belongs to exactly one port: delivered() finds its port by type.
     virtual bool owns(EventType t) const = 0;
     virtual void delivered(const Event& /*e*/) {}
 };

@@ -29,6 +29,7 @@
 
 #include "CallJournal.h"
 #include "CommandEvent.h"
+#include "CommandFakes.h"
 #include "FakeServices.h"
 #include "LoopFakes.h"
 #include "core/StateMachine.h"
@@ -317,6 +318,75 @@ private:
     IServiceTimers& timers_;
 };
 
+// The configuration store as the board wires it: one object takes SET_CONFIG's
+// data from the command processor and answers the machine's cell. A trial
+// succeeds only for data kept under the same command number.
+class ConfigService : public FakeConfigStore, public IConfigIntake {
+public:
+    using FakeConfigStore::FakeConfigStore;
+
+    struct Kept {
+        CmdSeq               seq;
+        std::vector<uint8_t> config;
+        ConfigHash           hash;
+    };
+    std::optional<Kept>   kept;       // The one slot: the last data handed over.
+    std::vector<Kept>     accepted;   // Every call.
+    std::function<void()> onAccept;   // Optional: told on every call.
+
+    void accept(CmdSeq seq, std::span<const uint8_t> bytes, const ConfigHash& hash) override
+    {
+        kept = Kept{seq, std::vector<uint8_t>(bytes.begin(), bytes.end()), hash};
+        accepted.push_back(*kept);
+        if (onAccept)
+        {
+            onAccept();
+        }
+    }
+    bool applyTrial(CmdSeq seq) override
+    {
+        const bool settled = FakeConfigStore::applyTrial(seq);
+        return settled && kept && kept->seq == seq;
+    }
+};
+
+// The update service as the board wires it: one object takes OTA's data from
+// the command processor and answers the machine's cell with the limit kept
+// under the command's number -- 0, an invalid limit, when there is none.
+class UpdateService : public FakeOta, public IOtaIntake {
+public:
+    using FakeOta::FakeOta;
+
+    struct Kept {
+        CmdSeq      seq;
+        uint64_t    limitUs;
+        std::string imagePath;
+    };
+    std::optional<Kept>   kept;       // The one slot: the last data handed over.
+    std::vector<Kept>     accepted;   // Every call.
+    bool                  draining = false;
+    std::function<void()> onAccept;   // Optional: told on every call.
+    mutable std::vector<CmdSeq> limitLookups;   // Every updateLimitUs() call.
+
+    uint64_t updateLimitUs(CmdSeq seq) const override
+    {
+        limitLookups.push_back(seq);
+        if (!kept || kept->seq != seq)
+            return 0;
+        return kept->limitUs;
+    }
+    void accept(CmdSeq seq, uint64_t commandLimitUs, std::string_view imagePath) override
+    {
+        kept = Kept{seq, commandLimitUs, std::string(imagePath)};
+        accepted.push_back(*kept);
+        if (onAccept)
+        {
+            onAccept();
+        }
+    }
+    bool isDrainingBeforeReboot() const override { return draining; }
+};
+
 // One life of app_main.
 class Assembly {
 public:
@@ -490,12 +560,12 @@ public:
             case EventType::BatteryReserve:            powerPort.batteryReserve(); return;
             case EventType::BatteryRecovered:          powerPort.batteryRecovered(); return;
             case EventType::OtaFinished:               otaPort.otaFinished(e.ota()); return;
-            case EventType::CmdStolen:                 commandPort.cmdStolen(e.cmdSeq()); return;
-            case EventType::CmdCloseIncident:          commandPort.cmdCloseIncident(e.cmdSeq(), e.incidentId()); return;
-            case EventType::CmdSetConfig:              commandPort.cmdSetConfig(e.cmdSeq()); return;
-            case EventType::CmdOta:                    commandPort.cmdOta(e.cmdSeq()); return;
-            case EventType::CmdCloseStolen:            commandPort.cmdCloseStolen(e.cmdSeq(), e.incidentId()); return;
-            case EventType::CmdRefused:                commandPort.cmdRefused(e.cmdSeq(), e.refusal()); return;
+            case EventType::CmdStolen:
+            case EventType::CmdCloseIncident:
+            case EventType::CmdSetConfig:
+            case EventType::CmdOta:
+            case EventType::CmdCloseStolen:
+            case EventType::CmdRefused:                sendCommand(e); return;
             case EventType::ExternalPowerConnected:    powerPort.externalPowerConnected(); return;
             case EventType::ExternalPowerDisconnected: powerPort.externalPowerDisconnected(); return;
             case EventType::Timer:
@@ -506,12 +576,20 @@ public:
                 return;
         }
     }
+    // A command as the server sends it: a reply with this one command lies in
+    // the receive buffer, and the transport rings the loop. The loop's pass
+    // hands it to the command processor once that is idle.
+    void sendCommand(const Event& e)
+    {
+        delivery.waiting.push_back({ReplyCommand{e.cmdSeq(), decodedFrom(e, ota.limitUs)}});
+        wake_.ring();
+    }
     // A service records a fault, as on the board: the record, the flag of
     // the fault port, the doorbell.
     void recordFault(FaultKind kind, uint16_t detail) {
         recorder.record(kind, detail);
     }
-    // A command with the next number, as the command processor sends it.
+    // A command with the next number, as the server sends it.
     CmdSeq command(EventType type) {
         const CmdSeq seq = sm.lastCmdSeq() + 1;
         post(commandEvent(type, seq, sm.fields().incidentId));
@@ -691,7 +769,7 @@ public:
     HostLock            regLock;
     HostLock            tsLock;
     FakePortLock        tportLock;
-    FakePortLock        portLocks[9];
+    FakePortLock        portLocks[8];
     HostCriticalSection faultCs;
     FakeRandomSource    faultRandom;
 
@@ -700,7 +778,7 @@ public:
         CorePlatform{w.clock, wake_, gateSync_, tasks_, w.faultLives, faultRandom, w.chip, w.crashCounter, trace},
         CoreMemory{w.rtc, w.forcedSleep, w.faultRecord, w.faultCrumb},
         CoreLocks{regLock, tsLock, tportLock, portLocks[0], portLocks[1], portLocks[2], portLocks[3],
-                  portLocks[4], portLocks[5], portLocks[6], portLocks[7], portLocks[8], faultCs}};
+                  portLocks[4], portLocks[5], portLocks[6], portLocks[7], faultCs}};
     ActivityRegistry&   reg = infra.registry();
     SleepGate&          gate = infra.gate();
     const ActivityDeps& deps = infra.activityDeps();
@@ -712,10 +790,8 @@ public:
     TamperPort&         tamperPort = infra.tamperPort();
     PowerPort&          powerPort = infra.powerPort();
     OtaPort&            otaPort = infra.otaPort();
-    CommandPort&        commandPort = infra.commandPort();
     FaultEventPort&     faultPort = infra.faultPort();
     FaultRecorder&      recorder = infra.faultRecord();
-    PortSet&            ports = infra.ports();
 
     // The services, built on the lower layer.
     HostLock          authLock;
@@ -726,8 +802,8 @@ public:
     FakeTamperMonitor tamper{w.journal};
     FakePositioning   positioning{w.journal};
     FakeCommandReply  reply{w.journal};
-    FakeOta           ota{w.journal};
-    FakeConfigStore   config{w.journal};
+    UpdateService     ota{w.journal};      // Its limitUs is what the server's OTA carries.
+    ConfigService     config{w.journal};
     FakePowerStatus   power;
     AssemblyPolicy    policy;
     TimerConsumeTap   timerTap{ts};
@@ -736,18 +812,23 @@ public:
                       positioning, reply, ota, config, power, w.diagnostics, policy, recorder,
                       infra.faultSink()};
 
-    // The upper layer of the core: the machine and the loop around it.
-    FakeExternalPower external;
-    FakeWatchdog      watchdog;
-    FakeRadioPower    radio;
+    // The upper layer of the core: the machine and the loop around it. The
+    // server's replies wait in `delivery`; SET_CONFIG's and OTA's data go to
+    // the same configuration store and update service the machine asks.
+    FakeExternalPower     external;
+    FakeWatchdog          watchdog;
+    FakeRadioPower        radio;
+    ScriptedReplyDelivery delivery;
     std::array<ActivitySource*, 2> startOrder{&battery, &auth};
-    CoreAssembly         core{infra, services, LoopSeams{external, watchdog, radio}, startOrder};
+    CoreAssembly core{infra, services, LoopSeams{external, watchdog, radio, delivery, config, ota}, startOrder};
     StateMachine&        sm = core.machine();
     ForcedSleepState&    forcedState = core.forcedSleepState();
     ForcedSleepPlanner&  forced = core.forcedPlanner();
     RegularSleepPlanner& regular = core.regularPlanner();
     EventLoop&           loop = core.loop();
     LastSleepCheck&      last = core.lastSleepCheck();
+    PortSet&             ports = core.loopPorts().ports();
+    CommandProcessor&    processor = core.loopPorts().commands();
 };
 
 } // namespace ubisum

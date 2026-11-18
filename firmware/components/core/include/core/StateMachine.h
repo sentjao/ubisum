@@ -1,6 +1,8 @@
 #pragma once
 #include "core/Event.h"
+#include "core/ICommandSeqView.h"
 #include "core/IMotionSensor.h"
+#include "core/IPowerModeView.h"
 #include "core/Position.h"
 #include "core/Services.h"
 #include "core/Snapshot.h"
@@ -56,8 +58,9 @@ struct MachineFields {
 // plan and executed by commit() in the order of spec 5.2, section 9.4.
 //
 // The event loop sees it only through IMachine (core/loop/IMachine.h): events
-// in, the three axes out, and the insurance write before sleep.
-class StateMachine : public IMachine {
+// in, the three axes out, and the insurance write before sleep. The command
+// processor reads two values, through ICommandSeqView and IPowerModeView.
+class StateMachine : public IMachine, public ICommandSeqView, public IPowerModeView {
 public:
     // Only remembers the references (HLD section 19.1); the work is in start().
     explicit StateMachine(const Services& services);
@@ -95,7 +98,7 @@ public:
     StateReasons reasons() const { return pos_.reasons; }
 
     // The command processor drops a repeated command number before the machine.
-    CmdSeq lastCmdSeq() const { return f_.lastCmdSeq; }
+    CmdSeq lastCmdSeq() const override { return f_.lastCmdSeq; }
 
     // Read-only view for tests and diagnostics.
     const Position&      position() const { return pos_; }

@@ -14,7 +14,10 @@
 //      operation still open keeps the loop awake; its end lets it sleep.
 //   4. The insurance write before sleep, after a failed write in a transition.
 //   5. Every cell of the spec's matrix (MatrixSibylla.h) through the loop,
-//      Depleted included, and a stale timer notice stopped before the cell.
+//      Depleted included -- a command there stops at the command processor's
+//      gate -- and a stale timer notice stopped before the cell.
+//   6. Commands through the loop: the walk's order, one command per pass, the
+//      commands' data before the cell.
 
 #include "AssemblyRig.h"
 #include "MatrixOutcome.h"
@@ -424,6 +427,24 @@ void freeze(Assembly& a)
     EXPECT_FALSE(a.ts.nextDeadline().has_value()) << "every timer cancelled";
 }
 
+// A command in Depleted never reaches the machine: the command processor's
+// gate stops the reply. No event, no outcome, L where it was, the command
+// counted, the reply let go. (Should one reach it, the machine records the
+// broken contract -- the machine's own matrix proves that cell.)
+void expectStoppedAtTheGate(const Assembly& a, const Trace& before, int delivered0,
+                            const std::optional<SleepPlan>& plan)
+{
+    EXPECT_EQ(a.crumb.beginCount, delivered0) << "the command reached the machine";
+    EXPECT_EQ(a.sm.lastCmdSeq(), before.lastCmdSeq);
+    EXPECT_EQ(a.count(Counter::CommandsInDepleted), before.commandsInDepleted + 1);
+    EXPECT_EQ(a.count(Counter::IgnoredEvents), before.ignored);
+    EXPECT_EQ(a.sm.powerMode(), PowerMode::Depleted);
+    EXPECT_TRUE(a.processor.isIdle()) << "the reply was not let go";
+    EXPECT_FALSE(a.w.journal.has("ack(") || a.w.journal.has("nack(")) << a.w.journal.dump();
+    EXPECT_TRUE(a.faults.records.empty()) << faultsText(a.faults);
+    expectSleepAgrees(a, plan);
+}
+
 // One cell: reach the column through the ports, let the row's event arrive,
 // run until nothing is left without time passing. `frozenIn` is the pair a
 // Depleted column freezes.
@@ -445,6 +466,11 @@ void runCell(const Row& row, Col col, Col frozenIn)
     arrive(*a, row.event);
     const std::optional<SleepPlan> plan = a->settle();
 
+    if (col == Col::Depleted && isCommand(row.event))
+    {
+        expectStoppedAtTheGate(*a, before, delivered0, plan);
+        return;
+    }
     EXPECT_GT(a->crumb.beginCount, delivered0) << "the loop did not deliver the event";
     const Cell& cell = row.cells[static_cast<int>(col)];
     const std::string first = mismatch(cell.first, row.event, frozenIn, before, afterOf(*a));
@@ -460,26 +486,19 @@ void runCell(const Row& row, Col col, Col frozenIn)
         {
             EXPECT_EQ(a->crumb.beginCount, delivered0 + 1) << "an Ign cell led to more events";
         }
-        if (cell.first.kind == Outcome::Violation)
-        {
-            // The command, then the FaultRecorded its row rings -- Ign in
-            // Depleted, and the only Ign: the cell itself is not one.
-            EXPECT_EQ(a->crumb.beginCount, delivered0 + 2) << "not the command and its FaultRecorded";
-            EXPECT_EQ(a->count(Counter::IgnoredEvents), before.ignored + 1) << "a violation is not an Ign cell";
-        }
     }
     if (isCommand(row.event))
     {
         // Whatever the cell did -- accepted, refused, ignored -- the command
-        // processor may put the next one.
-        EXPECT_TRUE(a->commandPort.lastCommandHandled()) << "no receipt for the command";
+        // processor moved on and let the reply go.
+        EXPECT_TRUE(a->processor.isIdle()) << "the reply was not let go";
     }
     expectSound(*a);
     a->expectNothingDueLeft();
     expectSleepAgrees(*a, plan);
-    // The only fault a cell may cause is the violation it stands for.
-    const size_t expected = cell.first.kind == Outcome::Violation ? 1u : 0u;
-    EXPECT_EQ(a->faults.records.size(), expected) << faultsText(a->faults);
+    // No cell through the loop causes a fault: the only one a cell may cause,
+    // a command in Depleted, stops at the gate above.
+    EXPECT_TRUE(a->faults.records.empty()) << faultsText(a->faults);
 }
 
 std::string cleanName(std::string s)
@@ -607,4 +626,85 @@ TEST(Assembly, JobRearmedInsideTheWaitIsNotSkipped)
     ASSERT_TRUE(pending.has_value());
     EXPECT_GT(*pending, w.clock.now);
     EXPECT_EQ(w.clock.now, begin + 3 * kAsmSec);
+}
+
+// --- 6. Commands through the loop -------------------------------------------
+
+// The ports are walked in their table's order, not in the order the events
+// came: the power port, the command processor, the fault port -- though the
+// fault came first and the power event last.
+TEST(Assembly, PortsAreWalkedInTheTableOrder)
+{
+    World w;
+    auto a = boot(w, Assembly::fresh());
+    a->toGuard();
+    std::vector<EventType> order;
+    a->crumb.onBegin = [&](EventType t, State, Movement, PowerMode) { order.push_back(t); };
+    a->recordFault(FaultKind::OperationTimeout, static_cast<uint16_t>(OperationKind::GnssFix));
+    a->command(EventType::CmdCloseIncident);
+    a->post(Event::createExternalPowerConnected());
+    a->settle();
+    ASSERT_GE(order.size(), 3u);
+    EXPECT_EQ(order[0], EventType::ExternalPowerConnected);
+    EXPECT_EQ(order[1], EventType::CmdCloseIncident);
+    EXPECT_EQ(order[2], EventType::FaultRecorded);
+}
+
+// Two commands of one reply: one per pass, each with its outcome; the loop
+// does not plan the regular sleep while the processor still holds one.
+TEST(Assembly, NoRegularSleepWhileCommandsAreLeft)
+{
+    World w;
+    auto a = boot(w, Assembly::fresh());
+    a->toGuard();
+    const CmdSeq first = a->sm.lastCmdSeq() + 1;
+    a->delivery.waiting.push_back({ReplyCommand{first, DecodedCommand::closeIncident(0)},
+                                   ReplyCommand{first + 1, DecodedCommand::closeStolen(0)}});
+    w.journal.clear();
+    const std::optional<SleepPlan> p = a->settle();
+    ASSERT_TRUE(p.has_value()) << "Guard sleeps once the commands are done";
+    EXPECT_TRUE(w.journal.inOrder({"ack(" + std::to_string(first) + ")", "ack(" + std::to_string(first + 1) + ")"}))
+        << w.journal.dump();
+    EXPECT_EQ(a->sm.lastCmdSeq(), first + 1);
+    EXPECT_TRUE(a->processor.isIdle());
+}
+
+// SET_CONFIG and OTA through the loop: their data reach the configuration
+// store and the update service under the command's number before the cell,
+// and the cell decides by exactly those data -- the same objects, the right
+// number.
+TEST(Assembly, TheCellReadsTheDataTheProcessorHandedOver)
+{
+    World w;
+    auto a = boot(w, Assembly::fresh());
+    a->toGuard();
+    w.journal.clear();
+
+    bool configFirst = false;
+    a->config.onAccept = [&] { configFirst = !w.journal.has("applyTrial("); };
+    const CmdSeq config = a->command(EventType::CmdSetConfig);
+    a->settle();
+    ASSERT_EQ(a->config.accepted.size(), 1u);
+    EXPECT_EQ(a->config.accepted[0].seq, config);
+    EXPECT_EQ(a->config.accepted[0].hash, kTestConfigHash);
+    EXPECT_TRUE(configFirst) << "the cell asked before the data came";
+    EXPECT_TRUE(w.journal.has("ack(" + std::to_string(config) + ")")) << w.journal.dump();
+
+    // Two updates with different limits: the cell reads each command's own.
+    a->ota.limitUs = 300 * kSec;
+    const CmdSeq first = a->command(EventType::CmdOta);
+    a->settle();
+    EXPECT_TRUE(w.journal.has("startUpdate(" + std::to_string(first) + ")")) << w.journal.dump();
+    ASSERT_FALSE(a->ota.limitLookups.empty());
+    EXPECT_EQ(a->ota.limitLookups.back(), first);
+    EXPECT_EQ(a->sm.state(), State::Service);
+
+    a->ota.limitUs = 0;   // A setting fault on the server for the second one.
+    const CmdSeq second = a->command(EventType::CmdOta);
+    a->settle();
+    EXPECT_EQ(a->ota.limitLookups.back(), second);
+    EXPECT_TRUE(w.journal.has("nack(" + std::to_string(second) + ",InvalidLimit)"))
+        << "the cell did not see the second command's limit\n" << w.journal.dump();
+    ASSERT_EQ(a->ota.accepted.size(), 2u);
+    EXPECT_EQ(a->ota.accepted[1].imagePath, kTestImagePath);
 }

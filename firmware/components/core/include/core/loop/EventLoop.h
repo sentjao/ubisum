@@ -7,7 +7,9 @@
 #include "core/loop/IFaultSink.h"
 #include "core/loop/IMachine.h"
 #include "core/loop/IPorts.h"
+#include "core/commands/ICommandIntake.h"
 #include "core/loop/IRadioPower.h"
+#include "core/loop/IReplyDelivery.h"
 #include "core/loop/ISleepPlanner.h"
 #include "core/loop/ITimerSchedule.h"
 #include "core/loop/IWakeSignal.h"
@@ -20,6 +22,8 @@ struct EventLoopDeps {
     IWakeSignal&      wake;
     IPorts&           ports;
     ITimerLayout&     timers;
+    IReplyDelivery&   delivery;
+    ICommandIntake&   commands;   // The command processor, handed to the delivery.
     IMachine&         machine;
     ActivityRegistry& registry;
     ISleepPlanner&    forcedPlanner;
@@ -34,8 +38,8 @@ struct EventLoopDeps {
 
 // The dispatcher and sleep warden around the state machine (event loop spec 7).
 // The single reader of the ports: delivers events one at a time
-// (run-to-completion), lays out expired timer entries, asks the two planners,
-// prepares sleep. It never sleeps itself -- app_main's loop does that:
+// (run-to-completion), lays out expired timer entries, applies the server's
+// reply, asks the two planners, prepares sleep. It never sleeps itself -- app_main's loop does that:
 //
 //     for (;;) { plan = loop.runUntilSleep(); sleep.tryDeepSleep(plan); }
 //
@@ -44,7 +48,8 @@ struct EventLoopDeps {
 class EventLoop {
 public:
     explicit EventLoop(const EventLoopDeps& d)
-        : wake_(d.wake), ports_(d.ports), timers_(d.timers), machine_(d.machine),
+        : wake_(d.wake), ports_(d.ports), timers_(d.timers), delivery_(d.delivery), commands_(d.commands),
+          machine_(d.machine),
           registry_(d.registry), forced_(d.forcedPlanner), regular_(d.regularPlanner),
           clock_(d.clock), watchdog_(d.watchdog), crumb_(d.breadcrumb), faults_(d.faults),
           radio_(d.radio), forcedSleep_(d.forcedSleep) {}
@@ -64,6 +69,8 @@ private:
     IWakeSignal&      wake_;
     IPorts&           ports_;
     ITimerLayout&     timers_;
+    IReplyDelivery&   delivery_;
+    ICommandIntake&   commands_;
     IMachine&         machine_;
     ActivityRegistry& registry_;
     ISleepPlanner&    forced_;

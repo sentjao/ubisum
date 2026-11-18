@@ -1,8 +1,12 @@
 // The ports of the event sources: each method puts its own event, with its
 // data, into its own port; a message port records a replacement, a state port
 // replaces quietly; the charge is one state; two tamper loops never replace
-// each other; the command port's receipt; the fault port's flag.
+// each other; the fault port's flag. The commands' port, the command
+// processor, has its own tests.
+#include "core/commands/CommandProcessor.h"
 #include "core/loop/SourcePorts.h"
+#include "CommandFakes.h"
+#include "FakeServices.h"
 #include "LoopFakes.h"
 #include <gtest/gtest.h>
 
@@ -15,9 +19,15 @@ using namespace ubisum;
 namespace {
 
 struct Ports {
-    FakePortLock   locks[9];
+    FakePortLock   locks[8];
     FakeWakeSignal wake;
     FakeFaultSink  faults;
+
+    FakeCommandSeqView commandSeq;
+    FakePowerModeView  powerMode;
+    FakeConfigIntake   configIntake;
+    FakeOtaIntake      otaIntake;
+    FakeDiagnostics    diagnostics;
 
     BindingPort    binding{locks[0], wake, faults};
     MotionPort     motion{locks[1], wake, faults};
@@ -25,7 +35,8 @@ struct Ports {
     TamperPort     tamper{locks[3], locks[4], wake, faults};
     PowerPort      power{locks[5], locks[6], wake, faults};
     OtaPort        ota{locks[7], wake, faults};
-    CommandPort    commands{locks[8], wake, faults};
+    CommandProcessor commands{CommandProcessorDeps{commandSeq, powerMode, configIntake, otaIntake, diagnostics,
+                                                   faults}};
     FaultEventPort fault{wake};
 
     std::vector<IEventPort*> all()
@@ -68,22 +79,6 @@ const std::vector<Method>& methods()
          [](Ports& p) -> IEventPort& { return p.power; }, Event::createExternalPowerDisconnected()},
         {"otaFinished", [](Ports& p) { p.ota.otaFinished(OtaOutcome::Error); },
          [](Ports& p) -> IEventPort& { return p.ota; }, Event::createOtaFinished(OtaOutcome::Error)},
-        {"cmdStolen", [](Ports& p) { p.commands.cmdStolen(11); },
-         [](Ports& p) -> IEventPort& { return p.commands; }, Event::createCommand(EventType::CmdStolen, 11)},
-        {"cmdCloseIncident", [](Ports& p) { p.commands.cmdCloseIncident(12, 3); },
-         [](Ports& p) -> IEventPort& { return p.commands; }, Event::createCloseIncident(12, 3)},
-        {"cmdSetConfig", [](Ports& p) { p.commands.cmdSetConfig(13); },
-         [](Ports& p) -> IEventPort& { return p.commands; }, Event::createCommand(EventType::CmdSetConfig, 13)},
-        {"cmdOta", [](Ports& p) { p.commands.cmdOta(14); },
-         [](Ports& p) -> IEventPort& { return p.commands; }, Event::createCommand(EventType::CmdOta, 14)},
-        {"cmdCloseStolen", [](Ports& p) { p.commands.cmdCloseStolen(15, 3); },
-         [](Ports& p) -> IEventPort& { return p.commands; }, Event::createCloseStolen(15, 3)},
-        {"cmdRefused",
-         [](Ports& p) {
-             p.commands.cmdRefused(16, CommandRefusal{NackReason::InvalidCommand, InvalidReason::FieldMissing, 2});
-         },
-         [](Ports& p) -> IEventPort& { return p.commands; },
-         Event::createRefused(16, CommandRefusal{NackReason::InvalidCommand, InvalidReason::FieldMissing, 2})},
         {"faultRecorded", [](Ports& p) { p.fault.faultRecorded(); },
          [](Ports& p) -> IEventPort& { return p.fault; }, Event::createFaultRecorded()},
     };
@@ -117,8 +112,8 @@ TEST(SourcePorts, EveryMethodPutsItsEventIntoItsPort)
     }
 }
 
-// Every event type but the timer's belongs to exactly one source port: the
-// loop's receipt finds its port by type.
+// Every event type but the timer's belongs to exactly one port -- a source's
+// or the command processor: delivered() finds its port by type.
 TEST(SourcePorts, EveryEventTypeHasOnePort)
 {
     Ports p;
@@ -232,94 +227,6 @@ TEST(SourcePorts, TwoBuffersOfAPortAreTakenInTurn)
     ASSERT_EQ(taken.size(), 3u);
     EXPECT_TRUE(taken[0] == EventType::ExternalPowerConnected || taken[1] == EventType::ExternalPowerConnected)
         << "external power waited behind the charge";
-}
-
-// The five command methods, for the receipt tests.
-const std::vector<Method>& commandMethods()
-{
-    static const std::vector<Method> m = [] {
-        std::vector<Method> c;
-        for (const Method& x : methods())
-        {
-            if (x.expected.isCommand())
-            {
-                c.push_back(x);
-            }
-        }
-        return c;
-    }();
-    return m;
-}
-
-// The receipt of every command: not handled from the moment it is put until
-// the loop calls delivered() for it; another event's receipt does not count.
-TEST(SourcePorts, CommandReceipt)
-{
-    ASSERT_EQ(commandMethods().size(), 6u);
-    for (const Method& m : commandMethods())
-    {
-        SCOPED_TRACE(m.name);
-        Ports p;
-        EXPECT_TRUE(p.commands.lastCommandHandled()) << "nothing put yet";
-        m.call(p);
-        EXPECT_FALSE(p.commands.lastCommandHandled());
-        const std::optional<Event> e = p.commands.take();
-        ASSERT_TRUE(e.has_value());
-        EXPECT_FALSE(p.commands.lastCommandHandled()) << "taken, not yet handled";
-        p.commands.delivered(Event::createMotionStarted());
-        EXPECT_FALSE(p.commands.lastCommandHandled());
-        p.commands.delivered(*e);
-        EXPECT_TRUE(p.commands.lastCommandHandled());
-        EXPECT_TRUE(p.faults.records.empty());
-    }
-}
-
-// The processor breaks its rule while the loop is inside handle() of the last
-// command: the port had room, so nothing is replaced. The early command is
-// still recorded, and the late receipt of the first command does not answer
-// for the second.
-TEST(SourcePorts, EarlyCommandKeepsTheReceiptForTheLastOne)
-{
-    Ports p;
-    p.commands.cmdCloseIncident(1, 3);
-    const std::optional<Event> first = p.commands.take();
-    ASSERT_TRUE(first.has_value());
-    p.commands.cmdStolen(2);
-    ASSERT_EQ(p.faults.records.size(), 1u);
-    EXPECT_EQ(p.faults.records[0].kind, FaultKind::SourceLimit);
-    EXPECT_EQ(p.faults.records[0].detail, static_cast<uint16_t>(EventType::CmdStolen));
-
-    p.commands.delivered(*first);
-    EXPECT_FALSE(p.commands.lastCommandHandled()) << "the first command's receipt answered for the second";
-    const std::optional<Event> second = p.commands.take();
-    ASSERT_TRUE(second.has_value());
-    EXPECT_TRUE(*second == Event::createCommand(EventType::CmdStolen, 2));
-    EXPECT_FALSE(p.commands.lastCommandHandled());
-    p.commands.delivered(*second);
-    EXPECT_TRUE(p.commands.lastCommandHandled());
-    EXPECT_EQ(p.faults.records.size(), 1u);
-}
-
-// The processor breaks its rule before the loop took the last command: the
-// newer one replaces it. Both facts are recorded -- the broken rule and the
-// replacement -- and the receipt waits for the newer one.
-TEST(SourcePorts, EarlyCommandIntoAFullPortReplacesTheLastOne)
-{
-    Ports p;
-    p.commands.cmdCloseIncident(1, 3);
-    p.commands.cmdStolen(2);
-    ASSERT_EQ(p.faults.records.size(), 2u);
-    for (const FakeFaultSink::Entry& r : p.faults.records)
-    {
-        EXPECT_EQ(r.kind, FaultKind::SourceLimit);
-        EXPECT_EQ(r.detail, static_cast<uint16_t>(EventType::CmdStolen));
-    }
-    const std::optional<Event> e = p.commands.take();
-    ASSERT_TRUE(e.has_value());
-    EXPECT_TRUE(*e == Event::createCommand(EventType::CmdStolen, 2)) << "the newer one stays";
-    EXPECT_FALSE(p.commands.nonEmpty());
-    p.commands.delivered(*e);
-    EXPECT_TRUE(p.commands.lastCommandHandled());
 }
 
 // A flag: several faults before the loop takes it are one event; every fault

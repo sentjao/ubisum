@@ -41,19 +41,8 @@ CoreInfrastructure::CoreInfrastructure(const CorePlatform& platform, const CoreM
       keySearchPort_(locks_.keySearch, platform_.wake, faultSink_),
       tamperPort_(locks_.tamperA, locks_.tamperB, platform_.wake, faultSink_),
       powerPort_(locks_.charge, locks_.externalPower, platform_.wake, faultSink_),
-      otaPort_(locks_.ota, platform_.wake, faultSink_),
-      commandPort_(locks_.command, platform_.wake, faultSink_),
-      timerEventPort_(timerPort_)
+      otaPort_(locks_.ota, platform_.wake, faultSink_)
 {
-    ports_.add(bindingPort_);
-    ports_.add(motionPort_);
-    ports_.add(keySearchPort_);
-    ports_.add(tamperPort_);
-    ports_.add(powerPort_);
-    ports_.add(otaPort_);
-    ports_.add(commandPort_);
-    ports_.add(timerEventPort_);
-    ports_.add(faultPort_);
 }
 
 } // namespace ubisum

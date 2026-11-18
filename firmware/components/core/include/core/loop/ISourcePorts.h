@@ -13,7 +13,8 @@ namespace ubisum {
 //
 // The port puts the event into its buffer and rings the loop; it never waits.
 // The timer port is not here: its one writer, the timer service, is part of
-// the loop and writes TypeSetPort directly.
+// the loop and writes TypeSetPort directly. Nor are the commands: nobody puts
+// them -- the loop takes them from the command processor.
 
 class IBindingEvents : Interface {
 public:
@@ -63,25 +64,6 @@ class IOtaEvents : Interface {
 public:
     virtual ~IOtaEvents() = default;
     virtual void otaFinished(OtaOutcome outcome) = 0;
-};
-
-// The command processor puts the next command only after the last one was
-// handled: lastCommandHandled(). A command put before that is the
-// processor's bug and is recorded as a source fault; the receipt still waits
-// for the command put last.
-class ICommandEvents : Interface {
-public:
-    virtual ~ICommandEvents() = default;
-    virtual void cmdStolen(CmdSeq seq) = 0;
-    virtual void cmdCloseIncident(CmdSeq seq, IncidentId incident) = 0;
-    virtual void cmdSetConfig(CmdSeq seq) = 0;
-    virtual void cmdOta(CmdSeq seq) = 0;
-    virtual void cmdCloseStolen(CmdSeq seq, IncidentId incident) = 0;
-    // In the place of a command it cannot hand over.
-    virtual void cmdRefused(CmdSeq seq, const CommandRefusal& refusal) = 0;
-    // The loop has handled the last command put, whatever the machine did
-    // with it; true before the first one.
-    virtual bool lastCommandHandled() const = 0;
 };
 
 // A flag, not a queue: several faults before the loop takes the flag become

@@ -26,6 +26,11 @@ SleepPlan EventLoop::runUntilSleep() {
         const uint64_t now = clock_.nowMonotonicUs();
         registry_.checkGuards(now);          // G13: layer 2 acts here, visibly
         timers_.layoutExpired();             // J2, J3; reads its own clock under its mutex (P1)
+        // The server's reply, when one is complete and the command processor
+        // idle: before the forced plan, so an acknowledgement is applied even
+        // before an emergency sleep; before the ports, so its first command can
+        // go out in this same pass.
+        delivery_.step(now, commands_);
         if ((plan = forced_.plan(now)))  break;                        // reads only; G1: never cancelled
         if (auto event = ports_.takeNext()) { deliver(*event); continue; }   // I1: round-robin
         if ((plan = regular_.plan(now))) break;                        // reads only; four conditions (11.3)
@@ -45,7 +50,7 @@ void EventLoop::deliver(const Event& event) {
     crumb_.beginHandling(event.type(), machine_.state(), machine_.movement(), machine_.powerMode());
     machine_.handle(event);
     crumb_.endHandling();                    // breadcrumb erased (G7)
-    ports_.delivered(event);                 // F12, H10: receipt for the command processor only
+    ports_.delivered(event);                 // The step is over: the command processor moves on
     watchdog_.feed();                        // the only feeding point in a pass
 }
 

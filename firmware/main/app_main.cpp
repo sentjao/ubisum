@@ -36,6 +36,7 @@
 #include "stubs/OutboxStub.h"
 #include "stubs/PositioningStub.h"
 #include "stubs/PowerServiceStub.h"
+#include "stubs/ReplyDeliveryStub.h"
 #include "stubs/TamperMonitorStub.h"
 #include <array>
 #include <new>
@@ -111,7 +112,7 @@ extern "C" void app_main()
     static EspMutex           registryLock{"registry"};
     static EspMutex           timersLock{"timers"};
     static EspPortLock        timerPortLock;
-    static EspPortLock        portLocks[9];
+    static EspPortLock        portLocks[8];
     static EspCriticalSection faultRecordSection;
 
     // The lower layer of the core.
@@ -119,7 +120,7 @@ extern "C" void app_main()
         CorePlatform{clock, wake, gateSync, tasks, recordLives, random, chip, crashCounter, trace},
         CoreMemory{timerTable, forcedSleep, faultRecord.object(), breadcrumb.object()},
         CoreLocks{registryLock, timersLock, timerPortLock, portLocks[0], portLocks[1], portLocks[2], portLocks[3],
-                  portLocks[4], portLocks[5], portLocks[6], portLocks[7], portLocks[8], faultRecordSection}};
+                  portLocks[4], portLocks[5], portLocks[6], portLocks[7], faultRecordSection}};
 
     // The services, built on it. For now all of them are stubs but the stores.
     static EspMutex            bindingLock{"binding"};
@@ -141,6 +142,7 @@ extern "C" void app_main()
     static ConfigStoreStub   config;
     static DiagnosticsStub   diagnostics{log};
     static CommPolicyStub    policy;
+    static ReplyDeliveryStub delivery;
 
     infra.timers().bindOwner(ServiceTimer::BatteryCheck, batteryJob, batteryJob);
 
@@ -152,7 +154,7 @@ extern "C" void app_main()
     // The upper layer: the machine and the loop. The services start in this
     // order.
     static std::array<ActivitySource*, 2> startOrder{&batteryJob, &binding};
-    static CoreAssembly core{infra, services, LoopSeams{power, watchdog, radio}, startOrder};
+    static CoreAssembly core{infra, services, LoopSeams{power, watchdog, radio, delivery, config, ota}, startOrder};
     static EspDeepSleep sleep{core.lastSleepCheck(), clock, log};
 
     // A plan back from the start is safe mode: sleep at once. A safe-mode

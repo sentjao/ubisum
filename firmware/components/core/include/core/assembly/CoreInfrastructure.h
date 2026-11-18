@@ -4,7 +4,6 @@
 #include "core/loop/ActivityRegistry.h"
 #include "core/loop/ActivitySource.h"
 #include "core/loop/CriticalSection.h"
-#include "core/loop/EventPorts.h"
 #include "core/loop/FaultRecorder.h"
 #include "core/loop/ForcedSleepState.h"
 #include "core/loop/IBreadcrumb.h"
@@ -64,13 +63,14 @@ struct CoreLocks {
     IPortLock&        charge;
     IPortLock&        externalPower;
     IPortLock&        ota;
-    IPortLock&        command;
     ICriticalSection& faultRecord;
 };
 
 // The lower layer of the core: everything the services are built on. The
 // ports the sources put their events into, the registry of operations, the
-// sleep gate, the timer service and the fault record.
+// sleep gate, the timer service and the fault record. The walk over the ports
+// is the upper layer's (LoopPorts): the command processor in it reads the
+// machine.
 //
 // Built first. The composition root then builds the services from it, and
 // the upper layer (CoreAssembly) last, from both. Nothing here needs a
@@ -94,7 +94,6 @@ public:
     TimerService&     timers() { return timers_; }
     TypeSetPort&      timerPort() { return timerPort_; }
     FaultRecorder&    faultRecord() { return faultRecord_; }
-    PortSet&          ports() { return ports_; }
 
     // Every fault the core records goes through here: into the fault record,
     // then to the trace.
@@ -109,7 +108,6 @@ public:
     TamperPort&     tamperPort() { return tamperPort_; }
     PowerPort&      powerPort() { return powerPort_; }
     OtaPort&        otaPort() { return otaPort_; }
-    CommandPort&    commandPort() { return commandPort_; }
     FaultEventPort& faultPort() { return faultPort_; }
 
 private:
@@ -152,17 +150,13 @@ private:
     TimerService     timers_;
     ActivityDeps     activityDeps_;
 
-    // The ports in the order of the round-robin walk: the sources, then the
-    // timer port, the fault port last.
+    // The sources' ports.
     BindingPort    bindingPort_;
     MotionPort     motionPort_;
     KeySearchPort  keySearchPort_;
     TamperPort     tamperPort_;
     PowerPort      powerPort_;
     OtaPort        otaPort_;
-    CommandPort    commandPort_;
-    TimerEventPort timerEventPort_;
-    PortSet        ports_;
 };
 
 } // namespace ubisum

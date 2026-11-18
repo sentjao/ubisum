@@ -36,8 +36,11 @@ idf_component_register(
         "src/loop/StartFactsReader.cpp"
         "src/loop/TimerService.cpp"
         "src/loop/TimerTable.cpp"
+        # The command processor: the loop's command port.
+        "src/commands/CommandProcessor.cpp"
         # The two layers of the core and the start order (CoreAssembly).
         "src/assembly/CoreInfrastructure.cpp"
+        "src/assembly/LoopPorts.cpp"
         "src/assembly/CoreAssembly.cpp"
     # ETL (Embedded Template Library) is header-only: a git submodule under
     # firmware/third_party/etl; its profile is include/etl_profile.h.

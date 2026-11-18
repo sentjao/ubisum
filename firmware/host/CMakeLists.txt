@@ -98,8 +98,11 @@ add_library(core
     ${CORE_DIR}/src/loop/StartFactsReader.cpp
     ${CORE_DIR}/src/loop/TimerService.cpp
     ${CORE_DIR}/src/loop/TimerTable.cpp
+    # The command processor: the loop's command port.
+    ${CORE_DIR}/src/commands/CommandProcessor.cpp
     # The two layers of the core and the start order.
     ${CORE_DIR}/src/assembly/CoreInfrastructure.cpp
+    ${CORE_DIR}/src/assembly/LoopPorts.cpp
     ${CORE_DIR}/src/assembly/CoreAssembly.cpp
 )
 # ETL (Embedded Template Library), header-only, a git submodule shared with the
@@ -151,6 +154,7 @@ add_executable(ubisum_tests
     tests/unittests/test_forcedplanner.cpp
     tests/unittests/test_regularplanner.cpp
     tests/unittests/test_eventloop.cpp
+    tests/unittests/test_commandprocessor.cpp
     tests/unittests/test_faultrecorder.cpp
     tests/unittests/test_faultreportcells.cpp
     tests/unittests/test_faultrecorder_stress.cpp
