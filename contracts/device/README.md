@@ -55,7 +55,7 @@ The commit order with the contract: `git --no-pager diff` → (delete `firmware\
 ## Rules
 
 - **Nobody edits a generated file by hand** - the options, the C code, a `.bin`, a `.txt`, a `.verdict.json`: the checks regenerate and compare.
-- **A field number and a field name are for ever.** Within a package version a published field or enum value is never deleted: it stays, marked `[deprecated = true]`, and is never written (`buf breaking` FILE refuses a deletion even with `reserved`). Its number and name go to `reserved` only when a new package version drops it - never "for later".
+- **A field number and a field name are for ever.** Within a package version a published field or enum value is never deleted: it stays, marked `[deprecated = true]` (`buf breaking` FILE refuses a deletion even with `reserved`). **The device never writes it; the server always does**, while the package version lives, mapped from the new field - an older firmware in the field may read only the old field. The "all set" check follows: absent in the device's samples, present in the server's. Its number and name go to `reserved` only when a new package version drops it - never "for later".
 - **A name is never a reason for a new field or enum:** an imprecise name stays and gets a comment.
 - **Only size bounds in the `.proto`** (`string.max_bytes`, `bytes.len` / `max_len`, `repeated.max_items`); value rules live in the validators of each side.
 - **Every single value is `optional`**; value 0 of every enum is `<ENUM>_UNSPECIFIED`.
