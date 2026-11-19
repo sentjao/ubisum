@@ -20,7 +20,7 @@ public:
     int     saves = 0;   // Attempts, failed ones too.
     std::function<void()> onLoad;   // Optional: told on every read.
 
-    CrashCounterLoad load() override
+    LoadResult<CrashGuardData> load() override
     {
         ++loads;
         if (onLoad)
@@ -28,10 +28,10 @@ public:
             onLoad();
         }
         if (loadError)
-            return CrashCounterLoad::failed(*loadError);
+            return LoadResult<CrashGuardData>::failed(*loadError);
         if (stored)
-            return CrashCounterLoad::found(*stored);
-        return CrashCounterLoad::absent();
+            return LoadResult<CrashGuardData>::found(*stored);
+        return LoadResult<CrashGuardData>::absent();
     }
     int32_t save(const CrashGuardData& d) override
     {

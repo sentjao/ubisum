@@ -160,6 +160,7 @@ add_executable(ubisum_tests
     tests/unittests/test_faultrecorder.cpp
     tests/unittests/test_faultreportcells.cpp
     tests/unittests/test_faultrecorder_stress.cpp
+    tests/unittests/test_loadresult.cpp
     tests/unittests/test_crashguard.cpp
     tests/unittests/test_startfacts.cpp
     tests/unittests/test_policy.cpp

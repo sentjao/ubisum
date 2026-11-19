@@ -9,23 +9,23 @@ CrashGuard::CrashGuard(ICrashCounterStore& store, IFaultSink& faults, ForcedSlee
 
 void CrashGuard::load(CrashGuardDecision& decision)
 {
-    const CrashCounterLoad loaded = store_.load();
-    switch (loaded.outcome) {
-        case CrashCounterLoad::Outcome::Found:
-            if (loaded.data.formatMagic == kFormatMagic)
+    const LoadResult<CrashGuardData> loaded = store_.load();
+    switch (loaded.outcome()) {
+        case LoadOutcome::Found:
+            if (loaded.value()->formatMagic == kFormatMagic)
             {
-                d_ = loaded.data;
+                d_ = *loaded.value();
                 replaceUnknownReasons();
                 decision.read = CrashGuardDecision::Read::Found;
                 return;
             }
             break;
-        case CrashCounterLoad::Outcome::Absent:
+        case LoadOutcome::Absent:
             break;
-        case CrashCounterLoad::Outcome::Failed:
-            faults_.record(FaultKind::StorageReadFailed, static_cast<uint16_t>(loaded.errorCode));
+        case LoadOutcome::Failed:
+            faults_.record(FaultKind::StorageReadFailed, static_cast<uint16_t>(loaded.errorCode()));
             decision.read = CrashGuardDecision::Read::Failed;
-            decision.readError = loaded.errorCode;
+            decision.readError = loaded.errorCode();
             break;
     }
     d_ = CrashGuardData{};

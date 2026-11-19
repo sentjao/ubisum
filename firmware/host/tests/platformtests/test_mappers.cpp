@@ -96,25 +96,25 @@ TEST(WakeReasonMapper, UnknownPinsAndCausesAreLeftOut) {
 // --- NVS read --------------------------------------------------------------
 
 TEST(NvsReadMapper, RecordOfTheExpectedLengthIsFound) {
-    EXPECT_EQ(NvsReadMapper::fromRead(ESP_OK, 14, 14), CrashCounterLoad::Outcome::Found);
+    EXPECT_EQ(NvsReadMapper::fromRead(ESP_OK, 14, 14), LoadOutcome::Found);
 }
 
 // An older layout under the key is not a broken store.
 TEST(NvsReadMapper, OtherLayoutIsAbsent) {
-    EXPECT_EQ(NvsReadMapper::fromRead(ESP_OK, 10, 14), CrashCounterLoad::Outcome::Absent);
-    EXPECT_EQ(NvsReadMapper::fromRead(ESP_ERR_NVS_INVALID_LENGTH, 14, 14), CrashCounterLoad::Outcome::Absent);
-    EXPECT_EQ(NvsReadMapper::fromRead(ESP_ERR_NVS_TYPE_MISMATCH, 0, 14), CrashCounterLoad::Outcome::Absent);
+    EXPECT_EQ(NvsReadMapper::fromRead(ESP_OK, 10, 14), LoadOutcome::Absent);
+    EXPECT_EQ(NvsReadMapper::fromRead(ESP_ERR_NVS_INVALID_LENGTH, 14, 14), LoadOutcome::Absent);
+    EXPECT_EQ(NvsReadMapper::fromRead(ESP_ERR_NVS_TYPE_MISMATCH, 0, 14), LoadOutcome::Absent);
 }
 
 // A clean chip, or a damaged record NVS dropped.
 TEST(NvsReadMapper, NotFoundIsAbsent) {
-    EXPECT_EQ(NvsReadMapper::fromRead(ESP_ERR_NVS_NOT_FOUND, 0, 14), CrashCounterLoad::Outcome::Absent);
+    EXPECT_EQ(NvsReadMapper::fromRead(ESP_ERR_NVS_NOT_FOUND, 0, 14), LoadOutcome::Absent);
 }
 
 TEST(NvsReadMapper, OtherCodesFail) {
     for (esp_err_t code : {ESP_FAIL, ESP_ERR_NVS_INVALID_HANDLE, ESP_ERR_NVS_NOT_INITIALIZED, 0x105})
     {
-        EXPECT_EQ(NvsReadMapper::fromRead(code, 14, 14), CrashCounterLoad::Outcome::Failed) << code;
+        EXPECT_EQ(NvsReadMapper::fromRead(code, 14, 14), LoadOutcome::Failed) << code;
     }
 }
 

@@ -1,5 +1,5 @@
 #pragma once
-#include "core/loop/ICrashCounterStore.h"
+#include "core/LoadOutcome.h"
 #include "esp_err.h"
 #include <cstddef>
 
@@ -19,7 +19,7 @@ public:
     //     "not found": a damaged record reads as absent, and cannot be told
     //     from a clean chip.
     //   - Failed: the store cannot be read.
-    static CrashCounterLoad::Outcome fromRead(esp_err_t code, size_t length, size_t expected);
+    static LoadOutcome fromRead(esp_err_t code, size_t length, size_t expected);
 };
 
 } // namespace ubisum

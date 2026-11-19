@@ -1,6 +1,6 @@
 #pragma once
 #include "NvsHandle.h"
-#include "core/loop/ICrashCounterStore.h"
+#include "core/LoadOutcome.h"
 #include "esp_err.h"
 #include "nvs.h"
 #include "platform/NvsReadMapper.h"
@@ -10,18 +10,18 @@ namespace ubisum {
 
 // Reads one record of a fixed layout.
 template <typename T>
-CrashCounterLoad::Outcome readRecord(esp_err_t nvsStatus, const char* key, T& out, esp_err_t& code)
+LoadOutcome readRecord(esp_err_t nvsStatus, const char* key, T& out, esp_err_t& code)
 {
     code = nvsStatus;
     if (code != ESP_OK)
-        return CrashCounterLoad::Outcome::Failed;
+        return LoadOutcome::Failed;
     NvsHandle h(nvsStatus, NVS_READONLY);
     code = h.status();
     // The namespace is created by the first write: before it, a clean chip.
     if (code == ESP_ERR_NVS_NOT_FOUND)
-        return CrashCounterLoad::Outcome::Absent;
+        return LoadOutcome::Absent;
     if (code != ESP_OK)
-        return CrashCounterLoad::Outcome::Failed;
+        return LoadOutcome::Failed;
     size_t length = sizeof(T);
     code = nvs_get_blob(h.get(), key, &out, &length);
     return NvsReadMapper::fromRead(code, length, sizeof(T));

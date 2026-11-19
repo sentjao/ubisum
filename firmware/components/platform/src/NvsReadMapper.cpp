@@ -3,17 +3,17 @@
 
 namespace ubisum {
 
-CrashCounterLoad::Outcome NvsReadMapper::fromRead(esp_err_t code, size_t length, size_t expected)
+LoadOutcome NvsReadMapper::fromRead(esp_err_t code, size_t length, size_t expected)
 {
     if (code == ESP_OK && length == expected)
-        return CrashCounterLoad::Outcome::Found;
+        return LoadOutcome::Found;
     // A record of our older layout: a shorter one reads with ESP_OK, a longer
     // one does not fit the buffer, another type does not match.
     if (code == ESP_OK || code == ESP_ERR_NVS_INVALID_LENGTH || code == ESP_ERR_NVS_TYPE_MISMATCH)
-        return CrashCounterLoad::Outcome::Absent;
+        return LoadOutcome::Absent;
     if (code == ESP_ERR_NVS_NOT_FOUND)
-        return CrashCounterLoad::Outcome::Absent;
-    return CrashCounterLoad::Outcome::Failed;
+        return LoadOutcome::Absent;
+    return LoadOutcome::Failed;
 }
 
 } // namespace ubisum

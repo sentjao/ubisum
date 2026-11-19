@@ -9,19 +9,19 @@ constexpr const char* kCrashCounterKey = "crashguard";
 
 } // namespace
 
-CrashCounterLoad NvsCrashCounterStore::load()
+LoadResult<CrashGuardData> NvsCrashCounterStore::load()
 {
     CrashGuardData d;
     esp_err_t code = ESP_OK;
     switch (readRecord(nvsStatus_, kCrashCounterKey, d, code)) {
-        case CrashCounterLoad::Outcome::Found:
-            return CrashCounterLoad::found(d);
-        case CrashCounterLoad::Outcome::Absent:
-            return CrashCounterLoad::absent();
-        case CrashCounterLoad::Outcome::Failed:
-            return CrashCounterLoad::failed(code);
+        case LoadOutcome::Found:
+            return LoadResult<CrashGuardData>::found(d);
+        case LoadOutcome::Absent:
+            return LoadResult<CrashGuardData>::absent();
+        case LoadOutcome::Failed:
+            return LoadResult<CrashGuardData>::failed(code);
     }
-    return CrashCounterLoad::failed(code);
+    return LoadResult<CrashGuardData>::failed(code);
 }
 
 int32_t NvsCrashCounterStore::save(const CrashGuardData& d)

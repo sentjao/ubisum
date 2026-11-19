@@ -10,7 +10,7 @@ class NvsCrashCounterStore : public ICrashCounterStore {
 public:
     explicit NvsCrashCounterStore(esp_err_t nvsStatus) : nvsStatus_(nvsStatus) {}
 
-    CrashCounterLoad load() override;
+    LoadResult<CrashGuardData> load() override;
     // 0 only after the commit.
     int32_t save(const CrashGuardData& d) override;
 
