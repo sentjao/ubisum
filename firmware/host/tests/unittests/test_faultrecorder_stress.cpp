@@ -132,7 +132,20 @@ TEST(FaultRecorderStress, ConcurrentRecordsFreezesAndAcksLoseNothing)
     // The breadcrumb's own struct is intact (single writer).
     EXPECT_EQ(crumb.magic, FaultRecorder::kCrumbMagic);
 
-    // The flag still works after the storm.
+    // The flag still works after the storm. Only a new row rings, so the last
+    // report is sent and acknowledged first: a table left full of rows not yet
+    // acknowledged would put the fault into the overflow, which rings no more.
+    const FaultReportSnapshot last = fr.freezeForReport();
+    std::vector<uint32_t> lastIds;
+    for (uint8_t i = 0; i < last.rowCount; ++i)
+    {
+        lastIds.push_back(last.rows[i].faultId);
+    }
+    if (last.accumulatorsId != 0)
+    {
+        lastIds.push_back(last.accumulatorsId);
+    }
+    fr.markReported(last.recordId, lastIds);
     port.take();
     fr.record(FaultKind::SourceLimit, 0);
     EXPECT_TRUE(port.nonEmpty());
