@@ -5,6 +5,7 @@
 #include "core/loop/IServiceTimers.h"
 #include "core/loop/OpToken.h"
 #include "core/loop/OperationKind.h"
+#include "core/loop/ServiceStart.h"
 #include "core/loop/ServiceTimer.h"
 #include <cstdint>
 #include <functional>
@@ -22,10 +23,11 @@ public:
     {
     }
     std::optional<uint64_t> periodUs;
-    bool armOnStart = false;  // The reset path: the service arms its job when it starts.
+    bool armOnRecovery = false;  // On the recovery path the service arms its job when it starts.
     bool order = false;  // The order bit (spec 5.8 p. 8).
     int  measurements = 0;
     std::function<void()> onStarted;   // Optional: told when the service starts.
+    std::optional<ServiceStart> started;   // What its start told it.
     std::function<void()> onDue;       // Optional: told when its job comes due.
 
     void onServiceTimerDue(ServiceTimer) override {
@@ -52,12 +54,13 @@ public:
     }
 
 protected:
-    void onStart() override {
+    void onStart(const ServiceStart& s) override {
+        started = s;
         if (onStarted)
         {
             onStarted();
         }
-        if (armOnStart && periodUs)
+        if (s.recover && armOnRecovery && periodUs)
         {
             timers_.arm(ServiceTimer::BatteryCheck, *periodUs);
         }

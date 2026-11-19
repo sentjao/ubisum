@@ -13,10 +13,10 @@ ActivitySource::~ActivitySource()
     registry_.remove(*this);
 }
 
-void ActivitySource::start() {
+void ActivitySource::start(const ServiceStart& s) {
     if (!registry_.add(*this))
         return;  // Refused and recorded: a source the loop cannot see must not run (P5).
-    onStart();
+    onStart(s);
 }
 
 bool ActivitySource::busy() const {

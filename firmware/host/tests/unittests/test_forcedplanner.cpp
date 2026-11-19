@@ -41,7 +41,7 @@ TEST(ForcedPlanner, AwakeInPositionWhileBusy) {
     f.machine.st = State::Guard;
     HostLock busyLock;
     TestSource busy{f.rig.deps, busyLock};
-    busy.start();
+    busy.start({});
     busy.run(OperationKind::Session, /*guard*/ 1'000'000'000'000ULL, [&](OpToken) {  // far off
         EXPECT_FALSE(f.planner.plan(0).has_value());
         auto p = f.planner.plan(kMaxAwakeInPositionUs);
@@ -79,7 +79,7 @@ TEST(ForcedPlanner, InPositionCeilingCountsFromTheEntryHere) {
     EXPECT_FALSE(f.planner.plan(entered).has_value());
     HostLock busyLock;
     TestSource busy{f.rig.deps, busyLock};           // busy: the idle limit stays out of it
-    busy.start();
+    busy.start({});
     busy.run(OperationKind::Session, /*guard*/ 1'000'000'000'000ULL, [&](OpToken) {
         f.machine.st = State::Guard;
         f.machine.mv = Movement::Stopped;
@@ -179,7 +179,7 @@ TEST(ForcedPlanner, StuckOperationBecomesForced) {
     f.machine.st = State::Trip;                       // Trip has no awake limits
     HostLock sLock;
     TestSource s{f.rig.deps, sLock};
-    s.start();
+    s.start({});
     s.run(OperationKind::CellScan, 100, [&](OpToken) {
         f.reg.checkGuards(100);                       // marks timed out
         auto p = f.planner.plan(100 + kOperationGraceUs);
@@ -193,7 +193,7 @@ TEST(ForcedPlanner, PlanIsReadOnly) {
     f.machine.st = State::Guard;
     HostLock sLock;
     TestSource s{f.rig.deps, sLock};
-    s.start();
+    s.start({});
     s.run(OperationKind::KeySearch, 100, [&](OpToken) {
         f.planner.plan(1000);       // past the operation's deadline
         f.planner.plan(1000);
@@ -218,7 +218,7 @@ TEST(ForcedPlanner, WarnedOperationWaitsForGraceEnd) {
     f.machine.st = State::Trip;                       // no awake limits
     HostLock sLock;
     TestSource s{f.rig.deps, sLock};
-    s.start();
+    s.start({});
     s.run(OperationKind::CellScan, 100, [&](OpToken) {
         f.reg.checkGuards(100);
         f.planner.plan(200);

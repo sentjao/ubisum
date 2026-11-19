@@ -26,13 +26,13 @@
 #include "platform/EspWakeSignal.h"
 #include "platform/EspWatchdog.h"
 #include "platform/LogCoreTrace.h"
+#include "platform/NvsBindingStore.h"
 #include "platform/NvsCrashCounterStore.h"
 #include "platform/NvsRecordLifeCounter.h"
 #include "platform/NvsSnapshotStore.h"
 #include "platform/PlatformLine.h"
 #include "platform/RtcRetainedStore.h"
 #include "sdkconfig.h"
-#include "stubs/AlwaysBoundStub.h"
 #include "stubs/BatteryJobOwnerStub.h"
 #include "stubs/CommPolicyStub.h"
 #include "stubs/CommandReplyStub.h"
@@ -46,6 +46,7 @@
 #include "stubs/PowerStatusStub.h"
 #include "stubs/RadioPowerStub.h"
 #include "stubs/ReplyDeliveryStub.h"
+#include "stubs/SelfBindingStub.h"
 #include "stubs/TamperMonitorStub.h"
 #include <array>
 #include <new>
@@ -114,7 +115,7 @@ extern "C" void app_main()
     static NvsRecordLifeCounter recordLives{nvsStatus, log};
     static EspRandomSource      random;
     static EspChipStartReasons  chip;
-    static NvsCrashCounterStore crashCounter{nvsStatus};
+    static NvsCrashCounterStore crashCounter{nvsStatus, log};
     static LogCoreTrace         trace{log};
     static EspWatchdog          watchdog{log};
 
@@ -132,14 +133,15 @@ extern "C" void app_main()
                   portLocks[4], portLocks[5], portLocks[6], portLocks[7], faultRecordSection}};
 
     // The services, built on it. For now all of them are stubs but the stores.
+    static NvsBindingStore     bindingStore{nvsStatus, log};
     static EspMutex            bindingLock{"binding"};
-    static AlwaysBoundStub     binding{infra.activityDeps(), bindingLock, infra.bindingPort()};
+    static SelfBindingStub     binding{infra.activityDeps(), bindingLock, infra.bindingPort(), bindingStore, log};
     static EspMutex            batteryJobLock{"battery job"};
     static BatteryJobOwnerStub batteryJob{infra.activityDeps(), batteryJobLock};
     static PowerStatusStub     power;
     static RadioPowerStub      radio{watchdog};
 
-    static NvsSnapshotStore  snapshots{nvsStatus, log};
+    static NvsSnapshotStore  snapshots{nvsStatus, log, infra.faultSink()};
     static RtcRetainedStore  retainedStore{retained};
     static OutboxStub        outbox{log};
     static MotionSensorStub  sensor{log};
@@ -163,7 +165,8 @@ extern "C" void app_main()
     // The upper layer: the machine and the loop. The services start in this
     // order.
     static std::array<ActivitySource*, 2> startOrder{&batteryJob, &binding};
-    static CoreAssembly core{infra, services, LoopSeams{power, watchdog, radio, delivery, config, ota}, startOrder};
+    static CoreAssembly core{infra, services, LoopSeams{power, watchdog, radio, delivery, config, ota}, binding,
+                             startOrder};
     static EspDeepSleep sleep{core.lastSleepCheck(), clock, log};
 
     // A plan back from the start is safe mode: sleep at once. A safe-mode

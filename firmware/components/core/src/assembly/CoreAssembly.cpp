@@ -1,4 +1,9 @@
 #include "core/assembly/CoreAssembly.h"
+#include "core/Event.h"
+#include "core/StoreErrorCodes.h"
+#include "core/Types.h"
+#include "core/loop/FaultKind.h"
+#include "core/loop/ServiceStart.h"
 #include <cstdio>
 
 namespace ubisum {
@@ -50,10 +55,11 @@ Seconds secondsOf(uint64_t us)
 } // namespace
 
 CoreAssembly::CoreAssembly(CoreInfrastructure& infra, const Services& machineServices, const LoopSeams& seams,
-                           std::span<ActivitySource* const> services)
+                           const IBindingView& binding, std::span<ActivitySource* const> services)
     : infra_(infra),
       machineServices_(machineServices),
       seams_(seams),
+      binding_(binding),
       services_(services),
       forcedSleepState_(infra_.memory().forcedSleep),
       startFactsReader_(infra_.platform().chip, infra_.memory().forcedSleep),
@@ -82,6 +88,19 @@ void CoreAssembly::logStartFacts()
                               resetReasonName(facts_.resetReason), wake, static_cast<unsigned>(i[0]),
                               static_cast<unsigned>(i[1]), static_cast<unsigned>(i[2]), static_cast<unsigned>(i[3]),
                               facts_.imagePendingVerify ? " waiting to be confirmed" : "", rtc.whole, rtc.millis);
+}
+
+void CoreAssembly::logBreadcrumbAtReset()
+{
+    const std::optional<BreadcrumbAtReset> crumb = infra_.faultRecord().breadcrumbAtReset();
+    if (!crumb)
+        return;
+    // Written by this image from its own enumerations, so each value fits.
+    machineServices_.log.warn(kTag, "hang at: event %s, state %s, movement %s, power %s",
+                              eventName(static_cast<EventType>(crumb->eventType)),
+                              stateName(static_cast<State>(crumb->state)),
+                              movementName(static_cast<Movement>(crumb->movement)),
+                              powerModeName(static_cast<PowerMode>(crumb->power)));
 }
 
 void CoreAssembly::logCrashGuard(const CrashGuardDecision& decision)
@@ -128,36 +147,55 @@ SleepPlan CoreAssembly::enterSafeMode()
     return plan;
 }
 
+bool CoreAssembly::isRecoveryPath(const LoadResult<MachineSnapshot>& snapshot) const
+{
+    if (facts_.kind == StartKind::ColdOrReset)
+        return true;
+    const bool hasPosition = snapshot.outcome() == LoadOutcome::Found && snapshot.value()->position.has_value();
+    return !hasPosition;
+}
+
 std::optional<SleepPlan> CoreAssembly::start()
 {
     facts_ = startFactsReader_.read();
     logStartFacts();
     infra_.faultRecord().initialize(facts_);
+    logBreadcrumbAtReset();
     const CrashGuardDecision decision = crashGuard_.onStart(facts_);
     logCrashGuard(decision);
     if (decision.safeMode)
         return enterSafeMode();
 
-    if (facts_.kind == StartKind::ColdOrReset)
+    const LoadResult<MachineSnapshot> snapshot = machineServices_.snapshots.load();
+    const bool recover = isRecoveryPath(snapshot);
+    // A store that cannot be read has recorded its own loss with its code.
+    if (snapshot.outcome() == LoadOutcome::Absent && binding_.isBound())
+    {
+        infra_.faultSink().record(FaultKind::SnapshotLost, kStoreRecordNotFound);
+    }
+
+    if (recover)
     {
         infra_.timers().clearOnResetPath();
         forcedSleepState_.clearMark();
     }
+    const ServiceStart serviceStart{recover, facts_.wake};
     for (ActivitySource* service : services_)
     {
-        service->start();
+        service->start(serviceStart);
     }
     infra_.timers().start();
-    if (facts_.kind == StartKind::ColdOrReset)
+    if (recover)
     {
         infra_.faultPort().clear();
     }
 
+    // The physical reason is kept: the machine tells it in the HELLO.
     StartInfo info;
-    info.kind = facts_.kind;
+    info.kind = recover ? StartKind::ColdOrReset : StartKind::DeepSleepWake;
     info.resetReason = facts_.resetReason;
-    machine_.start(info, machineServices_.snapshots.load());
-    if (facts_.kind == StartKind::DeepSleepWake)
+    machine_.start(info, snapshot.value());
+    if (!recover)
     {
         infra_.faultRecord().announceUrgentFaultLostInSleep();
     }

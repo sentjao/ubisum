@@ -1,6 +1,9 @@
 #pragma once
+#include "core/IBindingView.h"
 #include "core/IConfigIntake.h"
 #include "core/IOtaIntake.h"
+#include "core/LoadResult.h"
+#include "core/MachineSnapshot.h"
 #include "core/Services.h"
 #include "core/StateMachine.h"
 #include "core/assembly/CoreInfrastructure.h"
@@ -45,10 +48,11 @@ struct LoopSeams {
 // order the board runs.
 class CoreAssembly {
 public:
+    // `binding`: asked once at the start, before the services start.
     // `services`: the services with operations, in the order they start. The
     // array is the caller's and must outlive this object.
     CoreAssembly(CoreInfrastructure& infra, const Services& machineServices, const LoopSeams& seams,
-                 std::span<ActivitySource* const> services);
+                 const IBindingView& binding, std::span<ActivitySource* const> services);
 
     CoreAssembly(const CoreAssembly&) = delete;
     CoreAssembly& operator=(const CoreAssembly&) = delete;
@@ -56,21 +60,26 @@ public:
     // The start order, up to the first pass of the loop:
     //   1. the facts of this start, read once, and a line with them in the log
     //      before any decision: in a fault loop it is the line most needed;
-    //   2. the fault record (every source of faults starts after it);
+    //   2. the fault record (every source of faults starts after it); a line
+    //      with the breadcrumb, when a hang left one;
     //   3. the crash guard: counts the fault, writes the count if it changed;
-    //      on a fault loop the start ends here with the safe-mode plan: the
-    //      radio is switched off, the pause grows with the faults in a row,
-    //      the forced-sleep mark is set last;
-    //   4. on the recovery path, the timer table is cleared and the
+    //      on a fault loop the start ends here with the safe-mode plan, and
+    //      the snapshot is not read: the radio is switched off, the pause
+    //      grows with the faults in a row, the forced-sleep mark is set last;
+    //   4. the snapshot is read and the path chosen: the recovery path after
+    //      a chip reset, or when the snapshot holds no usable position;
+    //      otherwise the deep-sleep wake goes on where it slept. No snapshot
+    //      on a bound device is a lost snapshot and is recorded as one;
+    //   5. on the recovery path, the timer table is cleared and the
     //      forced-sleep mark taken off;
-    //   5. the services, in the given order;
-    //   6. the timer service, last among the services: it hands expired jobs
+    //   6. the services, in the given order, each told the path and the wake;
+    //   7. the timer service, last among the services: it hands expired jobs
     //      to their owners, which must be running by then;
-    //   7. on the recovery path, the flag of the fault port is taken off: the
+    //   8. on the recovery path, the flag of the fault port is taken off: the
     //      faults recorded so far go with the HELLO, as the restore arms no
     //      report;
-    //   8. the state machine, from the stored snapshot;
-    //   9. after a deep sleep, an urgent fault the sleep cut off is told again.
+    //   9. the state machine, from the snapshot, started as the path says;
+    //  10. on the wake path, an urgent fault the sleep cut off is told again.
     //
     // A plan back means safe mode: the caller puts the device to sleep at
     // once and the loop never runs. No plan: run the loop.
@@ -91,6 +100,7 @@ private:
     CoreInfrastructure&                    infra_;
     const Services                         machineServices_;   // A copy: the argument is usually a temporary.
     const LoopSeams                        seams_;
+    const IBindingView&                    binding_;
     const std::span<ActivitySource* const> services_;
 
     ForcedSleepState    forcedSleepState_;
@@ -105,8 +115,10 @@ private:
     LastSleepCheck      lastSleepCheck_;
 
     void logStartFacts();
+    void logBreadcrumbAtReset();
     void logCrashGuard(const CrashGuardDecision& decision);
     SleepPlan enterSafeMode();
+    bool isRecoveryPath(const LoadResult<MachineSnapshot>& snapshot) const;
 };
 
 } // namespace ubisum

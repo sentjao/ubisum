@@ -7,12 +7,14 @@
 #include "core/loop/ILock.h"
 #include "core/loop/OpToken.h"
 #include "core/loop/OperationKind.h"
+#include "core/loop/ServiceStart.h"
 #include "core/loop/ports/IKeySearchEvents.h"
 #include <gtest/gtest.h>
 #include <condition_variable>
 #include <cstdint>
 #include <functional>
 #include <mutex>
+#include <optional>
 
 namespace ubisum::fakes {
 
@@ -48,6 +50,7 @@ public:
     AuthOp order() const { return order_; }
 
     std::function<void()> onStarted;   // Optional: told when the service starts.
+    std::optional<ServiceStart> started;   // What its start told it.
 
     // The service answers the current order.
     void answerFound(KeyKind kind = KeyKind::Token, KeyId keyId = 7) {
@@ -85,7 +88,8 @@ public:
     }
 
 protected:
-    void onStart() override {
+    void onStart(const ServiceStart& s) override {
+        started = s;
         if (onStarted)
         {
             onStarted();

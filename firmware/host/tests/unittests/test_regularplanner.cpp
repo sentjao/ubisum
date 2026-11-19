@@ -59,7 +59,7 @@ TEST(RegularPlanner, BlockedByPortsBusyOrPolicy) {
     {
         Fix f;
         HostLock sLock;
-        TestSource s{f.rig.deps, sLock}; s.start();
+        TestSource s{f.rig.deps, sLock}; s.start({});
         bool planned = true;
         s.run(OperationKind::KeySearch, 1'000'000, [&](OpToken) { planned = f.planner.plan(kBase).has_value(); });
         EXPECT_FALSE(planned);
@@ -85,7 +85,7 @@ TEST(RegularPlanner, BusyIsReadBeforeTheDeadline) {
     Fix f;
     bool busyReadFirst = false;
     HostLock sLock;
-    TestSource s{f.rig.deps, sLock}; s.start();
+    TestSource s{f.rig.deps, sLock}; s.start({});
     f.timers.onRead = [&] { busyReadFirst = true; };
     s.run(OperationKind::BatteryCheck, 1'000'000, [&](OpToken) { f.planner.plan(kBase); });
     EXPECT_FALSE(busyReadFirst);         // busy stopped it before the deadline was read
@@ -109,7 +109,7 @@ TEST(RegularPlanner, NoMomentWhileSomethingBusy) {
     Fix f;
     f.timers.next = kBase - 1;           // in the past
     HostLock ownerLock;
-    TestSource owner{f.rig.deps, ownerLock}; owner.start();
+    TestSource owner{f.rig.deps, ownerLock}; owner.start({});
     std::optional<uint64_t> moment = 0;
     owner.run(OperationKind::Session, 120'000'000, [&](OpToken) { moment = f.planner.nextCheckTimeout(kBase); });
     EXPECT_FALSE(moment.has_value());

@@ -18,7 +18,7 @@ TEST(Activity, BusyOnlyInsideTheBody) {
     ActivityRig r;
     HostLock sLock;
     TestSource s{r.deps, sLock};
-    s.start();
+    s.start({});
     EXPECT_FALSE(s.busy());
     bool busyInside = false;
     s.run(OperationKind::KeySearch, 100, [&](OpToken t) {
@@ -34,7 +34,7 @@ TEST(Activity, EarlyReturnFromBodyStillEndsTheOperation) {
     ActivityRig r;
     HostLock sLock;
     TestSource s{r.deps, sLock};
-    s.start();
+    s.start({});
     bool consumed = false;         // e.g. consume() == false (not const: MSVC C4127)
     bool afterReturn = false;
     s.run(OperationKind::BatteryCheck, 100, [&](OpToken) {
@@ -54,7 +54,7 @@ TEST(Activity, StartAndEndOfOperationRing)
     ActivityRig r;
     HostLock sLock;
     TestSource s{r.deps, sLock};
-    s.start();
+    s.start({});
     const int before = r.wake.ringCount;
     int insideBody = -1;
     s.run(OperationKind::BatteryCheck, 100, [&](OpToken)
@@ -69,7 +69,7 @@ TEST(Activity, StartRegistersThenCallsOnStart) {
     ActivityRig r;
     HostLock sLock;
     TestSource s{r.deps, sLock};
-    s.start();
+    s.start({});
     EXPECT_EQ(s.startCount, 1);
     bool seenBusy = false;
     s.run(OperationKind::KeySearch, 100, [&](OpToken) { seenBusy = r.reg.anyBusy(); });
@@ -82,8 +82,8 @@ TEST(Activity, DoubleRegistrationIsAContractViolation) {
     ActivityRig r;
     HostLock sLock;
     TestSource s{r.deps, sLock};
-    s.start();
-    s.start();
+    s.start({});
+    s.start({});
     EXPECT_EQ(r.faults.countContract(ContractViolationKind::DoubleRegistration), 1);
     EXPECT_FALSE(r.reg.anyBusy());   // the list is not a ring: this returns
 }
@@ -94,9 +94,9 @@ TEST(Activity, RegistrationAfterLoopStartIsRefused) {
     ActivityRig r;
     HostLock earlyLock, lateLock;
     TestSource early{r.deps, earlyLock}, late{r.deps, lateLock};
-    early.start();
+    early.start({});
     r.reg.markLoopStarted();
-    late.start();
+    late.start({});
     EXPECT_EQ(r.faults.countContract(ContractViolationKind::RegistrationAfterLoopStart), 1);
     bool seen = true;
     late.run(OperationKind::KeySearch, 100, [&](OpToken) { seen = r.reg.anyBusy(); });
@@ -107,7 +107,7 @@ TEST(Activity, CheckGuardsWarnsOnceAndRecordsTheKind) {
     ActivityRig r;
     HostLock sLock;
     TestSource s{r.deps, sLock};
-    s.start();
+    s.start({});
     s.run(OperationKind::KeySearch, 100, [&](OpToken t) {
         r.reg.checkGuards(50);                       // before the deadline
         EXPECT_EQ(s.timeoutCount, 0);
@@ -128,7 +128,7 @@ TEST(Activity, NewOperationWarnsAgainAndOldTokenIsNotCancelled) {
     ActivityRig r;
     HostLock sLock;
     TestSource s{r.deps, sLock};
-    s.start();
+    s.start({});
     OpToken first;
     s.run(OperationKind::GnssFix, 100, [&](OpToken t) { first = t; r.reg.checkGuards(150); });
     r.clock.now = 300;
@@ -146,7 +146,7 @@ TEST(Activity, StuckOperationAfterGrace) {
     ActivityRig r;
     HostLock sLock;
     TestSource s{r.deps, sLock};
-    s.start();
+    s.start({});
     s.run(OperationKind::CellScan, 100, [&](OpToken) {
         EXPECT_FALSE(r.reg.stuckOperation(100 + kOperationGraceUs).has_value());  // not warned yet
         r.reg.checkGuards(100);
@@ -164,7 +164,7 @@ TEST(Activity, NextGuardCheckIsDeadlineThenGrace) {
     ActivityRig r;
     HostLock aLock, bLock;
     TestSource a{r.deps, aLock}, b{r.deps, bLock};
-    a.start(); b.start();
+    a.start({}); b.start({});
     EXPECT_FALSE(r.reg.nextGuardCheck().has_value());
     a.run(OperationKind::GnssFix, 500, [&](OpToken) {
         b.run(OperationKind::Session, 300, [&](OpToken) {
@@ -181,7 +181,7 @@ TEST(Activity, RequestCancelReachesRunningOperationAndPendingOrder) {
     ActivityRig r;
     HostLock sLock;
     TestSource s{r.deps, sLock};
-    s.start();
+    s.start({});
     s.requestCancel();                               // nothing running: only the order
     EXPECT_EQ(s.cancelOrderCount, 1);
     s.run(OperationKind::KeySearch, 100, [&](OpToken t) {
@@ -201,7 +201,7 @@ TEST(ActivityDeathTest, NestedOperationAsserts) {
         ActivityRig r;
         HostLock sLock;
         TestSource s{r.deps, sLock};
-        s.start();
+        s.start({});
         s.run(OperationKind::MotionRead, 100, [&](OpToken)
         {
             s.run(OperationKind::PmuRead, 100, [](OpToken) {});
@@ -225,8 +225,8 @@ TEST(Activity, DoubleStartCallsOnStartOnce)
     ActivityRig r;
     HostLock sLock;
     TestSource s{r.deps, sLock};
-    s.start();
-    s.start();
+    s.start({});
+    s.start({});
     EXPECT_EQ(s.startCount, 1);
     EXPECT_EQ(r.faults.countContract(ContractViolationKind::DoubleRegistration), 1);
 }
@@ -237,7 +237,7 @@ TEST(Activity, LateStartDoesNotStartTheSource)
     HostLock lateLock;
     TestSource late{r.deps, lateLock};
     r.reg.markLoopStarted();
-    late.start();
+    late.start({});
     EXPECT_EQ(late.startCount, 0);
     EXPECT_EQ(r.faults.countContract(ContractViolationKind::RegistrationAfterLoopStart), 1);
 }
@@ -252,7 +252,7 @@ TEST(ActivityThreads, StartRacingTheLoopStartIsAddedOrRefused)
         ActivityRig r;
         HostLock sLock;
         TestSource s{r.deps, sLock};
-        std::thread starter([&] { s.start(); });
+        std::thread starter([&] { s.start({}); });
         r.reg.markLoopStarted();
         starter.join();
 
@@ -273,7 +273,7 @@ TEST(Activity, DestroyedSourceLeavesTheRegistry)
     ActivityRig r;
     HostLock sLock;
     auto s = std::make_unique<TestSource>(r.deps, sLock);
-    s->start();
+    s->start({});
     s.reset();
     EXPECT_FALSE(r.reg.anyBusy());
     EXPECT_FALSE(r.reg.nextGuardCheck().has_value());
@@ -287,7 +287,7 @@ TEST(Activity, DestructionAfterLoopStartIsAContractViolation)
     ActivityRig r;
     HostLock sLock;
     auto s = std::make_unique<TestSource>(r.deps, sLock);
-    s->start();
+    s->start({});
     r.reg.markLoopStarted();
     s.reset();
     EXPECT_EQ(r.faults.countContract(ContractViolationKind::DestroyedAfterLoopStart), 1);
@@ -302,7 +302,7 @@ TEST(Activity, GraceCountsFromTheWarningNotFromTheDeadline)
     ActivityRig r;
     HostLock sLock;
     TestSource s{r.deps, sLock};
-    s.start();
+    s.start({});
     constexpr uint64_t kLimit = 2'000'000;              // deadline = 2 s (clock at 0)
     constexpr uint64_t kLate  = kLimit + 6'000'000;      // first look: 8 s
     s.run(OperationKind::CellScan, kLimit, [&](OpToken t)
@@ -325,7 +325,7 @@ TEST(Activity, GuardLatenessIsNoted)
     ActivityRig r;
     HostLock sLock;
     TestSource s{r.deps, sLock};
-    s.start();
+    s.start({});
     s.run(OperationKind::CellScan, 2'000'000, [&](OpToken)
     {
         r.reg.checkGuards(8'000'000);
@@ -341,7 +341,7 @@ TEST(Activity, OwnerCancelDoesNotStartTheGrace)
     ActivityRig r;
     HostLock sLock;
     TestSource s{r.deps, sLock};
-    s.start();
+    s.start({});
     s.run(OperationKind::GnssFix, 100'000'000, [&](OpToken)
     {
         s.requestCancel();
@@ -356,7 +356,7 @@ TEST(Activity, OperationsStartedCountsEveryEntry)
     ActivityRig r;
     HostLock sLock;
     TestSource s{r.deps, sLock};
-    s.start();
+    s.start({});
     EXPECT_EQ(s.operationsStarted(), 0u);
     s.run(OperationKind::KeySearch, 100, [](OpToken) {});
     s.run(OperationKind::KeySearch, 100, [](OpToken) {});

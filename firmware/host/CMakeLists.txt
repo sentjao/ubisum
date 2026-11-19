@@ -130,6 +130,17 @@ target_include_directories(platform_mappers PUBLIC ${PLATFORM_DIR}/include ${CMA
 target_link_libraries(platform_mappers PUBLIC core)
 target_compile_options(platform_mappers PRIVATE ${UBISUM_WARNINGS})
 
+# The platform's NVS stores, built on the host against the declarations in
+# espshim; the store tests link the fake NVS (fakes/platform/FakeNvsApi.cpp)
+# that defines the NVS functions.
+add_library(platform_nvs
+    ${PLATFORM_DIR}/src/NvsBindingStore.cpp
+    ${PLATFORM_DIR}/src/NvsCrashCounterStore.cpp
+    ${PLATFORM_DIR}/src/NvsSnapshotStore.cpp
+)
+target_link_libraries(platform_nvs PUBLIC platform_mappers)
+target_compile_options(platform_nvs PRIVATE ${UBISUM_WARNINGS})
+
 # The loop stress tests use std::thread.
 find_package(Threads REQUIRED)
 
@@ -174,13 +185,17 @@ add_executable(ubisum_tests
     tests/integrationtests/test_processes.cpp
     tests/integrationtests/test_loopstories.cpp
     tests/integrationtests/test_startorder.cpp
+    tests/integrationtests/test_startpath.cpp
     # The platform's mappers, without ESP-IDF.
     tests/platformtests/test_mappers.cpp
+    # The platform's NVS stores over a fake NVS.
+    tests/platformtests/test_nvsstores.cpp
+    fakes/platform/FakeNvsApi.cpp
 )
 target_include_directories(ubisum_tests PRIVATE fakes tests/unittests)
 # White-box tests of the dispatch (test_dispatch.cpp) see the core's private headers.
 target_include_directories(ubisum_tests PRIVATE ${CORE_DIR}/src)
-target_link_libraries(ubisum_tests PRIVATE core platform_mappers GTest::gtest_main Threads::Threads)
+target_link_libraries(ubisum_tests PRIVATE core platform_mappers platform_nvs GTest::gtest_main Threads::Threads)
 target_compile_options(ubisum_tests PRIVATE ${UBISUM_WARNINGS})
 
 include(GoogleTest)

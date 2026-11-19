@@ -67,7 +67,7 @@ struct Fix {
 
     Fix() {
         ts.bindOwner(ServiceTimer::BatteryCheck, owner, owner);
-        owner.start();
+        owner.start({});
         ts.clearOnResetPath();
         ts.start();
     }
@@ -362,7 +362,7 @@ TEST(TimerService, StartLaysOutWhatExpiredDuringSleep) {
     HostLock ownerLock;
     JobOwner owner{r.deps, ownerLock, ts};
     ts.bindOwner(ServiceTimer::BatteryCheck, owner, owner);
-    owner.start();
+    owner.start({});
     ts.start();                                      // last among the services (J10)
     EXPECT_TRUE(port.contains(TimerType::Heartbeat));
     EXPECT_EQ(owner.due, 1);
@@ -562,7 +562,7 @@ struct ThreadedFix {
     ThreadedFix()
     {
         ts.bindOwner(ServiceTimer::BatteryCheck, owner, owner);
-        owner.start();
+        owner.start({});
         ts.clearOnResetPath();
         ts.start();
     }

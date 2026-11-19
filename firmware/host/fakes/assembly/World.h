@@ -19,8 +19,9 @@ namespace ubisum::fakes {
 struct World {
     CallJournal       journal;
     FakeLoopClock     clock;
-    // NVS: survives everything.
+    // NVS: survives everything. The binding service's flag: a binding kept.
     FakeSnapshotStore nvs{journal};
+    bool              bound = false;
     // RTC memory: survives a deep sleep, lost on a reset.
     TimerTableData    rtc;
     FakeRetainedStore retained;

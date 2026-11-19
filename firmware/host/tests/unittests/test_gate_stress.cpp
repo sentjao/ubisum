@@ -65,7 +65,7 @@ public:
     std::mutex m;
     std::set<uint32_t> started, warned;
 protected:
-    void onStart() override {}
+    void onStart(const ServiceStart&) override {}
     void onOperationTimeout(OpToken t, OperationKind) override {
         std::lock_guard<std::mutex> g(m);
         warned.insert(t.id);
@@ -79,7 +79,7 @@ TEST(ActivityStress, WarningsNameRunningOperationsOnly) {
     r.clock.now = 1000;
     HostLock srcLock;
     CountingSource src{r.deps, srcLock};
-    src.start();
+    src.start({});
 
     constexpr int kOps = 5000;
     std::atomic<bool> done{false};
@@ -112,7 +112,7 @@ TEST(GateStress, NoFactTouchedWhileTheGateIsClosedForSleep) {
     LastSleepCheck check{r.gate, r.reg, ports, timers, r.clock};
     HostLock srcLock;
     CountingSource src{r.deps, srcLock};
-    src.start();
+    src.start({});
 
     std::atomic<int>  touching{0};
     std::atomic<bool> stop{false};

@@ -20,7 +20,7 @@ Assembly::Options onCharger() {
     Assembly::Options o;
     o.batteryPeriodUs = kPeriod;
     o.externalPower = true;        // on the charger
-    o.armBatteryOnReset = true;    // the power service arms its job on the reset path
+    o.armBatteryOnRecovery = true;    // the power service arms its job on the recovery path
     return o;
 }
 

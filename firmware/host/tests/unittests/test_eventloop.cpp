@@ -188,7 +188,7 @@ TEST(EventLoop, MarksTheLoopStarted) {
     ActivityDeps deps{f.reg, rig.gate, rig.wake, rig.clock};
     HostLock lateLock;
     TestSource late{deps, lateLock};
-    late.start();
+    late.start({});
     EXPECT_EQ(f.faults.countContract(ContractViolationKind::RegistrationAfterLoopStart), 1);
 }
 

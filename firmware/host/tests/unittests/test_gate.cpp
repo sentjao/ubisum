@@ -98,7 +98,7 @@ TEST(SleepGateThreads, OperationAfterCloseWaitsUntilOpen) {
     ActivityDeps     deps{reg, gate, wake, clock};
     HostLock         srcLock;
     TestSource       src{deps, srcLock};
-    src.start();
+    src.start({});
 
     gate.close();
     std::atomic<bool> factTouched{false};
@@ -131,7 +131,7 @@ TEST(SleepGateThreads, OperationStartRingsTheWaitingLoop)
     ActivityDeps       deps{reg, gate, wake, clock};
     HostLock           srcLock;
     TestSource         src{deps, srcLock};
-    src.start();
+    src.start({});
 
     std::thread loop([&] { wake.waitUntil(std::nullopt); });
     while (!wake.waiting)
@@ -175,7 +175,7 @@ TEST(LastSleepCheck, BusySourceCancelsAndReopens) {
     CheckFix f;
     HostLock sLock;
     TestSource s{f.r.deps, sLock};
-    s.start();
+    s.start({});
     bool slept = true;
     s.run(OperationKind::BatteryCheck, 1'000'000, [&](OpToken) {
         slept = f.check.closeAndCheck(regularAt(std::nullopt));

@@ -3,6 +3,7 @@
 #include "core/loop/ILock.h"
 #include "core/loop/OpToken.h"
 #include "core/loop/OperationKind.h"
+#include "core/loop/ServiceStart.h"
 
 #include <cstdint>
 #include <utility>
@@ -20,6 +21,7 @@ public:
     }
 
     int startCount = 0, timeoutCount = 0, cancelOrderCount = 0;
+    ServiceStart lastStart;   // What the last start told this source.
     OpToken       lastTimeoutToken;
     OperationKind lastTimeoutKind = OperationKind::KeySearch;
 
@@ -31,7 +33,10 @@ public:
     bool isCancelRequested(OpToken t) const { return cancelRequested(t); }
 
 protected:
-    void onStart() override { ++startCount; }
+    void onStart(const ServiceStart& s) override {
+        ++startCount;
+        lastStart = s;
+    }
     void onOperationTimeout(OpToken t, OperationKind kind) override {
         ++timeoutCount; lastTimeoutToken = t; lastTimeoutKind = kind;
     }

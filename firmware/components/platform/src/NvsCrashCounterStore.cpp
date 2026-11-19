@@ -13,7 +13,7 @@ LoadResult<CrashGuardData> NvsCrashCounterStore::load()
 {
     CrashGuardData d;
     esp_err_t code = ESP_OK;
-    switch (readRecord(nvsStatus_, kCrashCounterKey, d, code)) {
+    switch (readRecord(nvsStatus_, kCrashCounterKey, d, code, log_)) {
         case LoadOutcome::Found:
             return LoadResult<CrashGuardData>::found(d);
         case LoadOutcome::Absent:

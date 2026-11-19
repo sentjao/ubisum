@@ -4,6 +4,7 @@
 #include "core/loop/IWakeSignal.h"
 #include "core/loop/OpToken.h"
 #include "core/loop/OperationKind.h"
+#include "core/loop/ServiceStart.h"
 #include "core/loop/SleepGate.h"
 #include <etl/intrusive_links.h>
 #include <cassert>
@@ -60,11 +61,12 @@ public:
     ActivitySource& operator=(const ActivitySource&) = delete;
 
     // Template method, sealed (like C# `sealed override`, J7): registers the
-    // source, then calls onStart(). All start() calls happen before the loop
-    // (J16); a forgotten registration cannot happen. A refused registration
-    // (twice, or after the loop started) is recorded and onStart() is NOT
-    // called: a source the loop cannot see must not run (P5).
-    virtual void start() final;
+    // source, then calls onStart() with what the start tells every service.
+    // All start() calls happen before the loop (J16); a forgotten registration
+    // cannot happen. A refused registration (twice, or after the loop started)
+    // is recorded and onStart() is NOT called: a source the loop cannot see
+    // must not run (P5). The base keeps nothing of `s`.
+    virtual void start(const ServiceStart& s) final;
 
     // An operation is running.
     bool busy() const;
@@ -85,7 +87,9 @@ protected:
     // object that does not exist yet (undefined behaviour, [class.cdtor]).
     ActivitySource(const ActivityDeps& deps, IOpLock& lock);
 
-    virtual void onStart() = 0;
+    // The service's own start: check its hardware, put its current state into
+    // its port; on the recovery path, what s.recover asks of it.
+    virtual void onStart(const ServiceStart& s) = 0;
 
     // Runs `body(OpToken)` as one operation guarded for limitUs (spec 12.2).
     template <class Body>

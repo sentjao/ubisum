@@ -72,14 +72,14 @@ struct Rig {
         info.kind = StartKind::ColdOrReset;
         info.resetReason = reason;
         info.brownoutLimitReached = brownoutLimit;
-        sm.start(info, snapshots.load());
+        sm.start(info, snapshots.load().value());
     }
 
     // Deep sleep and wake: RTC memory and the timer table survive.
     void deepSleepWake() {
         StartInfo info;
         info.kind = StartKind::DeepSleepWake;
-        sm.start(info, snapshots.load());
+        sm.start(info, snapshots.load().value());
     }
 
     // --- Events ---

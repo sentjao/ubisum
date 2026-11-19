@@ -20,6 +20,7 @@ idf_component_register(
         "src/EspWakeSignal.cpp"
         "src/EspWatchdog.cpp"
         "src/LogCoreTrace.cpp"
+        "src/NvsBindingStore.cpp"
         "src/NvsCrashCounterStore.cpp"
         "src/NvsRecordLifeCounter.cpp"
         "src/NvsSnapshotStore.cpp"

@@ -20,7 +20,7 @@ using Steps = std::vector<std::string>;
 Assembly::Options batteryJob() {
     Assembly::Options o;
     o.batteryPeriodUs = kBatteryPeriodUs;
-    o.armBatteryOnReset = true;   // the power service arms its job on the reset path
+    o.armBatteryOnRecovery = true;   // the power service arms its job on the recovery path
     return o;
 }
 
@@ -28,31 +28,29 @@ Assembly::Options batteryJob() {
 
 // A new device: the facts of the start are read first. The fault record is
 // empty, so it begins a new life before anything that may record a fault
-// starts: the crash guard is the first. The services start in the given
-// order; the machine comes last.
-TEST(StartOrder, FactsThenFaultRecordThenCrashGuardThenServicesThenMachine) {
+// starts: the crash guard is the first. The snapshot is read before the
+// services, which are told the path it chose; they start in the given order.
+TEST(StartOrder, FactsThenFaultRecordThenCrashGuardThenSnapshotThenServices) {
     World w;
     Assembly a{w, Assembly::fresh(), {}};
     EXPECT_EQ(a.startSteps, (Steps{"start facts read", "fault record: new life", "crash counter read",
-                                   "battery service started", "key search started",
-                                   "machine started from the snapshot"}));
+                                   "snapshot read", "battery service started", "key search started"}));
 }
 
 // A wake from deep sleep with the battery job overdue: the timer service hands
-// the job to its owner only after every service has started, and before the
-// machine starts.
-TEST(StartOrder, TimerServiceAfterTheServicesAndBeforeTheMachine) {
+// the job to its owner only after every service has started.
+TEST(StartOrder, TimerServiceAfterTheServices) {
     World w;
     {
         Assembly a{w, Assembly::resetInfo(ResetReason::PowerOn), batteryJob()};
-        ASSERT_TRUE(a.ts.nextDeadline().has_value());   // the battery job: the only deadline
+        a.toGuard();                                    // a position to wake in
+        ASSERT_TRUE(a.ts.nextDeadline().has_value());
     }
     w.clock.now += kBatteryPeriodUs + kAsmSec;   // asleep past the job's deadline
 
     Assembly b{w, Assembly::deepSleepWake(), batteryJob()};
-    EXPECT_EQ(b.startSteps, (Steps{"start facts read", "crash counter read", "battery service started",
-                                   "key search started", "battery job handed over",
-                                   "machine started from the snapshot"}));
+    EXPECT_EQ(b.startSteps, (Steps{"start facts read", "crash counter read", "snapshot read",
+                                   "battery service started", "key search started", "battery job handed over"}));
 }
 
 // The third panic in a row: the start ends in safe mode before any service or
@@ -99,7 +97,8 @@ TEST(StartOrder, WakeAfterSafeModeIsANormalAttempt) {
     EXPECT_EQ(b.core.startFacts().resetReason, ResetReason::ForcedSleep);
     EXPECT_FALSE(w.forcedSleep.mark);
     EXPECT_EQ(b.core.crashGuard().faultsInRow(), 3);
-    EXPECT_EQ(b.startSteps.back(), "machine started from the snapshot");
+    ASSERT_TRUE(b.battery.started.has_value());
+    EXPECT_TRUE(b.battery.started->recover);
 }
 
 // Faults recorded during the start of the recovery path go with the HELLO:

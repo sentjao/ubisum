@@ -1,4 +1,5 @@
 #pragma once
+#include "core/ILog.h"
 #include "core/loop/ICrashCounterStore.h"
 #include "esp_err.h"
 #include <cstdint>
@@ -8,7 +9,7 @@ namespace ubisum {
 // The crash counter. Read and written only by the crash guard, at the start.
 class NvsCrashCounterStore : public ICrashCounterStore {
 public:
-    explicit NvsCrashCounterStore(esp_err_t nvsStatus) : nvsStatus_(nvsStatus) {}
+    NvsCrashCounterStore(esp_err_t nvsStatus, ILog& log) : nvsStatus_(nvsStatus), log_(log) {}
 
     LoadResult<CrashGuardData> load() override;
     // 0 only after the commit.
@@ -16,6 +17,7 @@ public:
 
 private:
     esp_err_t nvsStatus_;
+    ILog&     log_;
 };
 
 } // namespace ubisum

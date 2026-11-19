@@ -16,7 +16,7 @@ public:
     void onServiceTimerDue(ServiceTimer) override {}
 
 protected:
-    void onStart() override {}
+    void onStart(const ServiceStart&) override {}
 };
 
 } // namespace ubisum

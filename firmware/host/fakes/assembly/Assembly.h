@@ -6,11 +6,11 @@
 // the radio and the services behind the machine's interfaces, the clock.
 //
 // Two lifetimes, as on the board:
-//   - World: what survives -- NVS (the snapshot, the fault record's life
-//     counter) always; RTC memory (the timer table, the retained data, the
-//     forced-sleep mark) through a deep sleep but not a reset; the fault
-//     record (RTC-no-init) through a reset too. The clock and the journal of
-//     the fakes go on too.
+//   - World: what survives -- NVS (the snapshot, the binding flag, the fault
+//     record's life counter) always; RTC memory (the timer table, the
+//     retained data, the forced-sleep mark) through a deep sleep but not a
+//     reset; the fault record (RTC-no-init) through a reset too. The clock
+//     and the journal of the fakes go on too.
 //   - Assembly: one life of app_main, from boot to sleep. RAM: the ports, the
 //     loop, the machine object. A deep sleep or a reset is a new Assembly on
 //     the same World.
@@ -30,6 +30,7 @@
 #include "CommandEvent.h"
 #include "assembly/AssemblyPolicy.h"
 #include "assembly/BatteryService.h"
+#include "assembly/BindingService.h"
 #include "assembly/ConfigService.h"
 #include "assembly/EndOfLifeRecord.h"
 #include "assembly/KeySearchService.h"
@@ -121,9 +122,9 @@ public:
         uint64_t heartbeatUs = FakeCommPolicy::kHeartbeatUs;
         std::optional<uint64_t> batteryPeriodUs;  // Set: the job runs and re-arms.
         bool externalPower = false;
-        // Reset path only: the power service arms its job before the timer
-        // service starts (as test_composition's app_main does).
-        bool armBatteryOnReset = false;
+        // Recovery path only: the power service arms its job before the
+        // timer service starts (as test_composition's app_main does).
+        bool armBatteryOnRecovery = false;
     };
 
     // Boots through the core's own start order (CoreAssembly::start). Before
@@ -140,10 +141,11 @@ public:
         // a fault of the core would.
         faults.forwardTo = &recorder;
         faults.forwardHealthTo = &recorder;
+        w.nvs.faults = &infra.faultSink();
         policy.heartbeatUs = o.heartbeatUs;
         external.external = o.externalPower;
         battery.periodUs = o.batteryPeriodUs;
-        battery.armOnStart = info.kind == StartKind::ColdOrReset && o.armBatteryOnReset;
+        battery.armOnRecovery = o.armBatteryOnRecovery;
 
         ts.bindOwner(ServiceTimer::BatteryCheck, battery, battery);
 
@@ -153,7 +155,7 @@ public:
         battery.onStarted = [this] { startSteps.emplace_back("battery service started"); };
         auth.onStarted = [this] { startSteps.emplace_back("key search started"); };
         battery.onDue = [this] { startSteps.emplace_back("battery job handed over"); };
-        w.nvs.onLoad = [this] { startSteps.emplace_back("machine started from the snapshot"); };
+        w.nvs.onLoad = [this] { startSteps.emplace_back("snapshot read"); };
         w.chip.onRead = [this] { startSteps.emplace_back("start facts read"); };
         w.crashCounter.onLoad = [this] { startSteps.emplace_back("crash counter read"); };
         tellTheChip(info);
@@ -174,6 +176,7 @@ public:
     {
         faults.forwardTo = nullptr;
         faults.forwardHealthTo = nullptr;
+        w.nvs.faults = nullptr;
         endOfLife_.capture();
     }
 
@@ -524,6 +527,8 @@ public:
     KeySearchService  auth{deps, authLock, keyPort, w.journal};
     HostLock          batteryLock;
     BatteryService    battery{deps, batteryLock, ts};
+    HostLock          bindingLock;
+    BindingService    binding{deps, bindingLock, bindingPort, w.bound};
     FakeMotionSensor  sensor{w.journal};
     FakeTamperMonitor tamper{w.journal};
     FakePositioning   positioning{w.journal};
@@ -545,8 +550,9 @@ public:
     FakeWatchdog          watchdog;
     FakeRadioPower        radio;
     ScriptedReplyDelivery delivery;
-    std::array<ActivitySource*, 2> startOrder{&battery, &auth};
-    CoreAssembly core{infra, services, LoopSeams{external, watchdog, radio, delivery, config, ota}, startOrder};
+    std::array<ActivitySource*, 3> startOrder{&battery, &auth, &binding};
+    CoreAssembly core{infra, services, LoopSeams{external, watchdog, radio, delivery, config, ota}, binding,
+                      startOrder};
     StateMachine&        sm = core.machine();
     ForcedSleepState&    forcedState = core.forcedSleepState();
     ForcedSleepPlanner&  forced = core.forcedPlanner();

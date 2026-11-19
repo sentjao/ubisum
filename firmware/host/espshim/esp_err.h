@@ -6,3 +6,6 @@ typedef int esp_err_t;
 
 #define ESP_OK   0
 #define ESP_FAIL -1
+
+// Defined by the fake NVS (host/fakes/platform) for the store tests.
+const char* esp_err_to_name(esp_err_t code);
