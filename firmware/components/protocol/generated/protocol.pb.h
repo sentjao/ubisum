@@ -63,7 +63,8 @@ typedef enum _ubisum_device_protocol_v1_PowerMode {
 typedef enum _ubisum_device_protocol_v1_DepletedCause {
     ubisum_device_protocol_v1_DepletedCause_DEPLETED_CAUSE_UNSPECIFIED = 0,
     ubisum_device_protocol_v1_DepletedCause_DEPLETED_CAUSE_RESERVE = 1, /* charge below the reserve */
-    ubisum_device_protocol_v1_DepletedCause_DEPLETED_CAUSE_BROWNOUTS = 2 /* a series of brownout resets */
+    ubisum_device_protocol_v1_DepletedCause_DEPLETED_CAUSE_BROWNOUTS = 2, /* a series of brownout resets */
+    ubisum_device_protocol_v1_DepletedCause_DEPLETED_CAUSE_UNRESTORED = 3 /* only after a rollback: the snapshot could not carry it */
 } ubisum_device_protocol_v1_DepletedCause;
 
 /* One enum for the reasons of all states, as in the state machine. */
@@ -86,7 +87,8 @@ typedef enum _ubisum_device_protocol_v1_StateReason {
     ubisum_device_protocol_v1_StateReason_STATE_REASON_TAMPER_A = 15, /* INCIDENT: antenna loop A broken */
     ubisum_device_protocol_v1_StateReason_STATE_REASON_TAMPER_B = 16, /* INCIDENT: antenna loop B broken */
     ubisum_device_protocol_v1_StateReason_STATE_REASON_STOLEN = 17, /* INCIDENT: the owner reported a theft */
-    ubisum_device_protocol_v1_StateReason_STATE_REASON_OTA_COMMAND = 18 /* SERVICE */
+    ubisum_device_protocol_v1_StateReason_STATE_REASON_OTA_COMMAND = 18, /* SERVICE */
+    ubisum_device_protocol_v1_StateReason_STATE_REASON_UNRESTORED = 19 /* any state: only after a rollback */
 } ubisum_device_protocol_v1_StateReason;
 
 /* Conditions the device observes itself or acts on — facts, not judgments. */
@@ -139,11 +141,12 @@ typedef enum _ubisum_device_protocol_v1_ClockSource {
     ubisum_device_protocol_v1_ClockSource_CLOCK_SOURCE_RC = 2
 } ubisum_device_protocol_v1_ClockSource;
 
-/* Mirrors the firmware's Counter; new counters are added within v1. */
+/* Mirrors the firmware's Counter, by name (the mapper); new counters are added within v1. */
 typedef enum _ubisum_device_protocol_v1_DiagnosticCounter {
     ubisum_device_protocol_v1_DiagnosticCounter_DIAGNOSTIC_COUNTER_UNSPECIFIED = 0,
     ubisum_device_protocol_v1_DiagnosticCounter_DIAGNOSTIC_COUNTER_IGNORED_EVENTS = 1,
-    ubisum_device_protocol_v1_DiagnosticCounter_DIAGNOSTIC_COUNTER_MACHINE_PROGRAM_ERROR = 2, /* must stay 0 */
+    ubisum_device_protocol_v1_DiagnosticCounter_DIAGNOSTIC_COUNTER_MACHINE_PROGRAM_ERROR = 2, /* never sent: the machine's program */
+    /* errors are fault rows */
     ubisum_device_protocol_v1_DiagnosticCounter_DIAGNOSTIC_COUNTER_REPEATED_TAMPER = 3,
     ubisum_device_protocol_v1_DiagnosticCounter_DIAGNOSTIC_COUNTER_CHECKS_TOTAL = 4,
     ubisum_device_protocol_v1_DiagnosticCounter_DIAGNOSTIC_COUNTER_CHECKS_BY_TOKEN = 5,
@@ -222,16 +225,41 @@ typedef enum _ubisum_device_protocol_v1_TimerEntry {
     ubisum_device_protocol_v1_TimerEntry_TIMER_ENTRY_BATTERY_CHECK = 12 /* ServiceTimer::BatteryCheck */
 } ubisum_device_protocol_v1_TimerEntry;
 
-/* Mirrors the firmware's ContractId. */
+/* Which inter-component contract was broken; mirrors the firmware's ContractViolationKind.
+ The wire keeps the name of the first commit: a name is never a reason for a new enum. */
 typedef enum _ubisum_device_protocol_v1_ContractId {
     ubisum_device_protocol_v1_ContractId_CONTRACT_ID_UNSPECIFIED = 0,
     ubisum_device_protocol_v1_ContractId_CONTRACT_ID_DOUBLE_REGISTRATION = 1,
     ubisum_device_protocol_v1_ContractId_CONTRACT_ID_REGISTRATION_AFTER_LOOP_START = 2,
     ubisum_device_protocol_v1_ContractId_CONTRACT_ID_ARM_OUTSIDE_LOOP_OR_BUSY = 3,
-    ubisum_device_protocol_v1_ContractId_CONTRACT_ID_DESTROYED_AFTER_LOOP_START = 4
+    ubisum_device_protocol_v1_ContractId_CONTRACT_ID_DESTROYED_AFTER_LOOP_START = 4,
+    ubisum_device_protocol_v1_ContractId_CONTRACT_ID_COMMAND_IN_DEPLETED = 5, /* a command reached the machine in DEPLETED */
+    ubisum_device_protocol_v1_ContractId_CONTRACT_ID_BEGIN_WHILE_BUSY = 6 /* a new reply begun over an unfinished one */
 } ubisum_device_protocol_v1_ContractId;
 
-/* Mirrors the firmware's FaultKind. */
+/* Mirrors the firmware's StateMachineErrorKind: which of its own invariants the machine broke. */
+typedef enum _ubisum_device_protocol_v1_StateMachineErrorKind {
+    ubisum_device_protocol_v1_StateMachineErrorKind_STATE_MACHINE_ERROR_KIND_UNSPECIFIED = 0,
+    ubisum_device_protocol_v1_StateMachineErrorKind_STATE_MACHINE_ERROR_KIND_INVALID_AXIS_PAIR = 1, /* a cell left a (state, movement) pair not allowed */
+    ubisum_device_protocol_v1_StateMachineErrorKind_STATE_MACHINE_ERROR_KIND_TRANSITION_TO_SAME_STATE = 2 /* a cell asked for a transition into its own state */
+} ubisum_device_protocol_v1_StateMachineErrorKind;
+
+/* Mirrors the firmware's SnapshotField (the bits of the SnapshotPartial mask). */
+typedef enum _ubisum_device_protocol_v1_SnapshotField {
+    ubisum_device_protocol_v1_SnapshotField_SNAPSHOT_FIELD_UNSPECIFIED = 0,
+    ubisum_device_protocol_v1_SnapshotField_SNAPSHOT_FIELD_STATE = 1,
+    ubisum_device_protocol_v1_SnapshotField_SNAPSHOT_FIELD_MOVEMENT = 2,
+    ubisum_device_protocol_v1_SnapshotField_SNAPSHOT_FIELD_POWER_MODE = 3,
+    ubisum_device_protocol_v1_SnapshotField_SNAPSHOT_FIELD_REASONS = 4,
+    ubisum_device_protocol_v1_SnapshotField_SNAPSHOT_FIELD_PRIMARY_REASON = 5,
+    ubisum_device_protocol_v1_SnapshotField_SNAPSHOT_FIELD_INCIDENT_ID = 6,
+    ubisum_device_protocol_v1_SnapshotField_SNAPSHOT_FIELD_MOVEMENT_CONFIRMED = 7,
+    ubisum_device_protocol_v1_SnapshotField_SNAPSHOT_FIELD_INCIDENT_TX_STEP = 8,
+    ubisum_device_protocol_v1_SnapshotField_SNAPSHOT_FIELD_DEPLETED_CAUSE = 9,
+    ubisum_device_protocol_v1_SnapshotField_SNAPSHOT_FIELD_LAST_CMD_SEQ = 10
+} pb_packed ubisum_device_protocol_v1_SnapshotField;
+
+/* Mirrors the firmware's FaultKind; 12-15 appended in its order. */
 typedef enum _ubisum_device_protocol_v1_FaultKind {
     ubisum_device_protocol_v1_FaultKind_FAULT_KIND_UNSPECIFIED = 0,
     ubisum_device_protocol_v1_FaultKind_FAULT_KIND_SOURCE_LIMIT = 1,
@@ -244,7 +272,11 @@ typedef enum _ubisum_device_protocol_v1_FaultKind {
     ubisum_device_protocol_v1_FaultKind_FAULT_KIND_CONTRACT_VIOLATION = 8,
     ubisum_device_protocol_v1_FaultKind_FAULT_KIND_SERVICE_DEGRADED = 9,
     ubisum_device_protocol_v1_FaultKind_FAULT_KIND_STORAGE_READ_FAILED = 10,
-    ubisum_device_protocol_v1_FaultKind_FAULT_KIND_STORAGE_WRITE_FAILED = 11
+    ubisum_device_protocol_v1_FaultKind_FAULT_KIND_STORAGE_WRITE_FAILED = 11,
+    ubisum_device_protocol_v1_FaultKind_FAULT_KIND_STATE_MACHINE_ERROR = 12, /* not urgent */
+    ubisum_device_protocol_v1_FaultKind_FAULT_KIND_SNAPSHOT_LOST = 13, /* urgent: the guarded position is lost */
+    ubisum_device_protocol_v1_FaultKind_FAULT_KIND_SNAPSHOT_PARTIAL = 14, /* not urgent */
+    ubisum_device_protocol_v1_FaultKind_FAULT_KIND_SNAPSHOT_NOT_WRITTEN = 15 /* not urgent */
 } ubisum_device_protocol_v1_FaultKind;
 
 /* Mirrors the firmware's OperationKind. */
@@ -444,7 +476,7 @@ typedef struct _ubisum_device_protocol_v1_GnssFix {
     bool has_accuracy_m;
     uint32_t accuracy_m; /* horizontal radius */
     bool has_age_s;
-    uint32_t age_s; /* the fix's age when the item is created */
+    uint32_t age_s; /* the fix's age when the item is created; not set when */
 } ubisum_device_protocol_v1_GnssFix;
 
 typedef struct _ubisum_device_protocol_v1_Cell {
@@ -473,7 +505,7 @@ typedef struct _ubisum_device_protocol_v1_CellScan {
     pb_size_t cells_count;
     ubisum_device_protocol_v1_Cell cells[8];
     bool has_age_s;
-    uint32_t age_s;
+    uint32_t age_s; /* as GnssFix.age_s */
 } ubisum_device_protocol_v1_CellScan;
 
 typedef PB_BYTES_ARRAY_T(6) ubisum_device_protocol_v1_WifiAp_bssid_t;
@@ -488,7 +520,7 @@ typedef struct _ubisum_device_protocol_v1_WifiScan { /* INCIDENT only */
     pb_size_t access_points_count;
     ubisum_device_protocol_v1_WifiAp access_points[12];
     bool has_age_s;
-    uint32_t age_s;
+    uint32_t age_s; /* as GnssFix.age_s */
 } ubisum_device_protocol_v1_WifiScan;
 
 typedef struct _ubisum_device_protocol_v1_Location { /* observations, up to one of each kind; at least one set */
@@ -532,7 +564,7 @@ typedef struct _ubisum_device_protocol_v1_StatusReport {
     bool has_clock_source;
     ubisum_device_protocol_v1_ClockSource clock_source;
     bool has_gnss_last_fix_age_s;
-    uint32_t gnss_last_fix_age_s; /* since the last successful GNSS fix; not set if none since power-on */
+    uint32_t gnss_last_fix_age_s; /* since the last successful GNSS fix; not set if none since the last chip reset */
     pb_size_t counters_count;
     ubisum_device_protocol_v1_CounterValue counters[64];
 } ubisum_device_protocol_v1_StatusReport;
@@ -601,6 +633,13 @@ typedef struct _ubisum_device_protocol_v1_AwakeLimitDetail {
     ubisum_device_protocol_v1_PowerMode power_mode;
 } ubisum_device_protocol_v1_AwakeLimitDetail;
 
+/* The SNAPSHOT_PARTIAL detail: the snapshot fields used other than written. A oneof cannot hold a
+ repeated field, hence the wrapper. */
+typedef struct _ubisum_device_protocol_v1_SnapshotFields {
+    pb_size_t fields_count;
+    ubisum_device_protocol_v1_SnapshotField fields[32]; /* one byte per place on the device (packed_enum) */
+} ubisum_device_protocol_v1_SnapshotFields;
+
 typedef struct _ubisum_device_protocol_v1_FaultRow {
     bool has_fault_id;
     uint32_t fault_id;
@@ -617,7 +656,9 @@ typedef struct _ubisum_device_protocol_v1_FaultRow {
         uint32_t faults_in_row; /* SAFE_MODE: the fault-loop count at the entry */
         ubisum_device_protocol_v1_TimerEntry timer_entry; /* STALE_TIMER_ENTRY */
         ubisum_device_protocol_v1_ContractId contract; /* CONTRACT_VIOLATION */
-        int32_t platform_error; /* STORAGE_*: ESP-IDF's esp_err_t (ESP_FAIL = -1) */
+        int32_t platform_error; /* STORAGE_*, SNAPSHOT_LOST, SNAPSHOT_NOT_WRITTEN: ESP-IDF's esp_err_t (ESP_FAIL = -1) */
+        ubisum_device_protocol_v1_StateMachineErrorKind state_machine_error; /* STATE_MACHINE_ERROR */
+        ubisum_device_protocol_v1_SnapshotFields snapshot_fields; /* SNAPSHOT_PARTIAL; never empty */
     } detail;
 } ubisum_device_protocol_v1_FaultRow;
 
@@ -696,7 +737,7 @@ typedef struct _ubisum_device_protocol_v1_Item {
     bool has_sync_age_s;
     uint32_t sync_age_s; /* set exactly when ts_unix_s is set */
     bool has_age_ms;
-    uint64_t age_ms; /* monotonic age; not set if created before the last power-on */
+    uint64_t age_ms; /* monotonic age; not set if created in an earlier boot_epoch */
     bool has_incident_id;
     uint32_t incident_id; /* the incident the item belongs to */
     pb_size_t which_body;
@@ -796,12 +837,12 @@ extern "C" {
 #define _ubisum_device_protocol_v1_PowerMode_ARRAYSIZE ((ubisum_device_protocol_v1_PowerMode)(ubisum_device_protocol_v1_PowerMode_POWER_MODE_DEPLETED+1))
 
 #define _ubisum_device_protocol_v1_DepletedCause_MIN ubisum_device_protocol_v1_DepletedCause_DEPLETED_CAUSE_UNSPECIFIED
-#define _ubisum_device_protocol_v1_DepletedCause_MAX ubisum_device_protocol_v1_DepletedCause_DEPLETED_CAUSE_BROWNOUTS
-#define _ubisum_device_protocol_v1_DepletedCause_ARRAYSIZE ((ubisum_device_protocol_v1_DepletedCause)(ubisum_device_protocol_v1_DepletedCause_DEPLETED_CAUSE_BROWNOUTS+1))
+#define _ubisum_device_protocol_v1_DepletedCause_MAX ubisum_device_protocol_v1_DepletedCause_DEPLETED_CAUSE_UNRESTORED
+#define _ubisum_device_protocol_v1_DepletedCause_ARRAYSIZE ((ubisum_device_protocol_v1_DepletedCause)(ubisum_device_protocol_v1_DepletedCause_DEPLETED_CAUSE_UNRESTORED+1))
 
 #define _ubisum_device_protocol_v1_StateReason_MIN ubisum_device_protocol_v1_StateReason_STATE_REASON_UNSPECIFIED
-#define _ubisum_device_protocol_v1_StateReason_MAX ubisum_device_protocol_v1_StateReason_STATE_REASON_OTA_COMMAND
-#define _ubisum_device_protocol_v1_StateReason_ARRAYSIZE ((ubisum_device_protocol_v1_StateReason)(ubisum_device_protocol_v1_StateReason_STATE_REASON_OTA_COMMAND+1))
+#define _ubisum_device_protocol_v1_StateReason_MAX ubisum_device_protocol_v1_StateReason_STATE_REASON_UNRESTORED
+#define _ubisum_device_protocol_v1_StateReason_ARRAYSIZE ((ubisum_device_protocol_v1_StateReason)(ubisum_device_protocol_v1_StateReason_STATE_REASON_UNRESTORED+1))
 
 #define _ubisum_device_protocol_v1_HealthMark_MIN ubisum_device_protocol_v1_HealthMark_HEALTH_MARK_UNSPECIFIED
 #define _ubisum_device_protocol_v1_HealthMark_MAX ubisum_device_protocol_v1_HealthMark_HEALTH_MARK_BEACON_OFF_SECRET_INVALID
@@ -856,12 +897,20 @@ extern "C" {
 #define _ubisum_device_protocol_v1_TimerEntry_ARRAYSIZE ((ubisum_device_protocol_v1_TimerEntry)(ubisum_device_protocol_v1_TimerEntry_TIMER_ENTRY_BATTERY_CHECK+1))
 
 #define _ubisum_device_protocol_v1_ContractId_MIN ubisum_device_protocol_v1_ContractId_CONTRACT_ID_UNSPECIFIED
-#define _ubisum_device_protocol_v1_ContractId_MAX ubisum_device_protocol_v1_ContractId_CONTRACT_ID_DESTROYED_AFTER_LOOP_START
-#define _ubisum_device_protocol_v1_ContractId_ARRAYSIZE ((ubisum_device_protocol_v1_ContractId)(ubisum_device_protocol_v1_ContractId_CONTRACT_ID_DESTROYED_AFTER_LOOP_START+1))
+#define _ubisum_device_protocol_v1_ContractId_MAX ubisum_device_protocol_v1_ContractId_CONTRACT_ID_BEGIN_WHILE_BUSY
+#define _ubisum_device_protocol_v1_ContractId_ARRAYSIZE ((ubisum_device_protocol_v1_ContractId)(ubisum_device_protocol_v1_ContractId_CONTRACT_ID_BEGIN_WHILE_BUSY+1))
+
+#define _ubisum_device_protocol_v1_StateMachineErrorKind_MIN ubisum_device_protocol_v1_StateMachineErrorKind_STATE_MACHINE_ERROR_KIND_UNSPECIFIED
+#define _ubisum_device_protocol_v1_StateMachineErrorKind_MAX ubisum_device_protocol_v1_StateMachineErrorKind_STATE_MACHINE_ERROR_KIND_TRANSITION_TO_SAME_STATE
+#define _ubisum_device_protocol_v1_StateMachineErrorKind_ARRAYSIZE ((ubisum_device_protocol_v1_StateMachineErrorKind)(ubisum_device_protocol_v1_StateMachineErrorKind_STATE_MACHINE_ERROR_KIND_TRANSITION_TO_SAME_STATE+1))
+
+#define _ubisum_device_protocol_v1_SnapshotField_MIN ubisum_device_protocol_v1_SnapshotField_SNAPSHOT_FIELD_UNSPECIFIED
+#define _ubisum_device_protocol_v1_SnapshotField_MAX ubisum_device_protocol_v1_SnapshotField_SNAPSHOT_FIELD_LAST_CMD_SEQ
+#define _ubisum_device_protocol_v1_SnapshotField_ARRAYSIZE ((ubisum_device_protocol_v1_SnapshotField)(ubisum_device_protocol_v1_SnapshotField_SNAPSHOT_FIELD_LAST_CMD_SEQ+1))
 
 #define _ubisum_device_protocol_v1_FaultKind_MIN ubisum_device_protocol_v1_FaultKind_FAULT_KIND_UNSPECIFIED
-#define _ubisum_device_protocol_v1_FaultKind_MAX ubisum_device_protocol_v1_FaultKind_FAULT_KIND_STORAGE_WRITE_FAILED
-#define _ubisum_device_protocol_v1_FaultKind_ARRAYSIZE ((ubisum_device_protocol_v1_FaultKind)(ubisum_device_protocol_v1_FaultKind_FAULT_KIND_STORAGE_WRITE_FAILED+1))
+#define _ubisum_device_protocol_v1_FaultKind_MAX ubisum_device_protocol_v1_FaultKind_FAULT_KIND_SNAPSHOT_NOT_WRITTEN
+#define _ubisum_device_protocol_v1_FaultKind_ARRAYSIZE ((ubisum_device_protocol_v1_FaultKind)(ubisum_device_protocol_v1_FaultKind_FAULT_KIND_SNAPSHOT_NOT_WRITTEN+1))
 
 #define _ubisum_device_protocol_v1_OperationKind_MIN ubisum_device_protocol_v1_OperationKind_OPERATION_KIND_UNSPECIFIED
 #define _ubisum_device_protocol_v1_OperationKind_MAX ubisum_device_protocol_v1_OperationKind_OPERATION_KIND_PMU_READ
@@ -937,11 +986,14 @@ extern "C" {
 #define ubisum_device_protocol_v1_FaultRow_detail_reset_reason_ENUMTYPE ubisum_device_protocol_v1_ResetReason
 #define ubisum_device_protocol_v1_FaultRow_detail_timer_entry_ENUMTYPE ubisum_device_protocol_v1_TimerEntry
 #define ubisum_device_protocol_v1_FaultRow_detail_contract_ENUMTYPE ubisum_device_protocol_v1_ContractId
+#define ubisum_device_protocol_v1_FaultRow_detail_state_machine_error_ENUMTYPE ubisum_device_protocol_v1_StateMachineErrorKind
 
 #define ubisum_device_protocol_v1_AwakeLimitDetail_cause_ENUMTYPE ubisum_device_protocol_v1_AwakeLimitCause
 #define ubisum_device_protocol_v1_AwakeLimitDetail_state_ENUMTYPE ubisum_device_protocol_v1_MachineState
 #define ubisum_device_protocol_v1_AwakeLimitDetail_movement_ENUMTYPE ubisum_device_protocol_v1_Movement
 #define ubisum_device_protocol_v1_AwakeLimitDetail_power_mode_ENUMTYPE ubisum_device_protocol_v1_PowerMode
+
+#define ubisum_device_protocol_v1_SnapshotFields_fields_ENUMTYPE ubisum_device_protocol_v1_SnapshotField
 
 
 #define ubisum_device_protocol_v1_DegradedServices_services_ENUMTYPE ubisum_device_protocol_v1_OperationKind
@@ -991,6 +1043,7 @@ extern "C" {
 #define ubisum_device_protocol_v1_FaultReport_init_default {false, 0, 0, {ubisum_device_protocol_v1_FaultRow_init_default, ubisum_device_protocol_v1_FaultRow_init_default, ubisum_device_protocol_v1_FaultRow_init_default, ubisum_device_protocol_v1_FaultRow_init_default, ubisum_device_protocol_v1_FaultRow_init_default, ubisum_device_protocol_v1_FaultRow_init_default, ubisum_device_protocol_v1_FaultRow_init_default, ubisum_device_protocol_v1_FaultRow_init_default, ubisum_device_protocol_v1_FaultRow_init_default, ubisum_device_protocol_v1_FaultRow_init_default, ubisum_device_protocol_v1_FaultRow_init_default, ubisum_device_protocol_v1_FaultRow_init_default, ubisum_device_protocol_v1_FaultRow_init_default, ubisum_device_protocol_v1_FaultRow_init_default, ubisum_device_protocol_v1_FaultRow_init_default, ubisum_device_protocol_v1_FaultRow_init_default, ubisum_device_protocol_v1_FaultRow_init_default, ubisum_device_protocol_v1_FaultRow_init_default, ubisum_device_protocol_v1_FaultRow_init_default, ubisum_device_protocol_v1_FaultRow_init_default, ubisum_device_protocol_v1_FaultRow_init_default, ubisum_device_protocol_v1_FaultRow_init_default, ubisum_device_protocol_v1_FaultRow_init_default, ubisum_device_protocol_v1_FaultRow_init_default, ubisum_device_protocol_v1_FaultRow_init_default, ubisum_device_protocol_v1_FaultRow_init_default, ubisum_device_protocol_v1_FaultRow_init_default, ubisum_device_protocol_v1_FaultRow_init_default, ubisum_device_protocol_v1_FaultRow_init_default, ubisum_device_protocol_v1_FaultRow_init_default, ubisum_device_protocol_v1_FaultRow_init_default, ubisum_device_protocol_v1_FaultRow_init_default}, false, ubisum_device_protocol_v1_FaultAccumulators_init_default, false, ubisum_device_protocol_v1_DegradedServices_init_default, false, ubisum_device_protocol_v1_Breadcrumb_init_default, false, _ubisum_device_protocol_v1_MachineState_MIN, false, _ubisum_device_protocol_v1_Movement_MIN, false, _ubisum_device_protocol_v1_PowerMode_MIN, false, ""}
 #define ubisum_device_protocol_v1_FaultRow_init_default {false, 0, false, _ubisum_device_protocol_v1_FaultKind_MIN, false, 0, 0, {_ubisum_device_protocol_v1_EventType_MIN}}
 #define ubisum_device_protocol_v1_AwakeLimitDetail_init_default {false, _ubisum_device_protocol_v1_AwakeLimitCause_MIN, false, _ubisum_device_protocol_v1_MachineState_MIN, false, _ubisum_device_protocol_v1_Movement_MIN, false, _ubisum_device_protocol_v1_PowerMode_MIN}
+#define ubisum_device_protocol_v1_SnapshotFields_init_default {0, {_ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN}}
 #define ubisum_device_protocol_v1_FaultAccumulators_init_default {false, 0, false, 0, false, 0}
 #define ubisum_device_protocol_v1_DegradedServices_init_default {false, 0, 0, {_ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN}, false, 0}
 #define ubisum_device_protocol_v1_Breadcrumb_init_default {false, _ubisum_device_protocol_v1_EventType_MIN, false, _ubisum_device_protocol_v1_MachineState_MIN, false, _ubisum_device_protocol_v1_Movement_MIN, false, _ubisum_device_protocol_v1_PowerMode_MIN}
@@ -1030,6 +1083,7 @@ extern "C" {
 #define ubisum_device_protocol_v1_FaultReport_init_zero {false, 0, 0, {ubisum_device_protocol_v1_FaultRow_init_zero, ubisum_device_protocol_v1_FaultRow_init_zero, ubisum_device_protocol_v1_FaultRow_init_zero, ubisum_device_protocol_v1_FaultRow_init_zero, ubisum_device_protocol_v1_FaultRow_init_zero, ubisum_device_protocol_v1_FaultRow_init_zero, ubisum_device_protocol_v1_FaultRow_init_zero, ubisum_device_protocol_v1_FaultRow_init_zero, ubisum_device_protocol_v1_FaultRow_init_zero, ubisum_device_protocol_v1_FaultRow_init_zero, ubisum_device_protocol_v1_FaultRow_init_zero, ubisum_device_protocol_v1_FaultRow_init_zero, ubisum_device_protocol_v1_FaultRow_init_zero, ubisum_device_protocol_v1_FaultRow_init_zero, ubisum_device_protocol_v1_FaultRow_init_zero, ubisum_device_protocol_v1_FaultRow_init_zero, ubisum_device_protocol_v1_FaultRow_init_zero, ubisum_device_protocol_v1_FaultRow_init_zero, ubisum_device_protocol_v1_FaultRow_init_zero, ubisum_device_protocol_v1_FaultRow_init_zero, ubisum_device_protocol_v1_FaultRow_init_zero, ubisum_device_protocol_v1_FaultRow_init_zero, ubisum_device_protocol_v1_FaultRow_init_zero, ubisum_device_protocol_v1_FaultRow_init_zero, ubisum_device_protocol_v1_FaultRow_init_zero, ubisum_device_protocol_v1_FaultRow_init_zero, ubisum_device_protocol_v1_FaultRow_init_zero, ubisum_device_protocol_v1_FaultRow_init_zero, ubisum_device_protocol_v1_FaultRow_init_zero, ubisum_device_protocol_v1_FaultRow_init_zero, ubisum_device_protocol_v1_FaultRow_init_zero, ubisum_device_protocol_v1_FaultRow_init_zero}, false, ubisum_device_protocol_v1_FaultAccumulators_init_zero, false, ubisum_device_protocol_v1_DegradedServices_init_zero, false, ubisum_device_protocol_v1_Breadcrumb_init_zero, false, _ubisum_device_protocol_v1_MachineState_MIN, false, _ubisum_device_protocol_v1_Movement_MIN, false, _ubisum_device_protocol_v1_PowerMode_MIN, false, ""}
 #define ubisum_device_protocol_v1_FaultRow_init_zero {false, 0, false, _ubisum_device_protocol_v1_FaultKind_MIN, false, 0, 0, {_ubisum_device_protocol_v1_EventType_MIN}}
 #define ubisum_device_protocol_v1_AwakeLimitDetail_init_zero {false, _ubisum_device_protocol_v1_AwakeLimitCause_MIN, false, _ubisum_device_protocol_v1_MachineState_MIN, false, _ubisum_device_protocol_v1_Movement_MIN, false, _ubisum_device_protocol_v1_PowerMode_MIN}
+#define ubisum_device_protocol_v1_SnapshotFields_init_zero {0, {_ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN, _ubisum_device_protocol_v1_SnapshotField_MIN}}
 #define ubisum_device_protocol_v1_FaultAccumulators_init_zero {false, 0, false, 0, false, 0}
 #define ubisum_device_protocol_v1_DegradedServices_init_zero {false, 0, 0, {_ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN}, false, 0}
 #define ubisum_device_protocol_v1_Breadcrumb_init_zero {false, _ubisum_device_protocol_v1_EventType_MIN, false, _ubisum_device_protocol_v1_MachineState_MIN, false, _ubisum_device_protocol_v1_Movement_MIN, false, _ubisum_device_protocol_v1_PowerMode_MIN}
@@ -1144,6 +1198,7 @@ extern "C" {
 #define ubisum_device_protocol_v1_AwakeLimitDetail_state_tag 2
 #define ubisum_device_protocol_v1_AwakeLimitDetail_movement_tag 3
 #define ubisum_device_protocol_v1_AwakeLimitDetail_power_mode_tag 4
+#define ubisum_device_protocol_v1_SnapshotFields_fields_tag 1
 #define ubisum_device_protocol_v1_FaultRow_fault_id_tag 1
 #define ubisum_device_protocol_v1_FaultRow_kind_tag 2
 #define ubisum_device_protocol_v1_FaultRow_count_tag 4
@@ -1155,6 +1210,8 @@ extern "C" {
 #define ubisum_device_protocol_v1_FaultRow_timer_entry_tag 10
 #define ubisum_device_protocol_v1_FaultRow_contract_tag 11
 #define ubisum_device_protocol_v1_FaultRow_platform_error_tag 12
+#define ubisum_device_protocol_v1_FaultRow_state_machine_error_tag 13
+#define ubisum_device_protocol_v1_FaultRow_snapshot_fields_tag 14
 #define ubisum_device_protocol_v1_FaultAccumulators_fault_id_tag 1
 #define ubisum_device_protocol_v1_FaultAccumulators_overflow_count_tag 2
 #define ubisum_device_protocol_v1_FaultAccumulators_max_guard_late_ms_tag 3
@@ -1501,10 +1558,13 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (detail,awake_limit,detail.awake_limit),   8)
 X(a, STATIC,   ONEOF,    UINT32,   (detail,faults_in_row,detail.faults_in_row),   9) \
 X(a, STATIC,   ONEOF,    UENUM,    (detail,timer_entry,detail.timer_entry),  10) \
 X(a, STATIC,   ONEOF,    UENUM,    (detail,contract,detail.contract),  11) \
-X(a, STATIC,   ONEOF,    SINT32,   (detail,platform_error,detail.platform_error),  12)
+X(a, STATIC,   ONEOF,    SINT32,   (detail,platform_error,detail.platform_error),  12) \
+X(a, STATIC,   ONEOF,    UENUM,    (detail,state_machine_error,detail.state_machine_error),  13) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (detail,snapshot_fields,detail.snapshot_fields),  14)
 #define ubisum_device_protocol_v1_FaultRow_CALLBACK NULL
 #define ubisum_device_protocol_v1_FaultRow_DEFAULT NULL
 #define ubisum_device_protocol_v1_FaultRow_detail_awake_limit_MSGTYPE ubisum_device_protocol_v1_AwakeLimitDetail
+#define ubisum_device_protocol_v1_FaultRow_detail_snapshot_fields_MSGTYPE ubisum_device_protocol_v1_SnapshotFields
 
 #define ubisum_device_protocol_v1_AwakeLimitDetail_FIELDLIST(X, a) \
 X(a, STATIC,   OPTIONAL, UENUM,    cause,             1) \
@@ -1513,6 +1573,11 @@ X(a, STATIC,   OPTIONAL, UENUM,    movement,          3) \
 X(a, STATIC,   OPTIONAL, UENUM,    power_mode,        4)
 #define ubisum_device_protocol_v1_AwakeLimitDetail_CALLBACK NULL
 #define ubisum_device_protocol_v1_AwakeLimitDetail_DEFAULT NULL
+
+#define ubisum_device_protocol_v1_SnapshotFields_FIELDLIST(X, a) \
+X(a, STATIC,   REPEATED, UENUM,    fields,            1)
+#define ubisum_device_protocol_v1_SnapshotFields_CALLBACK NULL
+#define ubisum_device_protocol_v1_SnapshotFields_DEFAULT NULL
 
 #define ubisum_device_protocol_v1_FaultAccumulators_FIELDLIST(X, a) \
 X(a, STATIC,   OPTIONAL, UINT32,   fault_id,          1) \
@@ -1605,6 +1670,7 @@ extern const pb_msgdesc_t ubisum_device_protocol_v1_OtaRolledBack_msg;
 extern const pb_msgdesc_t ubisum_device_protocol_v1_FaultReport_msg;
 extern const pb_msgdesc_t ubisum_device_protocol_v1_FaultRow_msg;
 extern const pb_msgdesc_t ubisum_device_protocol_v1_AwakeLimitDetail_msg;
+extern const pb_msgdesc_t ubisum_device_protocol_v1_SnapshotFields_msg;
 extern const pb_msgdesc_t ubisum_device_protocol_v1_FaultAccumulators_msg;
 extern const pb_msgdesc_t ubisum_device_protocol_v1_DegradedServices_msg;
 extern const pb_msgdesc_t ubisum_device_protocol_v1_Breadcrumb_msg;
@@ -1646,6 +1712,7 @@ extern const pb_msgdesc_t ubisum_device_protocol_v1_Ota_msg;
 #define ubisum_device_protocol_v1_FaultReport_fields &ubisum_device_protocol_v1_FaultReport_msg
 #define ubisum_device_protocol_v1_FaultRow_fields &ubisum_device_protocol_v1_FaultRow_msg
 #define ubisum_device_protocol_v1_AwakeLimitDetail_fields &ubisum_device_protocol_v1_AwakeLimitDetail_msg
+#define ubisum_device_protocol_v1_SnapshotFields_fields &ubisum_device_protocol_v1_SnapshotFields_msg
 #define ubisum_device_protocol_v1_FaultAccumulators_fields &ubisum_device_protocol_v1_FaultAccumulators_msg
 #define ubisum_device_protocol_v1_DegradedServices_fields &ubisum_device_protocol_v1_DegradedServices_msg
 #define ubisum_device_protocol_v1_Breadcrumb_fields &ubisum_device_protocol_v1_Breadcrumb_msg
@@ -1676,14 +1743,14 @@ extern const pb_msgdesc_t ubisum_device_protocol_v1_Ota_msg;
 #define ubisum_device_protocol_v1_DegradedServices_size 72
 #define ubisum_device_protocol_v1_FaultAccumulators_size 18
 #define ubisum_device_protocol_v1_FaultAck_size  210
-#define ubisum_device_protocol_v1_FaultReport_size 982
-#define ubisum_device_protocol_v1_FaultRow_size  24
+#define ubisum_device_protocol_v1_FaultReport_size 2774
+#define ubisum_device_protocol_v1_FaultRow_size  80
 #define ubisum_device_protocol_v1_GnssFix_size   24
 #define ubisum_device_protocol_v1_Hello_size     1738
 #define ubisum_device_protocol_v1_Identity_size  156
 #define ubisum_device_protocol_v1_IncidentClosed_size 20
 #define ubisum_device_protocol_v1_IncidentStart_size 581
-#define ubisum_device_protocol_v1_Item_size      1782
+#define ubisum_device_protocol_v1_Item_size      2818
 #define ubisum_device_protocol_v1_Location_size  476
 #define ubisum_device_protocol_v1_OtaReport_size 2
 #define ubisum_device_protocol_v1_OtaRolledBack_size 36
@@ -1692,6 +1759,7 @@ extern const pb_msgdesc_t ubisum_device_protocol_v1_Ota_msg;
 #define ubisum_device_protocol_v1_Radio_size     44
 #define ubisum_device_protocol_v1_ReplyFaults_size 8
 #define ubisum_device_protocol_v1_SetConfig_size 1045
+#define ubisum_device_protocol_v1_SnapshotFields_size 64
 #define ubisum_device_protocol_v1_StatusReport_size 1715
 #define ubisum_device_protocol_v1_Stolen_size    0
 #define ubisum_device_protocol_v1_TamperLoop_size 4

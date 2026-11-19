@@ -12,7 +12,7 @@ PB_BIND(ubisum_device_protocol_v1_Batch, ubisum_device_protocol_v1_Batch, AUTO)
 PB_BIND(ubisum_device_protocol_v1_ReplyFaults, ubisum_device_protocol_v1_ReplyFaults, AUTO)
 
 
-PB_BIND(ubisum_device_protocol_v1_Item, ubisum_device_protocol_v1_Item, 2)
+PB_BIND(ubisum_device_protocol_v1_Item, ubisum_device_protocol_v1_Item, 4)
 
 
 PB_BIND(ubisum_device_protocol_v1_Reply, ubisum_device_protocol_v1_Reply, AUTO)
@@ -84,13 +84,16 @@ PB_BIND(ubisum_device_protocol_v1_OtaReport, ubisum_device_protocol_v1_OtaReport
 PB_BIND(ubisum_device_protocol_v1_OtaRolledBack, ubisum_device_protocol_v1_OtaRolledBack, AUTO)
 
 
-PB_BIND(ubisum_device_protocol_v1_FaultReport, ubisum_device_protocol_v1_FaultReport, 2)
+PB_BIND(ubisum_device_protocol_v1_FaultReport, ubisum_device_protocol_v1_FaultReport, 4)
 
 
 PB_BIND(ubisum_device_protocol_v1_FaultRow, ubisum_device_protocol_v1_FaultRow, AUTO)
 
 
 PB_BIND(ubisum_device_protocol_v1_AwakeLimitDetail, ubisum_device_protocol_v1_AwakeLimitDetail, AUTO)
+
+
+PB_BIND(ubisum_device_protocol_v1_SnapshotFields, ubisum_device_protocol_v1_SnapshotFields, AUTO)
 
 
 PB_BIND(ubisum_device_protocol_v1_FaultAccumulators, ubisum_device_protocol_v1_FaultAccumulators, AUTO)
@@ -121,6 +124,10 @@ PB_BIND(ubisum_device_protocol_v1_SetConfig, ubisum_device_protocol_v1_SetConfig
 
 
 PB_BIND(ubisum_device_protocol_v1_Ota, ubisum_device_protocol_v1_Ota, AUTO)
+
+
+
+
 
 
 

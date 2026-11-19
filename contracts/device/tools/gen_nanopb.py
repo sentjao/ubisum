@@ -3,7 +3,8 @@
 1. buf build - the descriptor set of the module with its imports;
 2. the options from the size bounds: string.max_bytes -> max_size n + 1,
    bytes.len / bytes.max_len -> max_size, repeated.max_items -> max_count,
-   every field FT_STATIC, the device-only callback fields FT_CALLBACK;
+   every field FT_STATIC, the device-only callback fields FT_CALLBACK,
+   then the fixed device-only options (FIXED_OPTIONS);
    a string, bytes or repeated field without a bound fails;
 3. nanopb's generator over the contract's own files with those options.
 
@@ -35,6 +36,13 @@ CALLBACK_FIELDS = (
     "ubisum.device.protocol.v1.Batch.items",
     "ubisum.device.protocol.v1.Reply.commands",
     "ubisum.device.protocol.v1.Reply.fault_ack",
+)
+
+# Device-only options not derived from a bound. Names are fully qualified: nanopb matches an
+# option against the full name, and a short one matches nothing - the generator only warns.
+FIXED_OPTIONS = (
+    # One byte per place in the fault rows' SnapshotFields sets; the wire does not change.
+    "ubisum.device.protocol.v1.SnapshotField packed_enum:true",
 )
 
 BOUNDED_TYPES = {
@@ -76,6 +84,7 @@ def options_text(schema: Schema) -> str:
     if missing:
         raise GenerationError("fields without a size bound: " + ", ".join(missing))
     lines += [f"{path} type:FT_CALLBACK" for path in CALLBACK_FIELDS]
+    lines += list(FIXED_OPTIONS)
     return "\n".join(lines) + "\n"
 
 

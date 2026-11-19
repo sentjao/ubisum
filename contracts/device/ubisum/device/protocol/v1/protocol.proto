@@ -54,7 +54,7 @@ message Item {
   optional uint32 seq = 1;                     // unique for ever; gaps are normal
   optional int64 ts_unix_s = 2;                // UTC; not set if the clock is unknown
   optional uint32 sync_age_s = 3;              // set exactly when ts_unix_s is set
-  optional uint64 age_ms = 4;                  // monotonic age; not set if created before the last power-on
+  optional uint64 age_ms = 4;                  // monotonic age; not set if created in an earlier boot_epoch
   optional uint32 incident_id = 5;             // the incident the item belongs to
   // Numbers 6-9 stay free for future header fields (one-byte tags); the bodies start at 10.
 
@@ -153,6 +153,7 @@ enum DepletedCause {
   DEPLETED_CAUSE_UNSPECIFIED = 0;
   DEPLETED_CAUSE_RESERVE = 1;                  // charge below the reserve
   DEPLETED_CAUSE_BROWNOUTS = 2;                // a series of brownout resets
+  DEPLETED_CAUSE_UNRESTORED = 3;               // only after a rollback: the snapshot could not carry it
 }
 
 // One enum for the reasons of all states, as in the state machine.
@@ -176,6 +177,7 @@ enum StateReason {
   STATE_REASON_TAMPER_B = 16;                  // INCIDENT: antenna loop B broken
   STATE_REASON_STOLEN = 17;                    // INCIDENT: the owner reported a theft
   STATE_REASON_OTA_COMMAND = 18;               // SERVICE
+  STATE_REASON_UNRESTORED = 19;                // any state: only after a rollback
 }
 
 // ---------- The status report: HEARTBEAT, HELLO, BATTERY_DEAD ----------
@@ -200,7 +202,7 @@ message StatusReport {
       [(buf.validate.field).repeated.max_items = 8];
   BleStatus ble = 14;
   optional ClockSource clock_source = 15;
-  optional uint32 gnss_last_fix_age_s = 16;    // since the last successful GNSS fix; not set if none since power-on
+  optional uint32 gnss_last_fix_age_s = 16;    // since the last successful GNSS fix; not set if none since the last chip reset
   repeated CounterValue counters = 17
       [(buf.validate.field).repeated.max_items = 64];
 }
@@ -299,15 +301,16 @@ enum ClockSource {
 message CounterValue {
   optional DiagnosticCounter counter = 1;
   optional uint32 value = 2;                   // cumulative over the device's life, like a meter; NOT reset at a
-                                               // new boot_epoch; may step back a little only after a brownout or
-                                               // a power loss (the RTC copy lost); 0 is a value
+                                               // new boot_epoch; may step back a little only after a power
+                                               // loss (the RTC copy lost; a brownout keeps it); 0 is a value
 }
 
-// Mirrors the firmware's Counter; new counters are added within v1.
+// Mirrors the firmware's Counter, by name (the mapper); new counters are added within v1.
 enum DiagnosticCounter {
   DIAGNOSTIC_COUNTER_UNSPECIFIED = 0;
   DIAGNOSTIC_COUNTER_IGNORED_EVENTS = 1;
-  DIAGNOSTIC_COUNTER_MACHINE_PROGRAM_ERROR = 2;   // must stay 0
+  DIAGNOSTIC_COUNTER_MACHINE_PROGRAM_ERROR = 2 [deprecated = true];  // never sent: the machine's program
+                                               // errors are fault rows
   DIAGNOSTIC_COUNTER_REPEATED_TAMPER = 3;
   DIAGNOSTIC_COUNTER_CHECKS_TOTAL = 4;
   DIAGNOSTIC_COUNTER_CHECKS_BY_TOKEN = 5;
@@ -364,13 +367,14 @@ message GnssFix {
   optional sint32 latitude_e7 = 1;             // degrees x 10^7
   optional sint32 longitude_e7 = 2;
   optional uint32 accuracy_m = 3;              // horizontal radius
-  optional uint32 age_s = 4;                   // the fix's age when the item is created
+  optional uint32 age_s = 4;                   // the fix's age when the item is created; not set when
+                                               // it cannot be computed
 }
 
 message CellScan {
   repeated Cell cells = 1
       [(buf.validate.field).repeated.max_items = 8];
-  optional uint32 age_s = 2;
+  optional uint32 age_s = 2;                   // as GnssFix.age_s
 }
 
 message Cell {
@@ -384,7 +388,7 @@ message Cell {
 message WifiScan {                             // INCIDENT only
   repeated WifiAp access_points = 1
       [(buf.validate.field).repeated.max_items = 12];
-  optional uint32 age_s = 2;
+  optional uint32 age_s = 2;                   // as GnssFix.age_s
 }
 
 message WifiAp {
@@ -395,7 +399,7 @@ message WifiAp {
 // ---------- Incident items ----------
 
 message IncidentStart {
-  repeated StateReason reasons = 1             // incident reasons only; a list, order-free
+  repeated StateReason reasons = 1             // incident reasons or UNRESTORED; a list, order-free
       [(buf.validate.field).repeated.max_items = 32];
   Location last_known_position = 2;
   Battery battery = 3;
@@ -462,7 +466,7 @@ message FaultRow {
   optional FaultKind kind = 2;
   reserved 3;                                  // was a raw 16-bit detail (F-13)
   optional uint32 count = 4;                   // saturates at 65535
-  oneof detail {                               // the branch is fixed by `kind`
+  oneof detail {                               // the branch is fixed by `kind`; none for an unknown detail
     EventType source_event = 5;                // SOURCE_LIMIT
     OperationKind operation = 6;               // OPERATION_TIMEOUT, SERVICE_DEGRADED
     ResetReason reset_reason = 7;              // WATCHDOG_RESET, PANIC_RESET
@@ -470,7 +474,9 @@ message FaultRow {
     uint32 faults_in_row = 9;                  // SAFE_MODE: the fault-loop count at the entry
     TimerEntry timer_entry = 10;               // STALE_TIMER_ENTRY
     ContractId contract = 11;                  // CONTRACT_VIOLATION
-    sint32 platform_error = 12;                // STORAGE_*: ESP-IDF's esp_err_t (ESP_FAIL = -1)
+    sint32 platform_error = 12;                // STORAGE_*, SNAPSHOT_LOST, SNAPSHOT_NOT_WRITTEN: ESP-IDF's esp_err_t (ESP_FAIL = -1)
+    StateMachineErrorKind state_machine_error = 13;   // STATE_MACHINE_ERROR
+    SnapshotFields snapshot_fields = 14;       // SNAPSHOT_PARTIAL; never empty
   }
 }
 
@@ -507,13 +513,45 @@ enum TimerEntry {
   TIMER_ENTRY_BATTERY_CHECK = 12;              // ServiceTimer::BatteryCheck
 }
 
-// Mirrors the firmware's ContractId.
+// Which inter-component contract was broken; mirrors the firmware's ContractViolationKind.
+// The wire keeps the name of the first commit: a name is never a reason for a new enum.
 enum ContractId {
   CONTRACT_ID_UNSPECIFIED = 0;
   CONTRACT_ID_DOUBLE_REGISTRATION = 1;
   CONTRACT_ID_REGISTRATION_AFTER_LOOP_START = 2;
   CONTRACT_ID_ARM_OUTSIDE_LOOP_OR_BUSY = 3;
   CONTRACT_ID_DESTROYED_AFTER_LOOP_START = 4;
+  CONTRACT_ID_COMMAND_IN_DEPLETED = 5;         // a command reached the machine in DEPLETED
+  CONTRACT_ID_BEGIN_WHILE_BUSY = 6;            // a new reply begun over an unfinished one
+}
+
+// Mirrors the firmware's StateMachineErrorKind: which of its own invariants the machine broke.
+enum StateMachineErrorKind {
+  STATE_MACHINE_ERROR_KIND_UNSPECIFIED = 0;
+  STATE_MACHINE_ERROR_KIND_INVALID_AXIS_PAIR = 1;          // a cell left a (state, movement) pair not allowed
+  STATE_MACHINE_ERROR_KIND_TRANSITION_TO_SAME_STATE = 2;   // a cell asked for a transition into its own state
+}
+
+// The SNAPSHOT_PARTIAL detail: the snapshot fields used other than written. A oneof cannot hold a
+// repeated field, hence the wrapper.
+message SnapshotFields {
+  repeated SnapshotField fields = 1
+      [(buf.validate.field).repeated.max_items = 32];    // one byte per place on the device (packed_enum)
+}
+
+// Mirrors the firmware's SnapshotField (the bits of the SnapshotPartial mask).
+enum SnapshotField {
+  SNAPSHOT_FIELD_UNSPECIFIED = 0;
+  SNAPSHOT_FIELD_STATE = 1;
+  SNAPSHOT_FIELD_MOVEMENT = 2;
+  SNAPSHOT_FIELD_POWER_MODE = 3;
+  SNAPSHOT_FIELD_REASONS = 4;
+  SNAPSHOT_FIELD_PRIMARY_REASON = 5;
+  SNAPSHOT_FIELD_INCIDENT_ID = 6;
+  SNAPSHOT_FIELD_MOVEMENT_CONFIRMED = 7;
+  SNAPSHOT_FIELD_INCIDENT_TX_STEP = 8;
+  SNAPSHOT_FIELD_DEPLETED_CAUSE = 9;
+  SNAPSHOT_FIELD_LAST_CMD_SEQ = 10;
 }
 
 message FaultAccumulators {
@@ -536,7 +574,7 @@ message Breadcrumb {
   optional PowerMode power_mode = 4;
 }
 
-// Mirrors the firmware's FaultKind.
+// Mirrors the firmware's FaultKind; 12-15 appended in its order.
 enum FaultKind {
   FAULT_KIND_UNSPECIFIED = 0;
   FAULT_KIND_SOURCE_LIMIT = 1;
@@ -550,6 +588,10 @@ enum FaultKind {
   FAULT_KIND_SERVICE_DEGRADED = 9;
   FAULT_KIND_STORAGE_READ_FAILED = 10;
   FAULT_KIND_STORAGE_WRITE_FAILED = 11;
+  FAULT_KIND_STATE_MACHINE_ERROR = 12;         // not urgent
+  FAULT_KIND_SNAPSHOT_LOST = 13;               // urgent: the guarded position is lost
+  FAULT_KIND_SNAPSHOT_PARTIAL = 14;            // not urgent
+  FAULT_KIND_SNAPSHOT_NOT_WRITTEN = 15;        // not urgent
 }
 
 // Mirrors the firmware's OperationKind.
