@@ -164,7 +164,7 @@ enum StateReason {
   STATE_REASON_BOOT = 3;                       // GUARD
   STATE_REASON_TRIP_ENDED = 4;                 // GUARD
   STATE_REASON_SHORT_MOVEMENT = 5;             // GUARD
-  STATE_REASON_CLOSED_BY_OWNER = 6;            // GUARD, CHECK
+  STATE_REASON_CLOSED_BY_OWNER = 6;            // GUARD, CHECK, TRIP
   STATE_REASON_OTA_FAILED = 7;                 // GUARD
   STATE_REASON_CHARGED = 8;                    // GUARD
   STATE_REASON_MOTION = 9;                     // CHECK

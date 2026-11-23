@@ -75,7 +75,7 @@ typedef enum _ubisum_device_protocol_v1_StateReason {
     ubisum_device_protocol_v1_StateReason_STATE_REASON_BOOT = 3, /* GUARD */
     ubisum_device_protocol_v1_StateReason_STATE_REASON_TRIP_ENDED = 4, /* GUARD */
     ubisum_device_protocol_v1_StateReason_STATE_REASON_SHORT_MOVEMENT = 5, /* GUARD */
-    ubisum_device_protocol_v1_StateReason_STATE_REASON_CLOSED_BY_OWNER = 6, /* GUARD, CHECK */
+    ubisum_device_protocol_v1_StateReason_STATE_REASON_CLOSED_BY_OWNER = 6, /* GUARD, CHECK, TRIP */
     ubisum_device_protocol_v1_StateReason_STATE_REASON_OTA_FAILED = 7, /* GUARD */
     ubisum_device_protocol_v1_StateReason_STATE_REASON_CHARGED = 8, /* GUARD */
     ubisum_device_protocol_v1_StateReason_STATE_REASON_MOTION = 9, /* CHECK */
