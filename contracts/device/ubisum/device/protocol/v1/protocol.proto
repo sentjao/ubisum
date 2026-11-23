@@ -364,8 +364,8 @@ message Location {                             // observations, up to one of eac
 }
 
 message GnssFix {
-  optional sint32 latitude_e7 = 1;             // degrees x 10^7
-  optional sint32 longitude_e7 = 2;
+  optional sint32 latitude_e7 = 1 [debug_redact = true];   // degrees x 10^7
+  optional sint32 longitude_e7 = 2 [debug_redact = true];
   optional uint32 accuracy_m = 3;              // horizontal radius
   optional uint32 age_s = 4;                   // the fix's age when the item is created; not set when
                                                // it cannot be computed
@@ -379,8 +379,8 @@ message CellScan {
 
 message Cell {
   optional string plmn = 1 [(buf.validate.field).string.max_bytes = 6];  // MCC+MNC, e.g. "42501"
-  optional uint32 tac = 2;
-  optional uint32 cell_id = 3;                 // the E-UTRAN cell identity (28 bits)
+  optional uint32 tac = 2 [debug_redact = true];
+  optional uint32 cell_id = 3 [debug_redact = true];       // the E-UTRAN cell identity (28 bits)
   optional sint32 rsrp_dbm = 4;
   optional bool serving = 5;
 }
@@ -392,7 +392,7 @@ message WifiScan {                             // INCIDENT only
 }
 
 message WifiAp {
-  optional bytes bssid = 1 [(buf.validate.field).bytes.len = 6];
+  optional bytes bssid = 1 [(buf.validate.field).bytes.len = 6, debug_redact = true];
   optional sint32 rssi_dbm = 2;
 }
 
