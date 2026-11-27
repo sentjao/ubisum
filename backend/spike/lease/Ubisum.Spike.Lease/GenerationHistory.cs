@@ -43,25 +43,31 @@ public static class GenerationHistory
             }
         }
 
-        var current = await ReadCurrentStampAsync(lease, cancellationToken);
-        if (current is not null && string.CompareOrdinal(me.Stamp, current) < 0)
+        var current = await ReadCurrentAsync(lease, cancellationToken);
+        if (current is not null && string.CompareOrdinal(me.Stamp, current.Stamp) < 0)
         {
             throw new StartRefusedException(
-                $"the stamp {me.Stamp} is older than the current generation {current}");
+                $"the stamp {me.Stamp} is older than the current generation {current.Stamp}");
         }
     }
 
     /// <summary>The current generation: the newest row Activating or Active; null when there is none.</summary>
-    public static async Task<string?> ReadCurrentStampAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
+    public static async Task<CurrentGeneration?> ReadCurrentAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand(
             """
-            SELECT stamp FROM kernel.kernel_generations
+            SELECT stamp, state FROM kernel.kernel_generations
             WHERE state IN ('Activating', 'Active')
             ORDER BY stamp DESC
             LIMIT 1
             """,
             connection);
-        return (string?)await command.ExecuteScalarAsync(cancellationToken);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        return await reader.ReadAsync(cancellationToken)
+            ? new CurrentGeneration(Stamp: reader.GetString(0), State: reader.GetString(1))
+            : null;
     }
 }
+
+/// <summary>The current generation as read: its stamp and its state (Activating or Active).</summary>
+public sealed record CurrentGeneration(string Stamp, string State);
