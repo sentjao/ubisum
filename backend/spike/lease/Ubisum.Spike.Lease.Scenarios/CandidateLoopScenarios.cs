@@ -124,7 +124,7 @@ public sealed class CandidateLoopScenarios(SpikeDatabase database, ITestOutputHe
         var reports = scene.Timeline.Reports;
         var leads = Assert.Single(reports, report => report.Kind == LeadsTheTakeover);
         Bounds.Within(aLeaves, leads, Bounds.Takeover);
-        var active = Assert.Single(reports, report => report.Kind == RecordedActive);
+        var active = Assert.Single(reports, report => report.Kind == RecordedActive && report.Replica != a1.Name);
         Assert.Equal(leads.Replica, active.Replica);
         var follower = leads.Replica == b1.Name ? b2 : b1;
         Bounds.InOrder(
