@@ -67,6 +67,73 @@ public static class GenerationHistory
             ? new CurrentGeneration(Stamp: reader.GetString(0), State: reader.GetString(1))
             : null;
     }
+
+    /// <summary>
+    /// The leader's first write under the exclusive lock (4.11, the lease, items 3-4; the action table): in one
+    /// transaction on the lease's connection, the older current generation becomes Superseded and this one
+    /// Activating, its first Activating time kept across a repeated activation. In this order, so that at no
+    /// statement's end are there two current rows (kernel_generations_one_current).
+    /// </summary>
+    public static async Task RecordActivatingAsync(NpgsqlConnection lease, Replica me, CancellationToken cancellationToken)
+    {
+        await using var transaction = await lease.BeginTransactionAsync(cancellationToken);
+        await SupersedeOlderCurrentAsync(lease, transaction, me, cancellationToken);
+        await MarkActivatingAsync(lease, transaction, me, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    /// <summary>The leader's last write, after every post-lease step: this generation Active.</summary>
+    public static async Task RecordActiveAsync(NpgsqlConnection lease, Replica me, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            UPDATE kernel.kernel_generations
+            SET state = 'Active', active_at = now()
+            WHERE stamp = @stamp AND state = 'Activating'
+            """,
+            lease);
+        command.Parameters.AddWithValue("stamp", me.Stamp);
+        ExpectOneRow(await command.ExecuteNonQueryAsync(cancellationToken), "Activating -> Active");
+    }
+
+    private static async Task SupersedeOlderCurrentAsync(
+        NpgsqlConnection lease, NpgsqlTransaction transaction, Replica me, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            UPDATE kernel.kernel_generations
+            SET state = 'Superseded', superseded_at = now()
+            WHERE state IN ('Activating', 'Active') AND stamp < @stamp
+            """,
+            lease,
+            transaction);
+        command.Parameters.AddWithValue("stamp", me.Stamp);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static async Task MarkActivatingAsync(
+        NpgsqlConnection lease, NpgsqlTransaction transaction, Replica me, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            UPDATE kernel.kernel_generations
+            SET state = 'Activating', first_activating_at = COALESCE(first_activating_at, now())
+            WHERE stamp = @stamp AND state IN ('Registered', 'Activating')
+            """,
+            lease,
+            transaction);
+        command.Parameters.AddWithValue("stamp", me.Stamp);
+        ExpectOneRow(await command.ExecuteNonQueryAsync(cancellationToken), "-> Activating");
+    }
+
+    // The row is this replica's own and was read under the exclusive lock: anything but one row is a bug.
+    private static void ExpectOneRow(int rows, string transition)
+    {
+        if (rows != 1)
+        {
+            throw new InvalidOperationException($"{transition}: {rows} rows changed, expected 1 - a bug");
+        }
+    }
 }
 
 /// <summary>The current generation as read: its stamp and its state (Activating or Active).</summary>
