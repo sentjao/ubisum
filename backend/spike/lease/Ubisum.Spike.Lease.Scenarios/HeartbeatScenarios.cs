@@ -92,6 +92,36 @@ public sealed class HeartbeatScenarios(SpikeDatabase database, ITestOutputHelper
     }
 
     [Fact]
+    public async Task TheServerStopsAnsweringEveryAdmittedReplicaExitsAtItsNextCheck()
+    {
+        // 10d (group 2): not a closed session but a silent server (docker pause) - the check's time-out is the
+        // path; the server's sockets stay open.
+        await using var scene = await Scene.BeginAsync(database, output);
+        var a1 = scene.Start("A1", Generation.A);
+        await a1.ReportsAsync(GateOpened);
+        var a2 = scene.Start("A2", Generation.A);
+        await a2.ReportsAsync(GateOpened);
+
+        var paused = DateTimeOffset.Now;
+        await database.PauseAsync();
+        try
+        {
+            foreach (var replica in new[] { a1, a2 })
+            {
+                var lost = await replica.ReportsAsync(LeaseLost);
+                Bounds.Within(paused, lost, Bounds.SilentServerNoticed);
+                Assert.Contains("the check failed", lost.Text, StringComparison.Ordinal);
+                Assert.Equal(ReplicaExit.LeaseLost, await replica.ExitsAsync());
+                output.WriteLine($"{replica.Name}: noticed {(lost.At - paused).TotalMilliseconds:0} ms after the pause");
+            }
+        }
+        finally
+        {
+            await database.UnpauseAsync();
+        }
+    }
+
+    [Fact]
     public async Task AWaitingCandidatesSessionKilledItExitsAtItsNextRound()
     {
         await using var scene = await Scene.BeginAsync(database, output);
