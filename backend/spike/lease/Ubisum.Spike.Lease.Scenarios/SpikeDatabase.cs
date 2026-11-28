@@ -42,6 +42,12 @@ public sealed class SpikeDatabase : IAsyncLifetime
         }
     }
 
+    /// <summary>The server stops answering (docker pause): its sockets stay open, nothing comes back.</summary>
+    public Task PauseAsync() => _container.PauseAsync(CancellationToken.None);
+
+    /// <summary>The server answers again.</summary>
+    public Task UnpauseAsync() => _container.UnpauseAsync(CancellationToken.None);
+
     /// <summary>An empty generation history before a scenario.</summary>
     public Task ResetHistoryAsync() => ExecuteAsync("TRUNCATE kernel.kernel_generations");
 
@@ -93,7 +99,7 @@ public sealed class SpikeDatabase : IAsyncLifetime
     {
         await using var connection = await OpenAsync();
         await using var command = new NpgsqlCommand(
-            "SELECT stamp, revision, state, first_activating_at, active_at FROM kernel.kernel_generations ORDER BY stamp",
+            "SELECT stamp, revision, app_version, state, first_activating_at, active_at FROM kernel.kernel_generations ORDER BY stamp",
             connection);
         await using var reader = await command.ExecuteReaderAsync(CancellationToken.None);
         var rows = new List<HistoryRow>();
@@ -102,9 +108,10 @@ public sealed class SpikeDatabase : IAsyncLifetime
             rows.Add(new HistoryRow(
                 Stamp: reader.GetString(0),
                 Revision: reader.GetString(1),
-                State: reader.GetString(2),
-                FirstActivatingAt: reader.IsDBNull(3) ? null : reader.GetDateTime(3),
-                ActiveAt: reader.IsDBNull(4) ? null : reader.GetDateTime(4)));
+                AppVersion: reader.GetString(2),
+                State: reader.GetString(3),
+                FirstActivatingAt: reader.IsDBNull(4) ? null : reader.GetDateTime(4),
+                ActiveAt: reader.IsDBNull(5) ? null : reader.GetDateTime(5)));
         }
 
         return rows;
@@ -130,7 +137,8 @@ public sealed class SpikeDatabase : IAsyncLifetime
 }
 
 /// <summary>One row of kernel.kernel_generations, as a scenario asserts it.</summary>
-public sealed record HistoryRow(string Stamp, string Revision, string State, DateTime? FirstActivatingAt, DateTime? ActiveAt);
+public sealed record HistoryRow(
+    string Stamp, string Revision, string AppVersion, string State, DateTime? FirstActivatingAt, DateTime? ActiveAt);
 
 /// <summary>Every scenario class shares the one container and runs one at a time: the timings stay honest.</summary>
 [CollectionDefinition(Name)]

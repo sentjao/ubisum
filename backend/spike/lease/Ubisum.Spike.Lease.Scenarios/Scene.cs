@@ -85,6 +85,14 @@ public static class Bounds
     /// <summary>A lost lease is noticed at the next check: at most one interval, one check's time-out, a margin.</summary>
     public static readonly TimeSpan LeaseLostNoticed = Heartbeat.Interval + Heartbeat.CheckTimeout + TimeSpan.FromSeconds(1);
 
+    /// <summary>
+    /// A server that does not answer is noticed at the next check, when Npgsql gives up: the check's time-out plus
+    /// twice the lease's connect time-out (<see cref="ReplicaRun.LeaseConnectTimeout"/>) - at most an interval,
+    /// that, a margin.
+    /// </summary>
+    public static readonly TimeSpan SilentServerNoticed =
+        Heartbeat.Interval + Heartbeat.CheckTimeout + (2 * ReplicaRun.LeaseConnectTimeout) + TimeSpan.FromSeconds(2);
+
     /// <summary>Asserts that the reports were made in the order given.</summary>
     public static void InOrder(params ReplicaEvent[] reports)
     {
