@@ -26,7 +26,7 @@ public static class CandidateLoop
     private enum Seen { None, Older, OwnActivating, OwnActive, Newer }
 
     public static async Task<Outcome> RunAsync(
-        NpgsqlConnection lease, Replica me, TimeSpan pauseBeforeSharedTry, Action<string> log, CancellationToken cancellationToken)
+        NpgsqlConnection lease, Replica me, TimeSpan pauseBeforeSharedTry, Journal journal, CancellationToken cancellationToken)
     {
         var round = 0;
         string? lastReport = null;
@@ -36,6 +36,7 @@ public static class CandidateLoop
         {
             round++;
             string report;
+            ReplicaEventKind reportKind;
 
             // 1. The exclusive try.
             if (await AdvisoryLock.TryExclusiveAsync(lease, cancellationToken))
@@ -45,15 +46,15 @@ public static class CandidateLoop
                 switch (See(me, current))
                 {
                     case Seen.None:
-                        log($"{head} -> LEADER (the first activation): records Activating and runs the post-lease steps");
+                        journal.Report(ReplicaEventKind.LeadsTheFirstActivation, $"{head} -> LEADER (the first activation): records Activating and runs the post-lease steps");
                         return Outcome.Leader;
 
                     case Seen.Older:
-                        log($"{head} -> LEADER: records Activating (the older one Superseded) and runs the post-lease steps");
+                        journal.Report(ReplicaEventKind.LeadsTheTakeover, $"{head} -> LEADER: records Activating (the older one Superseded) and runs the post-lease steps");
                         return Outcome.Leader;
 
                     case Seen.OwnActivating:
-                        log($"{head} -> LEADER again: its leader is gone; runs every post-lease step again from the start");
+                        journal.Report(ReplicaEventKind.LeadsAgain, $"{head} -> LEADER again: its leader is gone; runs every post-lease step again from the start");
                         return Outcome.Leader;
 
                     case Seen.OwnActive:
@@ -65,12 +66,12 @@ public static class CandidateLoop
                         }
 
                         await AdvisoryLock.ReleaseExclusiveAsync(lease, cancellationToken);
-                        log($"{head} -> ADMITTED (its own, Active): switched to shared");
+                        journal.Report(ReplicaEventKind.AdmittedByTheExclusiveTry, $"{head} -> ADMITTED (its own, Active): switched to shared");
                         return Outcome.Admitted;
 
                     case Seen.Newer:
                         await AdvisoryLock.ReleaseExclusiveAsync(lease, cancellationToken);
-                        log($"{head} -> STALE: released; waits to be stopped");
+                        journal.Report(ReplicaEventKind.Stale, $"{head} -> STALE: released; waits to be stopped");
                         return Outcome.Stale;
 
                     default:
@@ -83,7 +84,7 @@ public static class CandidateLoop
             if (!barrierPassed)
             {
                 barrierPassed = true;
-                await PauseAtBarrierAsync(lease, round, pauseBeforeSharedTry, log, cancellationToken);
+                await PauseAtBarrierAsync(lease, round, pauseBeforeSharedTry, journal, cancellationToken);
             }
 
             // 2. The shared try.
@@ -94,29 +95,31 @@ public static class CandidateLoop
                 var seen = See(me, current);
                 if (seen == Seen.OwnActive)
                 {
-                    log($"{head} -> ADMITTED: keeps the shared lock");
+                    journal.Report(ReplicaEventKind.AdmittedByTheSharedTry, $"{head} -> ADMITTED: keeps the shared lock");
                     return Outcome.Admitted;
                 }
 
                 await AdvisoryLock.ReleaseSharedAsync(lease, cancellationToken);
                 if (seen == Seen.Newer)
                 {
-                    log($"{head} -> STALE: released; waits to be stopped");
+                    journal.Report(ReplicaEventKind.Stale, $"{head} -> STALE: released; waits to be stopped");
                     return Outcome.Stale;
                 }
 
+                reportKind = ReplicaEventKind.Waits;
                 report = $"exclusive refused; shared granted; current = {Describe(current)} -> released, next round";
             }
             else
             {
                 // 3. Neither: another replica holds the exclusive lock and activates.
+                reportKind = ReplicaEventKind.KeptOutByALeader;
                 report = "exclusive refused; shared refused (a leader is activating) -> next round";
             }
 
             // The same observation every 200 ms is printed once, with the round it began in.
             if (report != lastReport)
             {
-                log($"round {round}: {report}");
+                journal.Report(reportKind, $"round {round}: {report}");
                 lastReport = report;
             }
 
@@ -127,13 +130,13 @@ public static class CandidateLoop
     // What the row says before the pause is read without a lock and only printed: a decision on it would go
     // stale while the replica waits - the reason every decision is made on what is read under a lock.
     private static async Task PauseAtBarrierAsync(
-        NpgsqlConnection lease, int round, TimeSpan pause, Action<string> log, CancellationToken cancellationToken)
+        NpgsqlConnection lease, int round, TimeSpan pause, Journal journal, CancellationToken cancellationToken)
     {
         var before = await GenerationHistory.ReadCurrentAsync(lease, cancellationToken);
-        log($"round {round}: BARRIER (spike only) before the shared try, {pause.TotalSeconds:0} s; " +
+        journal.Note($"round {round}: BARRIER (spike only) before the shared try, {pause.TotalSeconds:0} s; " +
             $"the row now, read without a lock and not used for any decision: current = {Describe(before)}");
         await Task.Delay(pause, cancellationToken);
-        log($"round {round}: the barrier is over; the shared try follows");
+        journal.Note($"round {round}: the barrier is over; the shared try follows");
     }
 
     private static Seen See(Replica me, CurrentGeneration? current) =>
