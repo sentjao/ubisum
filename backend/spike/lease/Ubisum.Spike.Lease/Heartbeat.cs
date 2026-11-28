@@ -24,23 +24,23 @@ public sealed class Heartbeat : IAsyncDisposable
     private readonly NpgsqlConnection _lease;
     private readonly LeaseMode _expected;
     private readonly int _leaseBackend;
-    private readonly Action<string> _log;
+    private readonly Journal _journal;
     private readonly CancellationTokenSource _stop = new();
     private readonly CancellationTokenSource _lost = new();
     private readonly Task _checks;
 
-    private Heartbeat(NpgsqlConnection lease, LeaseMode expected, Action<string> log)
+    private Heartbeat(NpgsqlConnection lease, LeaseMode expected, Journal journal)
     {
         _lease = lease;
         _expected = expected;
         _leaseBackend = lease.ProcessID;
-        _log = log;
+        _journal = journal;
         _checks = CheckUntilStoppedOrLostAsync();
     }
 
     /// <summary>Starts the checks; the caller holds the lease in the expected mode until it disposes the heartbeat.</summary>
-    public static Heartbeat Start(NpgsqlConnection lease, LeaseMode expected, Action<string> log) =>
-        new(lease, expected, log);
+    public static Heartbeat Start(NpgsqlConnection lease, LeaseMode expected, Journal journal) =>
+        new(lease, expected, journal);
 
     /// <summary>Cancelled when a check finds the lease lost.</summary>
     public CancellationToken LeaseLost => _lost.Token;
@@ -73,7 +73,7 @@ public sealed class Heartbeat : IAsyncDisposable
             if (problem is not null)
             {
                 Problem = problem;
-                _log($"HEARTBEAT: {problem} -> the lease is lost");
+                _journal.Note($"HEARTBEAT: {problem} -> the lease is lost");
                 await _lost.CancelAsync();
                 return;
             }
@@ -112,7 +112,9 @@ public sealed class Heartbeat : IAsyncDisposable
         var problem = LeaseCheck.FindProblem(_expected, _leaseBackend, seen);
         if (problem is null)
         {
-            _log($"heartbeat: {LeaseCheck.PgLocksMode(_expected)} on key {AdvisoryLock.LeaseKey} held by backend {seen.Backend}");
+            _journal.Report(
+                ReplicaEventKind.HeartbeatHeld,
+                $"heartbeat: {LeaseCheck.PgLocksMode(_expected)} on key {AdvisoryLock.LeaseKey} held by backend {seen.Backend}");
         }
 
         return problem;

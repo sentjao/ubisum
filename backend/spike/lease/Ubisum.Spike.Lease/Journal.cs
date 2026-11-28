@@ -1,0 +1,60 @@
+namespace Ubisum.Spike.Lease;
+
+/// <summary>
+/// What a replica reports: a line for the reader (<see cref="Note"/>) or a fact a scenario test waits for and
+/// asserts. Every event also carries its line, so the console and a test's timeline read the same.
+/// </summary>
+public enum ReplicaEventKind
+{
+    /// <summary>A line for the reader only (a step's progress, a barrier).</summary>
+    Note,
+
+    SessionOpened,
+    Registered,
+    StartRefused,
+
+    /// <summary>The candidate loop: another generation is current; released, the next round.</summary>
+    Waits,
+
+    /// <summary>The candidate loop: both tries refused - a leader is activating.</summary>
+    KeptOutByALeader,
+
+    /// <summary>The exclusive lock on an empty history: the first activation.</summary>
+    LeadsTheFirstActivation,
+
+    /// <summary>The exclusive lock with an older generation current: the takeover.</summary>
+    LeadsTheTakeover,
+
+    /// <summary>The exclusive lock with its own generation Activating: its leader is gone, the steps again.</summary>
+    LeadsAgain,
+
+    RecordedActivating,
+    RecordedActive,
+
+    /// <summary>Its own generation Active, read under the shared lock.</summary>
+    AdmittedByTheSharedTry,
+
+    /// <summary>A restarted replica of the Active generation that found no other holder: the winner's switch.</summary>
+    AdmittedByTheExclusiveTry,
+
+    Stale,
+    GateOpened,
+    HeartbeatHeld,
+    LeaseLost,
+    Stopped,
+    Killed,
+}
+
+/// <summary>One report of one replica, timed when it was made.</summary>
+public sealed record ReplicaEvent(DateTimeOffset At, string Replica, ReplicaEventKind Kind, string Text);
+
+/// <summary>A replica's reports, sent to whoever runs it: the console prints them, a scenario test records them.</summary>
+public sealed class Journal(string replica, Action<ReplicaEvent> sink)
+{
+    public void Note(string text) => Report(ReplicaEventKind.Note, text);
+
+    public void Report(ReplicaEventKind kind, string text) => sink(new ReplicaEvent(DateTimeOffset.Now, replica, kind, text));
+
+    /// <summary>The console's form of a report, the same as the spike printed before the runner.</summary>
+    public static string Format(ReplicaEvent report) => $"{report.At:HH:mm:ss.fff} [{report.Replica}] {report.Text}";
+}
