@@ -1,3 +1,4 @@
 <Solution>
   <Project Path="Ubisum.Spike.Lease/Ubisum.Spike.Lease.csproj" />
+  <Project Path="Ubisum.Spike.Lease.Tests/Ubisum.Spike.Lease.Tests.csproj" />
 </Solution>
