@@ -41,6 +41,15 @@ public sealed record ReplicaOptions(
 /// </summary>
 public static class ReplicaRun
 {
+    /// <summary>
+    /// The lease's connection's Npgsql <c>Timeout</c> (the connect time-out). A server that stops answering is given
+    /// up by Npgsql 10.0.4 only after the command's time-out plus twice this value - measured 28.11 against a paused
+    /// PostgreSQL 18: 2 s + 2 x 15 s = 32 s with the default, 2 s + 2 x 2 s = 6 s with 2 s, whatever the
+    /// Cancellation Timeout; an own deadline instead does not help, as disposing a busy connection then blocks for
+    /// 60 s. So it bounds how fast the heartbeat notices a silent server (spike value, flagged - not in the spec).
+    /// </summary>
+    public static readonly TimeSpan LeaseConnectTimeout = TimeSpan.FromSeconds(2);
+
     public static async Task<ReplicaExit> RunAsync(
         ReplicaOptions options, Action<ReplicaEvent> sink, CancellationToken stop, CancellationToken kill)
     {
@@ -84,6 +93,7 @@ public static class ReplicaRun
         {
             ApplicationName = options.Me.Name,
             Pooling = false,
+            Timeout = (int)LeaseConnectTimeout.TotalSeconds,
         }.ConnectionString;
 
     // One run's steps, on the lease's connection; any cancellation by the kill goes up to RunAsync untouched.
