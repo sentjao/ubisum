@@ -2,25 +2,27 @@ using Npgsql;
 using Ubisum.Spike.Lease;
 
 // Spike 57: one fake replica of a capability (Kernel spec 4.11, 13.10).
-// Step 5: the lease's connection, the registration at start, and the candidate loop with the action table.
-// The activation itself (Activating, the post-lease steps, Active, the gate) is the next step: a LEADER only
-// reports what it would do and holds the exclusive lock.
+// Step 6: the lease's connection, the registration at start, the candidate loop with the action table, and the
+// leader's activation - Activating (the older generation Superseded), the post-lease steps (a pause here), Active,
+// the winner's switch to the shared lock, the gate.
 //
 //   dotnet build Ubisum.Spike.Lease
-//   dotnet run --no-build --project Ubisum.Spike.Lease -- <name> <stamp> <revision> <appVersion>
-//   e.g.  dotnet run --no-build --project Ubisum.Spike.Lease -- A1 20261127T1500000000000Z core--g1 1.0
+//   dotnet run --no-build --project Ubisum.Spike.Lease -- <name> <stamp> <revision> <appVersion> [<postLeaseStepsSeconds>]
+//   e.g.  dotnet run --no-build --project Ubisum.Spike.Lease -- B1 20261127T1600000000000Z core--g2 1.1 10
 //
 // Ctrl+C: an explicit release of what it holds, then exit. Closing the window kills it instead (the session ends
-// and the server frees the lock).
+// and the server frees the lock) - the way to kill a leader in the middle of its activation.
 // The database: the local spike container by default; another one in the environment variable UBI_SPIKE_PG.
 
-if (args.Length != 4)
+if (args.Length is < 4 or > 5)
 {
-    Console.Error.WriteLine("usage: dotnet run --no-build --project Ubisum.Spike.Lease -- <name> <stamp> <revision> <appVersion>");
+    Console.Error.WriteLine(
+        "usage: dotnet run --no-build --project Ubisum.Spike.Lease -- <name> <stamp> <revision> <appVersion> [<postLeaseStepsSeconds>]");
     return 2;
 }
 
 var me = new Replica(Name: args[0], Stamp: args[1], Revision: args[2], AppVersion: args[3]);
+var postLeaseSteps = TimeSpan.FromSeconds(args.Length == 5 ? int.Parse(args[4]) : 10);
 var connectionString = Environment.GetEnvironmentVariable("UBI_SPIKE_PG")
     ?? "Host=127.0.0.1;Port=55432;Username=postgres;Password=spike;Database=postgres;Pooling=false";
 
@@ -36,17 +38,10 @@ await using var lease = new NpgsqlConnection(connectionString);
 await lease.OpenAsync();
 Log($"the lease's connection is open, session PID {lease.ProcessID}");
 
-try
+if (!await TryRegisterAsync())
 {
-    await GenerationHistory.RegisterAsync(lease, me, CancellationToken.None);
-}
-catch (StartRefusedException refused)
-{
-    Log($"START REFUSED: {refused.Message}");
     return 1;
 }
-
-Log($"registered: stamp {me.Stamp}, revision {me.Revision}, version {me.AppVersion}; the candidate loop on key {AdvisoryLock.LeaseKey}");
 
 Outcome outcome;
 try
@@ -59,39 +54,82 @@ catch (OperationCanceledException)
     return 0;
 }
 
-Log(outcome switch
+if (outcome == Outcome.Leader)
 {
-    Outcome.Admitted => "the gate OPENS: processing (holds the shared lock). Ctrl+C to stop",
-    Outcome.Leader => "holds the EXCLUSIVE lock (the activation comes in the next step). Ctrl+C to stop",
-    _ => "STALE: holds nothing, processes nothing. Ctrl+C to stop",
-});
+    if (!await TryActivateAsync())
+    {
+        return 0;
+    }
 
-try
-{
-    await Task.Delay(Timeout.Infinite, stop.Token);
+    outcome = Outcome.Admitted;
 }
-catch (OperationCanceledException)
+
+Log(outcome == Outcome.Admitted
+    ? "the gate OPENS: processing (holds the shared lock). Ctrl+C to stop"
+    : "STALE: holds nothing, processes nothing. Ctrl+C to stop");
+
+await WaitForStopAsync();
+await ReleaseAtStopAsync(outcome);
+return 0;
+
+async Task<bool> TryRegisterAsync()
 {
-    // Ctrl+C: the stop.
+    try
+    {
+        await GenerationHistory.RegisterAsync(lease, me, CancellationToken.None);
+    }
+    catch (StartRefusedException refused)
+    {
+        Log($"START REFUSED: {refused.Message}");
+        return false;
+    }
+
+    Log($"registered: stamp {me.Stamp}, revision {me.Revision}, version {me.AppVersion}; the candidate loop on key {AdvisoryLock.LeaseKey}");
+    return true;
+}
+
+async Task<bool> TryActivateAsync()
+{
+    try
+    {
+        await Activation.RunAsync(lease, me, postLeaseSteps, Log, stop.Token);
+        return true;
+    }
+    catch (OperationCanceledException)
+    {
+        // Stopped before Active: the row stays Activating; the next replica to get the exclusive lock runs the
+        // steps again from the start.
+        await AdvisoryLock.ReleaseExclusiveAsync(lease, CancellationToken.None);
+        Log("stopped during the activation: the row stays Activating; released the exclusive lock; exit");
+        return false;
+    }
+}
+
+async Task WaitForStopAsync()
+{
+    try
+    {
+        await Task.Delay(Timeout.Infinite, stop.Token);
+    }
+    catch (OperationCanceledException)
+    {
+        // Ctrl+C: the stop.
+    }
 }
 
 // The stop: an explicit release (in the Kernel only after a proven drain, 10.4), then exit.
-switch (outcome)
+async Task ReleaseAtStopAsync(Outcome held)
 {
-    case Outcome.Admitted:
+    if (held == Outcome.Admitted)
+    {
         await AdvisoryLock.ReleaseSharedAsync(lease, CancellationToken.None);
         Log("the gate closes; released the shared lock; exit");
-        break;
-    case Outcome.Leader:
-        await AdvisoryLock.ReleaseExclusiveAsync(lease, CancellationToken.None);
-        Log("released the exclusive lock; exit");
-        break;
-    default:
+    }
+    else
+    {
         Log("exit");
-        break;
+    }
 }
-
-return 0;
 
 void Log(string message) =>
     Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff} [{me.Name}] {message}");

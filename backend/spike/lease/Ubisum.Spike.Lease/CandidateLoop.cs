@@ -9,7 +9,7 @@ public enum Outcome
     /// <summary>Holds the shared lock, its generation Active: its gate opens.</summary>
     Admitted,
 
-    /// <summary>Holds the exclusive lock: records Activating and runs the post-lease steps (next spike step).</summary>
+    /// <summary>Holds the exclusive lock: records Activating and runs the post-lease steps (<see cref="Activation"/>).</summary>
     Leader,
 
     /// <summary>A newer generation is current: holds nothing, processes nothing, waits to be stopped.</summary>
@@ -44,11 +44,11 @@ public static class CandidateLoop
                 {
                     case Seen.None:
                     case Seen.Older:
-                        log($"{head} -> LEADER: would record Activating (the older one Superseded) and run the post-lease steps");
+                        log($"{head} -> LEADER: records Activating (the older one Superseded) and runs the post-lease steps");
                         return Outcome.Leader;
 
                     case Seen.OwnActivating:
-                        log($"{head} -> LEADER again: its leader is gone; would run every post-lease step again from the start");
+                        log($"{head} -> LEADER again: its leader is gone; runs every post-lease step again from the start");
                         return Outcome.Leader;
 
                     case Seen.OwnActive:
