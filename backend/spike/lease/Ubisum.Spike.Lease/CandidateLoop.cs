@@ -25,10 +25,12 @@ public static class CandidateLoop
 {
     private enum Seen { None, Older, OwnActivating, OwnActive, Newer }
 
-    public static async Task<Outcome> RunAsync(NpgsqlConnection lease, Replica me, Action<string> log, CancellationToken cancellationToken)
+    public static async Task<Outcome> RunAsync(
+        NpgsqlConnection lease, Replica me, TimeSpan pauseBeforeSharedTry, Action<string> log, CancellationToken cancellationToken)
     {
         var round = 0;
         string? lastReport = null;
+        var barrierPassed = pauseBeforeSharedTry <= TimeSpan.Zero;
 
         while (true)
         {
@@ -43,6 +45,9 @@ public static class CandidateLoop
                 switch (See(me, current))
                 {
                     case Seen.None:
+                        log($"{head} -> LEADER (the first activation): records Activating and runs the post-lease steps");
+                        return Outcome.Leader;
+
                     case Seen.Older:
                         log($"{head} -> LEADER: records Activating (the older one Superseded) and runs the post-lease steps");
                         return Outcome.Leader;
@@ -71,6 +76,14 @@ public static class CandidateLoop
                     default:
                         throw new UnreachableException();
                 }
+            }
+
+            // The spike's barrier: once, a pause just before the shared try (13.10: "a barrier just before an old
+            // replica's shared try across a takeover").
+            if (!barrierPassed)
+            {
+                barrierPassed = true;
+                await PauseAtBarrierAsync(lease, round, pauseBeforeSharedTry, log, cancellationToken);
             }
 
             // 2. The shared try.
@@ -109,6 +122,18 @@ public static class CandidateLoop
 
             await Task.Delay(200 + Random.Shared.Next(0, 50), cancellationToken);
         }
+    }
+
+    // What the row says before the pause is read without a lock and only printed: a decision on it would go
+    // stale while the replica waits - the reason every decision is made on what is read under a lock.
+    private static async Task PauseAtBarrierAsync(
+        NpgsqlConnection lease, int round, TimeSpan pause, Action<string> log, CancellationToken cancellationToken)
+    {
+        var before = await GenerationHistory.ReadCurrentAsync(lease, cancellationToken);
+        log($"round {round}: BARRIER (spike only) before the shared try, {pause.TotalSeconds:0} s; " +
+            $"the row now, read without a lock and not used for any decision: current = {Describe(before)}");
+        await Task.Delay(pause, cancellationToken);
+        log($"round {round}: the barrier is over; the shared try follows");
     }
 
     private static Seen See(Replica me, CurrentGeneration? current) =>

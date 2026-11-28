@@ -2,27 +2,34 @@ using Npgsql;
 using Ubisum.Spike.Lease;
 
 // Spike 57: one fake replica of a capability (Kernel spec 4.11, 13.10).
-// Step 6: the lease's connection, the registration at start, the candidate loop with the action table, and the
-// leader's activation - Activating (the older generation Superseded), the post-lease steps (a pause here), Active,
-// the winner's switch to the shared lock, the gate.
+// The lease's connection, the registration at start, the candidate loop with the action table, and the leader's
+// activation - Activating (the older generation Superseded), the post-lease steps (a pause here), Active, the
+// winner's switch to the shared lock, the gate.
 //
 //   dotnet build Ubisum.Spike.Lease
-//   dotnet run --no-build --project Ubisum.Spike.Lease -- <name> <stamp> <revision> <appVersion> [<postLeaseStepsSeconds>]
+//   dotnet run --no-build --project Ubisum.Spike.Lease -- <name> <stamp> <revision> <appVersion> [<postLeaseStepsSeconds> [<pauseBeforeSharedTrySeconds>]]
 //   e.g.  dotnet run --no-build --project Ubisum.Spike.Lease -- B1 20261127T1600000000000Z core--g2 1.1 10
+//         dotnet run --no-build --project Ubisum.Spike.Lease -- A2 20261127T1500000000000Z core--g1 1.0 10 30
+//
+// <postLeaseStepsSeconds>: the length of the simulated post-lease steps, 10 by default.
+// <pauseBeforeSharedTrySeconds>: the spike's barrier - once, a pause just before the first shared try, 0 by default
+// (13.10: an old replica frozen across a takeover).
 //
 // Ctrl+C: an explicit release of what it holds, then exit. Closing the window kills it instead (the session ends
 // and the server frees the lock) - the way to kill a leader in the middle of its activation.
 // The database: the local spike container by default; another one in the environment variable UBI_SPIKE_PG.
 
-if (args.Length is < 4 or > 5)
+if (args.Length is < 4 or > 6)
 {
     Console.Error.WriteLine(
-        "usage: dotnet run --no-build --project Ubisum.Spike.Lease -- <name> <stamp> <revision> <appVersion> [<postLeaseStepsSeconds>]");
+        "usage: dotnet run --no-build --project Ubisum.Spike.Lease -- <name> <stamp> <revision> <appVersion> " +
+        "[<postLeaseStepsSeconds> [<pauseBeforeSharedTrySeconds>]]");
     return 2;
 }
 
 var me = new Replica(Name: args[0], Stamp: args[1], Revision: args[2], AppVersion: args[3]);
-var postLeaseSteps = TimeSpan.FromSeconds(args.Length == 5 ? int.Parse(args[4]) : 10);
+var postLeaseSteps = TimeSpan.FromSeconds(args.Length >= 5 ? int.Parse(args[4]) : 10);
+var pauseBeforeSharedTry = TimeSpan.FromSeconds(args.Length == 6 ? int.Parse(args[5]) : 0);
 var connectionString = Environment.GetEnvironmentVariable("UBI_SPIKE_PG")
     ?? "Host=127.0.0.1;Port=55432;Username=postgres;Password=spike;Database=postgres;Pooling=false";
 
@@ -46,7 +53,7 @@ if (!await TryRegisterAsync())
 Outcome outcome;
 try
 {
-    outcome = await CandidateLoop.RunAsync(lease, me, Log, stop.Token);
+    outcome = await CandidateLoop.RunAsync(lease, me, pauseBeforeSharedTry, Log, stop.Token);
 }
 catch (OperationCanceledException)
 {
