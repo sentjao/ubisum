@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -76,6 +77,40 @@ public sealed class WindowScenarios(SpikeDatabase database, ITestOutputHelper ou
         await Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None);
         Assert.Equal([41, 42, 43, 44, 45], Log(b).Handled.Select(h => h.Number).Order());
         output.WriteLine($"handled once each, at attempts {string.Join(", ", Log(b).Handled.OrderBy(h => h.Number).Select(h => h.Attempt))}");
+    }
+
+    [Fact]
+    public async Task AStopBetweenAListenersClaimAndTheGateCheckBouncesTheMessageBackForTheNextGeneration()
+    {
+        var schema = database.NewSchema();
+        var logs = new LogRecorder("A");
+        var a = SpikeHost.Build(database.ConnectionString, schema, "A", logs, pauseQueuesAtStart: true, holdBeforeTheGate: true);
+        await a.StartAsync(CancellationToken.None);
+        await Gate(a).OpenAsync();
+        await a.Services.GetRequiredService<IMessageBus>().PublishAsync(new Ping(71));
+        var hold = a.Services.GetRequiredService<ClaimHold>();
+        await UntilAsync(() => hold.Arrived == 1, "the message claimed and held before the gate check");
+
+        var stopping = Stopwatch.StartNew();
+        var drain = Gate(a).CloseAndDrainAsync();
+        await Task.Delay(TimeSpan.FromMilliseconds(500), CancellationToken.None);
+        hold.Release();
+        await drain.WaitAsync(Patience, CancellationToken.None);
+        await a.StopAsync(CancellationToken.None);
+        output.WriteLine($"the gate closed, the hold released -> drained and stopped in {stopping.Elapsed.TotalMilliseconds:0} ms");
+        Assert.Empty(Log(a).Handled);
+        Assert.Equal([("Incoming", 0)], await database.InboxAsync(schema));
+        Assert.Equal(0, await database.DeadLettersAsync(schema));
+        output.WriteLine($"attempts in the inbox: {string.Join(", ", await database.AttemptsAsync(schema))}");
+        Assert.InRange(Report(logs), 1, 1);
+        a.Dispose();
+
+        using var b = await StartAsync(schema, "B", pauseQueuesAtStart: true);
+        await Gate(b).OpenAsync();
+        await HandledAsync(b, 1);
+        await Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None);
+        Assert.Equal([71], Log(b).Handled.Select(h => h.Number));
+        output.WriteLine($"the next generation handled it once, at attempt {Log(b).Handled.Single().Attempt}");
     }
 
     /// <summary>What Wolverine says at Information and above while the gate is closed; the number of bounces.</summary>
