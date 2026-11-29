@@ -4,23 +4,33 @@ using Testcontainers.PostgreSql;
 namespace Ubisum.Spike.Lease.Scenarios;
 
 /// <summary>
-/// The scenarios' PostgreSQL 18: one fresh container for the whole run (Testcontainers), the Kernel's
-/// infrastructure created by the spike's roles step (the generation history and the reaper's function), and what
-/// a scenario does to the database from outside the replicas - the history reset and read, the lease's holders, a
-/// session killed. A replica is named by its process's identity's third part (<see cref="ProcessIdentity"/>).
+/// The scenarios' PostgreSQL 18: one fresh container for the whole run (Testcontainers), started from the spike's roles
+/// step, never from a pre-seeded schema (Kernel spec 5.7, item 5): the capability's database <c>lease</c>, its runtime
+/// role <c>id-lease</c> - which every replica runs as - and its DDL role <c>id-lease-ddl</c>, the owner of the Kernel's
+/// infrastructure. What a scenario does to the database from outside the replicas - the history reset and read, the
+/// lease's holders, a session killed - runs as the administrator, postgres. A replica is named by its process's
+/// identity's third part (<see cref="ProcessIdentity"/>).
 /// </summary>
 public sealed class SpikeDatabase : IAsyncLifetime
 {
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18").Build();
 
-    public string ConnectionString => _container.GetConnectionString();
+    /// <summary>The replicas' connection string: the runtime role, in the capability's database.</summary>
+    public string ConnectionString => Capability.RuntimeConnectionString(_container.GetConnectionString());
+
+    /// <summary>The administrator (postgres), in the capability's database.</summary>
+    public string AdminConnectionString => Capability.AdminConnectionString(_container.GetConnectionString());
+
+    public static CapabilityRoles Capability => CapabilityRoles.Lease;
 
     public async ValueTask InitializeAsync()
     {
         await _container.StartAsync(CancellationToken.None);
-        await using var admin = await OpenAsync();
-        await new RolesStep(admin).RunAsync(runtimeRole: null, CancellationToken.None);
+        await RolesStep().RunAsync(CancellationToken.None);
     }
+
+    /// <summary>The roles step against this server, as its administrator.</summary>
+    public RolesStep RolesStep() => new(_container.GetConnectionString(), Capability);
 
     public ValueTask DisposeAsync() => _container.DisposeAsync();
 
@@ -128,11 +138,14 @@ public sealed class SpikeDatabase : IAsyncLifetime
         await command.ExecuteNonQueryAsync(CancellationToken.None);
     }
 
-    /// <summary>A connection of its own, as postgres - the harness's, or a scenario's ghost (its Application Name given).</summary>
+    /// <summary>
+    /// A connection of its own in the capability's database, as postgres - the harness's, or a scenario's ghost (its
+    /// Application Name given).
+    /// </summary>
     public async Task<NpgsqlConnection> OpenAsync(string? applicationName = null)
     {
         var connection = new NpgsqlConnection(
-            new NpgsqlConnectionStringBuilder(ConnectionString) { ApplicationName = applicationName, Pooling = false }.ConnectionString);
+            new NpgsqlConnectionStringBuilder(AdminConnectionString) { ApplicationName = applicationName, Pooling = false }.ConnectionString);
         await connection.OpenAsync(CancellationToken.None);
         return connection;
     }

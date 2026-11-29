@@ -110,28 +110,25 @@ public sealed class ReaperFunctionTests(SpikeDatabase database)
     }
 
     [Fact]
-    public async Task OnlyTheGrantedRuntimeRoleMayCallIt()
+    public async Task OnlyTheCapabilitysRuntimeRoleMayCallIt()
     {
+        await using var runtime = await OpenAsAsync(SpikeDatabase.Capability.RuntimeRole);
+        Assert.Empty(await Session(runtime).TerminateSilentHoldersAsync(Reaper.Silence, CancellationToken.None));
+
+        // EXECUTE is revoked from PUBLIC by the roles step (5.7): a role that may connect, but is not this
+        // capability's runtime role, is refused.
         await database.ExecuteAsync(
             """
             DO $$
             BEGIN
-                IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'spike_runtime') THEN
-                    CREATE ROLE spike_runtime LOGIN PASSWORD 'spike';
-                END IF;
                 IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'spike_other') THEN
                     CREATE ROLE spike_other LOGIN PASSWORD 'spike';
                 END IF;
             END
             $$;
-            GRANT USAGE ON SCHEMA kernel TO spike_runtime, spike_other;
-            GRANT EXECUTE ON FUNCTION kernel.terminate_silent_lease_holders(interval, text) TO spike_runtime;
+            GRANT CONNECT ON DATABASE lease TO spike_other;
+            GRANT USAGE ON SCHEMA kernel TO spike_other;
             """);
-
-        await using var runtime = await OpenAsAsync("spike_runtime");
-        Assert.Empty(await Session(runtime).TerminateSilentHoldersAsync(Reaper.Silence, CancellationToken.None));
-
-        // EXECUTE is revoked from PUBLIC by the roles step (5.7): another capability's runtime role is refused.
         await using var other = await OpenAsAsync("spike_other");
         var refused = await Assert.ThrowsAsync<PostgresException>(
             () => Session(other).TerminateSilentHoldersAsync(Reaper.Silence, CancellationToken.None));
@@ -144,7 +141,7 @@ public sealed class ReaperFunctionTests(SpikeDatabase database)
         await using var admin = await database.OpenAsync();
         Assert.False(await ScalarAsync<bool>(
             admin, $"SELECT prosecdef FROM pg_proc WHERE oid = to_regprocedure('{Reaper.Function}(interval, text)')"));
-        await new RolesStep(admin).RunAsync(runtimeRole: null, CancellationToken.None);
+        await database.RolesStep().RunAsync(CancellationToken.None);
     }
 
     [Fact]
@@ -158,14 +155,14 @@ public sealed class ReaperFunctionTests(SpikeDatabase database)
         try
         {
             var refused = await Assert.ThrowsAsync<FrozenFunctionChangedException>(
-                () => new RolesStep(admin).RunAsync(runtimeRole: null, CancellationToken.None));
+                () => database.RolesStep().RunAsync(CancellationToken.None));
             Assert.Contains("its body differs", refused.Message, StringComparison.Ordinal);
         }
         finally
         {
             // Restored for the other tests: dropped, then created again by the roles step.
             await ExecuteAsync(admin, $"DROP FUNCTION {Reaper.Function}(interval, text)");
-            await new RolesStep(admin).RunAsync(runtimeRole: null, CancellationToken.None);
+            await database.RolesStep().RunAsync(CancellationToken.None);
         }
     }
 
@@ -178,7 +175,7 @@ public sealed class ReaperFunctionTests(SpikeDatabase database)
 
     private async Task<NpgsqlConnection> OpenAsAsync(string role)
     {
-        var builder = new NpgsqlConnectionStringBuilder(database.ConnectionString)
+        var builder = new NpgsqlConnectionStringBuilder(database.AdminConnectionString)
         {
             Username = role, Password = "spike", ApplicationName = $"lease:0000000e:{role}", Pooling = false,
         };
