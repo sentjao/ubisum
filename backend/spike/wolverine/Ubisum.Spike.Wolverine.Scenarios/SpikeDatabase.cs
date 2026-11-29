@@ -38,6 +38,24 @@ public sealed class SpikeDatabase : IAsyncLifetime
 
         return rows;
     }
+
+    /// <summary>The business messages' attempts in a store's inbox, oldest first.</summary>
+    public async Task<IReadOnlyList<int>> AttemptsAsync(string schema)
+    {
+        await using var connection = new NpgsqlConnection(ConnectionString);
+        await connection.OpenAsync(CancellationToken.None);
+        await using var command = new NpgsqlCommand(
+            $"SELECT attempts FROM {schema}.wolverine_incoming_envelopes WHERE message_type LIKE '%Ping' ORDER BY id",
+            connection);
+        await using var reader = await command.ExecuteReaderAsync(CancellationToken.None);
+        var attempts = new List<int>();
+        while (await reader.ReadAsync(CancellationToken.None))
+        {
+            attempts.Add(reader.GetInt32(0));
+        }
+
+        return attempts;
+    }
 }
 
 [CollectionDefinition(Name)]

@@ -2,8 +2,8 @@ using System.Collections.Concurrent;
 
 namespace Ubisum.Spike.Wolverine;
 
-/// <summary>One handling: which process handled which message, when (the test's clock).</summary>
-public sealed record Handling(string Node, int Number, DateTimeOffset At);
+/// <summary>One handling: which process handled which message, at which attempt, when (the test's clock).</summary>
+public sealed record Handling(string Node, int Number, DateTimeOffset At, int Attempt = 0);
 
 /// <summary>
 /// What the spike's handlers did, shared by every host of a scenario: each handling and each start of a slow one, and
@@ -18,7 +18,7 @@ public sealed class HandledLog(string node, TimeProvider time)
 
     public IReadOnlyList<Handling> StartedSlow => [.. _started];
 
-    public void Record(int number) => _handled.Enqueue(new Handling(node, number, time.GetUtcNow()));
+    public void Record(int number, int attempt) => _handled.Enqueue(new Handling(node, number, time.GetUtcNow(), attempt));
 
     public void Started(int number) => _started.Enqueue(new Handling(node, number, time.GetUtcNow()));
 }
