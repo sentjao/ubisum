@@ -1,11 +1,8 @@
 -- Ubisum spike 57: the generation history (Kernel spec 4.11, "The generation", item 3; 5.7, the roles step).
 -- One row per deployment of a capability; every decision of the candidate loop is made on what is read
--- from this table under a lock. In production the roles step creates it under the DDL role; in the spike
--- it runs as postgres.
---
--- Run (PowerShell, in backend\spike\lease):
---   docker cp sql\generations.sql ubi-pg18:/tmp/generations.sql
---   docker exec ubi-pg18 psql -U postgres -X -q -f /tmp/generations.sql
+-- from this table under a lock. The roles step runs it in the capability's database under SET ROLE to the DDL
+-- role, so the DDL role owns it, and grants the runtime role what it needs (5.7) - in the spike:
+--   dotnet run --no-build --project Ubisum.Spike.Lease -- roles-step
 --
 -- Safe to run again (IF NOT EXISTS).
 

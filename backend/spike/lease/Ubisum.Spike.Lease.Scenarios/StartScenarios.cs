@@ -63,6 +63,7 @@ public sealed class StartScenarios(SpikeDatabase database, ITestOutputHelper out
                 END IF;
             END
             $$;
+            GRANT CONNECT ON DATABASE {SpikeDatabase.Capability.Database} TO {Limited};
             GRANT USAGE ON SCHEMA kernel TO {Limited};
             GRANT SELECT, INSERT, UPDATE ON kernel.kernel_generations TO {Limited};
             GRANT EXECUTE ON FUNCTION {Reaper.Function}(interval, text) TO {Limited};
