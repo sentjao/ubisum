@@ -19,7 +19,7 @@ public sealed class SpikeDatabase : IAsyncLifetime
     {
         await _container.StartAsync(CancellationToken.None);
         await using var admin = await OpenAsync();
-        await RolesStep.RunAsync(admin, runtimeRole: null, CancellationToken.None);
+        await new RolesStep(admin).RunAsync(runtimeRole: null, CancellationToken.None);
     }
 
     public ValueTask DisposeAsync() => _container.DisposeAsync();

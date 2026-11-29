@@ -1,5 +1,3 @@
-using Npgsql;
-
 namespace Ubisum.Spike.Lease;
 
 /// <summary>The lease is lost: the processing stops at once and the process exits (Kernel spec 4.11, the lease, item 6).</summary>
@@ -9,9 +7,11 @@ public sealed class LeaseLostException(string message) : Exception(message);
 /// The lease's heartbeat (Kernel spec 4.11, the lease, items 2 and 6): while the replica holds the lease, every
 /// <see cref="Interval"/> one look at pg_locks on the lease's own connection - the lease's key, the expected mode,
 /// the lease's own backend. Whatever else it finds - the call failed or timed out, the lock gone, another backend,
-/// an extra mode - the lease is lost: <see cref="LeaseLost"/> is cancelled and the processing stops at once.
+/// an extra mode - the lease is lost: the lease's session ends (nothing is released explicitly - the server frees
+/// every lock with the session), then <see cref="LeaseLost"/> is cancelled and the processing stops at once.
 /// While it runs it is the only user of the lease's connection; disposing it waits for a check in progress, so the
-/// connection is free again once DisposeAsync returns.
+/// connection is free again once DisposeAsync returns. The checks start when it is made: the caller holds the lease
+/// in the expected mode until it disposes the heartbeat.
 /// </summary>
 public sealed class Heartbeat : IAsyncDisposable
 {
@@ -25,36 +25,39 @@ public sealed class Heartbeat : IAsyncDisposable
     /// <summary>One check's limit: a server or a network that does not answer is a lost lease too.</summary>
     public static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(2);
 
-    private readonly NpgsqlConnection _lease;
+    private readonly ILeaseSession _session;
     private readonly LeaseMode _expected;
     private readonly int _leaseBackend;
     private readonly Journal _journal;
+    private readonly TimeProvider _time;
     private readonly Func<CancellationToken, Task> _beforeEachCheck;
     private readonly CancellationTokenSource _stop = new();
     private readonly CancellationTokenSource _lost = new();
     private readonly Task _checks;
 
-    private Heartbeat(NpgsqlConnection lease, LeaseMode expected, Journal journal, Func<CancellationToken, Task> beforeEachCheck)
-    {
-        _lease = lease;
-        _expected = expected;
-        _leaseBackend = lease.ProcessID;
-        _journal = journal;
-        _beforeEachCheck = beforeEachCheck;
-        _checks = CheckUntilStoppedOrLostAsync();
-    }
-
     /// <summary>No hook: every check runs on time - the console's replicas and every scenario that freezes nobody.</summary>
     public static readonly Func<CancellationToken, Task> NoFreeze = _ => Task.CompletedTask;
 
     /// <summary>
-    /// Starts the checks; the caller holds the lease in the expected mode until it disposes the heartbeat.
-    /// <paramref name="beforeEachCheck"/> - the spike's hook before every check: a scenario holding it freezes
-    /// the process's only activity on the lease's connection, as a long GC pause would (13.10, the reaper).
+    /// Starts the checks. <paramref name="beforeEachCheck"/> - the spike's hook before every check: a scenario
+    /// holding it freezes the process's only activity on the lease's connection, as a long GC pause would (13.10,
+    /// the reaper).
     /// </summary>
-    public static Heartbeat Start(
-        NpgsqlConnection lease, LeaseMode expected, Journal journal, Func<CancellationToken, Task>? beforeEachCheck = null) =>
-        new(lease, expected, journal, beforeEachCheck ?? NoFreeze);
+    public Heartbeat(
+        ILeaseSession session,
+        LeaseMode expected,
+        Journal journal,
+        TimeProvider time,
+        Func<CancellationToken, Task>? beforeEachCheck = null)
+    {
+        _session = session;
+        _expected = expected;
+        _leaseBackend = session.Backend;
+        _journal = journal;
+        _time = time;
+        _beforeEachCheck = beforeEachCheck ?? NoFreeze;
+        _checks = CheckUntilStoppedOrLostAsync();
+    }
 
     /// <summary>Cancelled when a check finds the lease lost.</summary>
     public CancellationToken LeaseLost => _lost.Token;
@@ -87,7 +90,8 @@ public sealed class Heartbeat : IAsyncDisposable
             if (problem is not null)
             {
                 Problem = problem;
-                _journal.Note($"HEARTBEAT: {problem} -> the lease is lost");
+                _journal.Note($"HEARTBEAT: {problem} -> the lease is lost; its session ends");
+                await _session.EndAsync();
                 await _lost.CancelAsync();
                 return;
             }
@@ -99,7 +103,7 @@ public sealed class Heartbeat : IAsyncDisposable
     {
         try
         {
-            await Task.Delay(Interval, _stop.Token);
+            await Task.Delay(Interval, _time, _stop.Token);
             return true;
         }
         catch (OperationCanceledException)
@@ -128,7 +132,7 @@ public sealed class Heartbeat : IAsyncDisposable
         LeaseObservation seen;
         try
         {
-            seen = await AdvisoryLock.ObserveAsync(_lease, CheckTimeout);
+            seen = await _session.ObserveAsync(CheckTimeout);
         }
         catch (Exception failed)
         {
@@ -142,7 +146,7 @@ public sealed class Heartbeat : IAsyncDisposable
         {
             _journal.Report(
                 ReplicaEventKind.HeartbeatHeld,
-                $"heartbeat: {LeaseCheck.PgLocksMode(_expected)} on key {AdvisoryLock.LeaseKey} held by backend {seen.Backend}");
+                $"heartbeat: {LeaseCheck.PgLocksMode(_expected)} on key {LeaseSession.LeaseKey} held by backend {seen.Backend}");
         }
 
         return problem;

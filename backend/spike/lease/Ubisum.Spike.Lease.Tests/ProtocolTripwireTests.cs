@@ -32,8 +32,8 @@ public class ProtocolTripwireTests
     [Fact]
     public void TheReapersFunctionTextIsFrozen() =>
         Assert.True(
-            Sha256(RolesStep.ReaperText()) == FrozenReaperTextSha256,
-            $"sql/terminate_silent_lease_holders.sql changed (SHA-256 {Sha256(RolesStep.ReaperText())}). It is frozen: the " +
+            Sha256(Reaper.Text) == FrozenReaperTextSha256,
+            $"sql/terminate_silent_lease_holders.sql changed (SHA-256 {Sha256(Reaper.Text)}). It is frozen: the " +
             "roles step compares its body byte by byte with the function every running version calls. Restore it " +
             "(a diff tool shows the change, a space included) - or create kernel.terminate_silent_lease_holders_v2 " +
             "beside it (4.11, the reaper, item 6).");

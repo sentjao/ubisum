@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text;
 
 namespace Ubisum.Spike.Lease;
@@ -8,7 +7,8 @@ namespace Ubisum.Spike.Lease;
 /// the reaper, item 4; 5.9 item 5): <c>&lt;capability&gt;:&lt;8 hex chosen at the process's start&gt;:&lt;replica name&gt;</c>.
 /// Unique per process, not per replica - a restarted container keeps its replica's name and usually PID 1, and a
 /// shared identity would let a ghost borrow a living process's sign of life. The unique part comes first, so that
-/// the 63-byte cut can only shorten the replica name's tail.
+/// the 63-byte cut can only shorten the replica name's tail. Pure (1.7): the process's composition root draws the
+/// start number - a random one at every start (<see cref="ReplicaRun"/>).
 /// </summary>
 public sealed record ProcessIdentity
 {
@@ -21,11 +21,11 @@ public sealed record ProcessIdentity
     public string Value { get; }
 
     /// <summary>
-    /// A new identity for a process starting now. Cut here to 63 bytes, so that the string the process compares
-    /// (the reaper's <c>me</c>) is the very one the server keeps.
+    /// The identity of a process that drew <paramref name="startNumber"/> at its start - its 8 hex digits. Cut here to
+    /// 63 bytes, so that the string the process compares (the reaper's <c>me</c>) is the very one the server keeps.
     /// </summary>
-    public static ProcessIdentity Start(string capability, string replicaName) =>
-        new(CutTo63Bytes($"{capability}:{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(4))}:{replicaName}"));
+    public static ProcessIdentity Of(string capability, uint startNumber, string replicaName) =>
+        new(CutTo63Bytes($"{capability}:{startNumber:x8}:{replicaName}"));
 
     /// <summary>An identity already chosen - a connection's own, as a test reads it back.</summary>
     public static ProcessIdentity Of(string value) => new(CutTo63Bytes(value));

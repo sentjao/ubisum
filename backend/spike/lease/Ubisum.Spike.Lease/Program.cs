@@ -33,7 +33,7 @@ if (args is ["roles-step"])
 {
     await using var admin = new Npgsql.NpgsqlConnection(connectionString);
     await admin.OpenAsync();
-    await RolesStep.RunAsync(admin, runtimeRole: null, CancellationToken.None);
+    await new RolesStep(admin).RunAsync(runtimeRole: null, CancellationToken.None);
     Console.WriteLine("the roles step: the generation history and the reaper's function are in place");
     return 0;
 }

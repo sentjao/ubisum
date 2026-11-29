@@ -24,7 +24,7 @@ public sealed class ReaperFunctionTests(SpikeDatabase database)
         await using var caller = await database.OpenAsync("lease:0000000f:caller");
         await Task.Delay(LongerThanTheSilence, CancellationToken.None);
 
-        var reaped = await Reaper.TerminateSilentHoldersAsync(caller, Me(caller), TestSilence, CancellationToken.None);
+        var reaped = await Session(caller).TerminateSilentHoldersAsync(TestSilence, CancellationToken.None);
 
         var expected = new[] { (ghost, holder.ProcessID, "terminated"), (ghost, sibling.ProcessID, "terminated") }
             .OrderBy(session => session.ProcessID).ToArray();
@@ -44,7 +44,7 @@ public sealed class ReaperFunctionTests(SpikeDatabase database)
         await Task.Delay(LongerThanTheSilence, CancellationToken.None);
         await ScalarAsync<int>(holder, "SELECT 1");
 
-        Assert.Empty(await Reaper.TerminateSilentHoldersAsync(caller, Me(caller), TestSilence, CancellationToken.None));
+        Assert.Empty(await Session(caller).TerminateSilentHoldersAsync(TestSilence, CancellationToken.None));
         Assert.Equal(1, await ScalarAsync<int>(holder, "SELECT 1"));
     }
 
@@ -60,7 +60,7 @@ public sealed class ReaperFunctionTests(SpikeDatabase database)
         await Task.Delay(LongerThanTheSilence, CancellationToken.None);
         await ScalarAsync<int>(pool, "SELECT 1");
 
-        Assert.Empty(await Reaper.TerminateSilentHoldersAsync(caller, Me(caller), TestSilence, CancellationToken.None));
+        Assert.Empty(await Session(caller).TerminateSilentHoldersAsync(TestSilence, CancellationToken.None));
         Assert.Equal(1, await ScalarAsync<int>(holder, "SELECT 1"));
     }
 
@@ -74,7 +74,7 @@ public sealed class ReaperFunctionTests(SpikeDatabase database)
         await using var caller = await database.OpenAsync(me);
         await Task.Delay(LongerThanTheSilence, CancellationToken.None);
 
-        Assert.Empty(await Reaper.TerminateSilentHoldersAsync(caller, Me(caller), TestSilence, CancellationToken.None));
+        Assert.Empty(await Session(caller).TerminateSilentHoldersAsync(TestSilence, CancellationToken.None));
         Assert.Equal(1, await ScalarAsync<int>(mine, "SELECT 1"));
     }
 
@@ -86,7 +86,7 @@ public sealed class ReaperFunctionTests(SpikeDatabase database)
         await using var caller = await database.OpenAsync("lease:0000000f:caller");
         await Task.Delay(LongerThanTheSilence, CancellationToken.None);
 
-        Assert.Empty(await Reaper.TerminateSilentHoldersAsync(caller, Me(caller), TestSilence, CancellationToken.None));
+        Assert.Empty(await Session(caller).TerminateSilentHoldersAsync(TestSilence, CancellationToken.None));
         Assert.Equal(1, await ScalarAsync<int>(idle, "SELECT 1"));
     }
 
@@ -103,7 +103,7 @@ public sealed class ReaperFunctionTests(SpikeDatabase database)
         await using var caller = await database.OpenAsync("lease:0000000f:caller");
         await Task.Delay(LongerThanTheSilence, CancellationToken.None);
 
-        var reaped = await Reaper.TerminateSilentHoldersAsync(caller, Me(caller), TestSilence, CancellationToken.None);
+        var reaped = await Session(caller).TerminateSilentHoldersAsync(TestSilence, CancellationToken.None);
 
         var only = Assert.Single(reaped);
         Assert.Equal((ghost, holder.ProcessID, "terminated"), (only.ApplicationName, only.Pid, only.Outcome));
@@ -129,12 +129,12 @@ public sealed class ReaperFunctionTests(SpikeDatabase database)
             """);
 
         await using var runtime = await OpenAsAsync("spike_runtime");
-        Assert.Empty(await Reaper.TerminateSilentHoldersAsync(runtime, Me(runtime), Reaper.Silence, CancellationToken.None));
+        Assert.Empty(await Session(runtime).TerminateSilentHoldersAsync(Reaper.Silence, CancellationToken.None));
 
         // EXECUTE is revoked from PUBLIC by the roles step (5.7): another capability's runtime role is refused.
         await using var other = await OpenAsAsync("spike_other");
         var refused = await Assert.ThrowsAsync<PostgresException>(
-            () => Reaper.TerminateSilentHoldersAsync(other, Me(other), Reaper.Silence, CancellationToken.None));
+            () => Session(other).TerminateSilentHoldersAsync(Reaper.Silence, CancellationToken.None));
         Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, refused.SqlState);
     }
 
@@ -144,33 +144,37 @@ public sealed class ReaperFunctionTests(SpikeDatabase database)
         await using var admin = await database.OpenAsync();
         Assert.False(await ScalarAsync<bool>(
             admin, $"SELECT prosecdef FROM pg_proc WHERE oid = to_regprocedure('{Reaper.Function}(interval, text)')"));
-        await RolesStep.RunAsync(admin, runtimeRole: null, CancellationToken.None);
+        await new RolesStep(admin).RunAsync(runtimeRole: null, CancellationToken.None);
     }
 
     [Fact]
     public async Task TheRolesStepRefusesTheFrozenFunctionWithItsBodyChangedEvenByOneSpace()
     {
         await using var admin = await database.OpenAsync();
-        var changed = RolesStep.ReaperText()
+        var changed = Reaper.Text
             .Replace("CREATE FUNCTION", "CREATE OR REPLACE FUNCTION", StringComparison.Ordinal)
             .Replace("\nBEGIN\n", "\nBEGIN \n", StringComparison.Ordinal);
         await ExecuteAsync(admin, changed);
         try
         {
             var refused = await Assert.ThrowsAsync<FrozenFunctionChangedException>(
-                () => RolesStep.RunAsync(admin, runtimeRole: null, CancellationToken.None));
+                () => new RolesStep(admin).RunAsync(runtimeRole: null, CancellationToken.None));
             Assert.Contains("its body differs", refused.Message, StringComparison.Ordinal);
         }
         finally
         {
             // Restored for the other tests: dropped, then created again by the roles step.
             await ExecuteAsync(admin, $"DROP FUNCTION {Reaper.Function}(interval, text)");
-            await RolesStep.RunAsync(admin, runtimeRole: null, CancellationToken.None);
+            await new RolesStep(admin).RunAsync(runtimeRole: null, CancellationToken.None);
         }
     }
 
-    private static ProcessIdentity Me(NpgsqlConnection connection) =>
-        ProcessIdentity.Of(new NpgsqlConnectionStringBuilder(connection.ConnectionString).ApplicationName ?? "");
+    // A caller's lease session: its identity - the reaper's `me` - is its connection's own Application Name.
+    private static LeaseSession Session(NpgsqlConnection connection)
+    {
+        var me = ProcessIdentity.Of(new NpgsqlConnectionStringBuilder(connection.ConnectionString).ApplicationName ?? "");
+        return new LeaseSession(connection, me, new Journal(me.Value, _ => { }, TimeProvider.System));
+    }
 
     private async Task<NpgsqlConnection> OpenAsAsync(string role)
     {
