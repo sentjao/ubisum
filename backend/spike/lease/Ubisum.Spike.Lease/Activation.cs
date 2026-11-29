@@ -20,6 +20,7 @@ public static class Activation
         Replica me,
         TimeSpan postLeaseSteps,
         Func<ActivationBarrier, CancellationToken, Task> atBarrier,
+        Func<CancellationToken, Task>? beforeEachHeartbeatCheck,
         Journal journal,
         CancellationToken cancellationToken)
     {
@@ -27,7 +28,7 @@ public static class Activation
         journal.Report(ReplicaEventKind.RecordedActivating, "recorded Activating (the older current generation, if any, Superseded); the gate stays closed");
         await atBarrier(ActivationBarrier.AfterActivating, cancellationToken);
 
-        await RunPostLeaseStepsUnderHeartbeatAsync(lease, postLeaseSteps, journal, cancellationToken);
+        await RunPostLeaseStepsUnderHeartbeatAsync(lease, postLeaseSteps, beforeEachHeartbeatCheck, journal, cancellationToken);
         await atBarrier(ActivationBarrier.BeforeActive, cancellationToken);
 
         // Once the steps are done and past the barrier, the rest is not cancelled: Active and the switch complete together.
@@ -41,9 +42,13 @@ public static class Activation
     // The steps run on other connections; meanwhile the lease's connection only checks the exclusive lock (4.11,
     // the lease, item 2). The lease lost -> the steps stop at once and the row stays Activating (item 6).
     private static async Task RunPostLeaseStepsUnderHeartbeatAsync(
-        NpgsqlConnection lease, TimeSpan duration, Journal journal, CancellationToken cancellationToken)
+        NpgsqlConnection lease,
+        TimeSpan duration,
+        Func<CancellationToken, Task>? beforeEachHeartbeatCheck,
+        Journal journal,
+        CancellationToken cancellationToken)
     {
-        await using var heartbeat = Heartbeat.Start(lease, LeaseMode.Exclusive, journal);
+        await using var heartbeat = Heartbeat.Start(lease, LeaseMode.Exclusive, journal, beforeEachHeartbeatCheck);
         using var steps = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, heartbeat.LeaseLost);
         try
         {
