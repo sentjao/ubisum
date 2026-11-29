@@ -44,10 +44,12 @@ public sealed class Scene : IAsyncDisposable
         int pauseBeforeSharedTrySeconds = 0,
         Func<ActivationBarrier, CancellationToken, Task>? atBarrier = null,
         FrozenHeartbeat? freeze = null,
-        string? connectionString = null)
+        string? connectionString = null,
+        string? platformRevision = null)
     {
+        var me = generation.Replica(name);
         var options = new ReplicaOptions(
-            Me: generation.Replica(name),
+            Me: platformRevision is null ? me : me with { PlatformRevision = platformRevision },
             ConnectionString: connectionString ?? _database.ConnectionString,
             PostLeaseSteps: TimeSpan.FromSeconds(postLeaseStepsSeconds),
             PauseBeforeSharedTry: TimeSpan.FromSeconds(pauseBeforeSharedTrySeconds),

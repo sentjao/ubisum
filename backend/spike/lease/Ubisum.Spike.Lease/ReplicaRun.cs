@@ -64,6 +64,13 @@ public static class ReplicaRun
         var journal = new Journal(options.Me.Name, sink, time);
         using var stopOrKill = CancellationTokenSource.CreateLinkedTokenSource(stop, kill);
 
+        // Before anything else, the platform's name of the revision against our Bicep's (4.11, "The generation", item 2).
+        if (Registration.FindForeignRevision(options.Me) is { } foreign)
+        {
+            journal.Report(ReplicaEventKind.StartRefused, $"START REFUSED: {foreign}");
+            return ReplicaExit.StartRefused;
+        }
+
         // A run is a process's life: a new identity at every start, never the previous run's (4.11, the reaper, item 4).
         var identity = ProcessIdentity.Of(Capability, BitConverter.ToUInt32(RandomNumberGenerator.GetBytes(4)), options.Me.Name);
 
