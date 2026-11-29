@@ -20,6 +20,8 @@ using Ubisum.Spike.Lease;
 // The lease lost - the heartbeat's check, or any call on the lease's connection, failed: the processing stops at
 // once and the process exits with 3, releasing nothing (4.11, the lease, item 6).
 // Exit codes: 0 stopped, 1 start refused, 2 usage, 3 the lease lost.
+// A revision copied by hand (4.11, "The generation", item 2): $env:CONTAINER_APP_REVISION = 'core--copy1' before a
+// start - the platform's name differs from <revision> (KERNEL_REVISION), and the start fails having registered nothing.
 // The database: the local spike container by default; another server in the environment variable UBI_SPIKE_PG (its
 // administrator's connection string). The replicas run as the capability's runtime role id-lease in the database lease.
 // The process's identity - lease:<8 hex chosen at start>:<name> - is sent as the session's Application Name, so
@@ -52,7 +54,11 @@ if (args.Length is < 4 or > 6)
 }
 
 var options = new ReplicaOptions(
-    Me: new Replica(Name: args[0], Stamp: args[1], Revision: args[2], AppVersion: args[3]),
+    Me: new Replica(Name: args[0], Stamp: args[1], Revision: args[2], AppVersion: args[3])
+    {
+        // As on Azure: the platform's name of the revision; a copy made by hand is simulated by setting another one.
+        PlatformRevision = Environment.GetEnvironmentVariable("CONTAINER_APP_REVISION") ?? args[2],
+    },
     ConnectionString: capability.RuntimeConnectionString(server),
     PostLeaseSteps: TimeSpan.FromSeconds(args.Length >= 5 ? int.Parse(args[4]) : 10),
     PauseBeforeSharedTry: TimeSpan.FromSeconds(args.Length == 6 ? int.Parse(args[5]) : 0),

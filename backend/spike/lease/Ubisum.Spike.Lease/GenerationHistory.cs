@@ -31,12 +31,25 @@ public interface IGenerationHistory
 }
 
 /// <summary>
-/// The registration's decision - a pure function (HLD 3.1 principle 12): a stamp registered to another revision, or
+/// The start's decisions - pure functions (HLD 3.1 principle 12). <see cref="FindForeignRevision"/> runs before any
+/// registration; <see cref="FindRefusal"/> on what the registration read back. A stamp registered to another revision, or
 /// older than the current generation, may not run. It is made without the lock: it only keeps a wrong revision from
 /// becoming ready; the check under the lock decides (4.11, "The generation", item 4).
 /// </summary>
 public static class Registration
 {
+    /// <summary>
+    /// Before any registration (4.11, "The generation", item 2): a revision created outside our Bicep carries our
+    /// KERNEL_REVISION but the platform's other name - it fails at once, whatever the order of starts, having
+    /// registered nothing anywhere. The names are compared for equality only; the order comes from the stamp alone.
+    /// Null when the names agree.
+    /// </summary>
+    public static string? FindForeignRevision(Replica me) =>
+        me.PlatformRevision == me.Revision
+            ? null
+            : $"this revision is {me.PlatformRevision}, not {me.Revision} (KERNEL_REVISION): a revision created outside our " +
+              "Bicep (the portal, az containerapp update or revision copy) - it registers nothing and never becomes ready";
+
     /// <summary>Null when the start goes on; otherwise why it is refused.</summary>
     public static string? FindRefusal(Replica me, string? registeredRevision, CurrentGeneration? current) =>
         (registeredRevision, current) switch
