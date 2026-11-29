@@ -36,18 +36,19 @@ public sealed class Scene : IAsyncDisposable
         return new Scene(database, output, name);
     }
 
-    /// <summary>Starts one replica in this process, with its own lease connection.</summary>
+    /// <summary>Starts one replica in this process, with its own lease connection (as postgres, unless another login is given).</summary>
     public ScenarioReplica Start(
         string name,
         Generation generation,
         int postLeaseStepsSeconds = 1,
         int pauseBeforeSharedTrySeconds = 0,
         Func<ActivationBarrier, CancellationToken, Task>? atBarrier = null,
-        FrozenHeartbeat? freeze = null)
+        FrozenHeartbeat? freeze = null,
+        string? connectionString = null)
     {
         var options = new ReplicaOptions(
             Me: generation.Replica(name),
-            ConnectionString: _database.ConnectionString,
+            ConnectionString: connectionString ?? _database.ConnectionString,
             PostLeaseSteps: TimeSpan.FromSeconds(postLeaseStepsSeconds),
             PauseBeforeSharedTry: TimeSpan.FromSeconds(pauseBeforeSharedTrySeconds),
             AtBarrier: atBarrier ?? Activation.NoBarriers,

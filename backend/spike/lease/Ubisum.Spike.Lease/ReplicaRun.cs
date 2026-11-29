@@ -68,11 +68,27 @@ public static class ReplicaRun
         var identity = ProcessIdentity.Of(Capability, BitConverter.ToUInt32(RandomNumberGenerator.GetBytes(4)), options.Me.Name);
 
         // The lease's own connection: not pooled, direct, autocommit; every write of the generation's row goes
-        // through it. Disposed at the end of the run whatever ended it - the session ends with it.
-        // Opening it is not yet retried ("too many clients", 5.9 - a later item of spike 57): a failure here ends
-        // the run with the exception.
-        await using var connection = new NpgsqlConnection(LeaseConnectionString(options, identity));
-        await connection.OpenAsync(kill);
+        // through it. Opening it is retried, never fatal (4.11, the lease, item 6; 5.9: "too many clients" in a
+        // deployment's overlap); a failure no retry cures - a wrong password, a missing database - ends the run with
+        // its exception. Disposed at the end of the run whatever ended it - the session ends with it.
+        var opener = new LeaseConnectionOpener(new LeaseConnectionSource(LeaseConnectionString(options, identity)), journal, time);
+        NpgsqlConnection opened;
+        try
+        {
+            opened = await opener.OpenAsync(stopOrKill.Token);
+        }
+        catch (OperationCanceledException) when (kill.IsCancellationRequested)
+        {
+            journal.Report(ReplicaEventKind.Killed, "KILLED (the spike's kill) before the lease's connection opened");
+            return ReplicaExit.Killed;
+        }
+        catch (OperationCanceledException)
+        {
+            journal.Report(ReplicaEventKind.Stopped, "stopped before the lease's connection opened; exit");
+            return ReplicaExit.Stopped;
+        }
+
+        await using var connection = opened;
         journal.Report(
             ReplicaEventKind.SessionOpened,
             $"the lease's connection is open, session PID {connection.ProcessID}, Application Name {identity}");
