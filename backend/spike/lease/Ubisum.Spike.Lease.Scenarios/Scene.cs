@@ -70,10 +70,16 @@ public sealed class Scene : IAsyncDisposable
         Directory.CreateDirectory(folder);
         await File.WriteAllTextAsync(Path.Combine(folder, $"{_name}.txt"), timeline, CancellationToken.None);
 
-        // A replica that crashed fails its scenario, even one that waited for nothing more from it.
+        // A replica that crashed fails its scenario, even one that waited for nothing more from it; so does a bug
+        // a replica reported without a throw (a lock's handle that found no lock to release).
         if (_replicas.FirstOrDefault(replica => replica.Exit.IsFaulted) is { } crashed)
         {
             Assert.Fail($"{crashed.Name} crashed: {crashed.Exit.Exception}\n{timeline}");
+        }
+
+        if (Timeline.Reports.FirstOrDefault(report => report.Kind == ReplicaEventKind.Bug) is { } bug)
+        {
+            Assert.Fail($"{bug.Replica} reported a bug: {bug.Text}\n{timeline}");
         }
     }
 }

@@ -30,11 +30,11 @@ public static class LeaseCheck
             _ when seen.Backend != leaseBackend =>
                 $"the lease's connection reached backend {seen.Backend}, not its own {leaseBackend} (a pooler in between?)",
             { Modes: [] } =>
-                $"no lock on key {AdvisoryLock.LeaseKey}, though the session lives",
+                $"no lock on key {LeaseSession.LeaseKey}, though the session lives",
             { Modes: [var only] } when only == expectedMode =>
                 null,
             _ =>
-                $"holds {string.Join(" + ", seen.Modes)} on key {AdvisoryLock.LeaseKey}, expected only {expectedMode}",
+                $"holds {string.Join(" + ", seen.Modes)} on key {LeaseSession.LeaseKey}, expected only {expectedMode}",
         };
     }
 

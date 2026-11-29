@@ -49,17 +49,26 @@ public enum ReplicaEventKind
     LeaseLost,
     Stopped,
     Killed,
+
+    /// <summary>
+    /// A bug found and reported without a throw - a lock's handle released a lock its session did not hold
+    /// (<see cref="LeaseLock"/>). Visible, never silent: a scenario with one fails.
+    /// </summary>
+    Bug,
 }
 
 /// <summary>One report of one replica, timed when it was made.</summary>
 public sealed record ReplicaEvent(DateTimeOffset At, string Replica, ReplicaEventKind Kind, string Text);
 
-/// <summary>A replica's reports, sent to whoever runs it: the console prints them, a scenario test records them.</summary>
-public sealed class Journal(string replica, Action<ReplicaEvent> sink)
+/// <summary>
+/// A replica's reports, sent to whoever runs it: the console prints them, a scenario test records them. Each report
+/// is timed by <paramref name="time"/> (Kernel spec 3.1: no direct clock reads).
+/// </summary>
+public sealed class Journal(string replica, Action<ReplicaEvent> sink, TimeProvider time)
 {
     public void Note(string text) => Report(ReplicaEventKind.Note, text);
 
-    public void Report(ReplicaEventKind kind, string text) => sink(new ReplicaEvent(DateTimeOffset.Now, replica, kind, text));
+    public void Report(ReplicaEventKind kind, string text) => sink(new ReplicaEvent(time.GetLocalNow(), replica, kind, text));
 
     /// <summary>The console's form of a report, the same as the spike printed before the runner.</summary>
     public static string Format(ReplicaEvent report) => $"{report.At:HH:mm:ss.fff} [{report.Replica}] {report.Text}";

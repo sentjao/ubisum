@@ -6,29 +6,27 @@ namespace Ubisum.Spike.Lease.Tests;
 public class ProcessIdentityTests
 {
     [Fact]
-    public void ItIsTheCapabilityEightHexChosenAtTheStartAndTheReplicasName()
-    {
-        var identity = ProcessIdentity.Start("incidents", "ubisum-core--g20261129-646779b4c5-bhc2v");
-
-        Assert.Matches("^incidents:[0-9a-f]{8}:ubisum-core--g20261129-646779b4c5-bhc2v$", identity.Value);
-    }
+    public void ItIsTheCapabilityTheStartNumberInEightHexAndTheReplicasName() =>
+        Assert.Equal(
+            "incidents:0a1b2c3d:ubisum-core--g20261129-646779b4c5-bhc2v",
+            ProcessIdentity.Of("incidents", 0x0a1b2c3d, "ubisum-core--g20261129-646779b4c5-bhc2v").Value);
 
     [Fact]
     public void TwoStartsOfOneReplicaGetTwoIdentities() =>
-        Assert.NotEqual(ProcessIdentity.Start("lease", "A1").Value, ProcessIdentity.Start("lease", "A1").Value);
+        Assert.NotEqual(ProcessIdentity.Of("lease", 1, "A1").Value, ProcessIdentity.Of("lease", 2, "A1").Value);
 
     [Fact]
     public void ALongReplicaNameIsCutTo63BytesAndTheUniquePartStays()
     {
-        var identity = ProcessIdentity.Start("incidents", "ubisum-core--g20261129t074300123z-646779b4c5-bhc2v-and-more");
+        var identity = ProcessIdentity.Of("incidents", 0xffffffff, "ubisum-core--g20261129t074300123z-646779b4c5-bhc2v-and-more");
 
         Assert.Equal(ProcessIdentity.MaxBytes, Encoding.ASCII.GetByteCount(identity.Value));
-        Assert.Matches("^incidents:[0-9a-f]{8}:ubisum-core--", identity.Value);
+        Assert.StartsWith("incidents:ffffffff:ubisum-core--", identity.Value, StringComparison.Ordinal);
     }
 
     [Fact]
     public void ANameThatIsNotPrintableAsciiIsRefused() =>
-        Assert.Throws<ArgumentException>(() => ProcessIdentity.Start("lease", "Б1"));
+        Assert.Throws<ArgumentException>(() => ProcessIdentity.Of("lease", 1, "Б1"));
 
     [Theory]
     [InlineData("lease:0a1b2c3d:A1", "A1")]

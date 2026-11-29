@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Npgsql;
 
 namespace Ubisum.Spike.Lease;
@@ -35,7 +36,8 @@ public sealed record ReplicaOptions(
 /// One fake replica's whole life (Kernel spec 4.11, 13.10): the lease's connection, the registration at start,
 /// the candidate loop with the action table, the leader's activation, the gate, the heartbeat while it holds a
 /// lock, the stop. Run by the console (one process, one replica) and by the scenario tests (several in one
-/// process, each with its own lease connection).
+/// process, each with its own lease connection). The replica's composition root (1.7): the one place where its
+/// instances are made - the session, the history, the loop, the activation, the clock, the start number.
 /// <para>
 /// Two ways to end it: <c>stop</c> - an explicit release of what it holds (Ctrl+C); <c>kill</c> - nothing more is
 /// done and the connection is closed, so to the server its session ends as at a process's death.
@@ -48,7 +50,7 @@ public static class ReplicaRun
     /// up by Npgsql 10.0.4 only after the command's time-out plus twice this value - measured 28.11 against a paused
     /// PostgreSQL 18: 2 s + 2 x 15 s = 32 s with the default, 2 s + 2 x 2 s = 6 s with 2 s, whatever the
     /// Cancellation Timeout; an own deadline instead does not help, as disposing a busy connection then blocks for
-    /// 60 s. So it bounds how fast the heartbeat notices a silent server (spike value, flagged - not in the spec).
+    /// 60 s. So it bounds how fast the heartbeat notices a silent server (4.11, the lease, item 2).
     /// </summary>
     public static readonly TimeSpan LeaseConnectTimeout = TimeSpan.FromSeconds(2);
 
@@ -58,25 +60,38 @@ public static class ReplicaRun
     public static async Task<ReplicaExit> RunAsync(
         ReplicaOptions options, Action<ReplicaEvent> sink, CancellationToken stop, CancellationToken kill)
     {
-        var journal = new Journal(options.Me.Name, sink);
+        var time = TimeProvider.System;
+        var journal = new Journal(options.Me.Name, sink, time);
         using var stopOrKill = CancellationTokenSource.CreateLinkedTokenSource(stop, kill);
 
         // A run is a process's life: a new identity at every start, never the previous run's (4.11, the reaper, item 4).
-        var identity = ProcessIdentity.Start(Capability, options.Me.Name);
-        var life = new Life(options, identity, journal, stopOrKill.Token, kill);
+        var identity = ProcessIdentity.Of(Capability, BitConverter.ToUInt32(RandomNumberGenerator.GetBytes(4)), options.Me.Name);
 
         // The lease's own connection: not pooled, direct, autocommit; every write of the generation's row goes
         // through it. Disposed at the end of the run whatever ended it - the session ends with it.
         // Opening it is not yet retried ("too many clients", 5.9 - a later item of spike 57): a failure here ends
         // the run with the exception.
-        await using var lease = new NpgsqlConnection(LeaseConnectionString(options, identity));
-        await lease.OpenAsync(kill);
+        await using var connection = new NpgsqlConnection(LeaseConnectionString(options, identity));
+        await connection.OpenAsync(kill);
         journal.Report(
             ReplicaEventKind.SessionOpened,
-            $"the lease's connection is open, session PID {lease.ProcessID}, Application Name {identity}");
+            $"the lease's connection is open, session PID {connection.ProcessID}, Application Name {identity}");
+
+        var session = new LeaseSession(connection, identity, journal, kill);
+        var history = new GenerationHistory(session);
+        var life = new Life(
+            options,
+            session,
+            history,
+            new CandidateLoop(session, history, journal, time, Random.Shared),
+            new Activation(session, history, journal, time),
+            journal,
+            time,
+            stopOrKill.Token,
+            kill);
         try
         {
-            return await life.RunAsync(lease);
+            return await life.RunAsync();
         }
         catch (Exception) when (kill.IsCancellationRequested)
         {
@@ -91,7 +106,7 @@ public static class ReplicaRun
         catch (NpgsqlException failed)
         {
             // Outside a heartbeat - in the candidate loop, or writing the generation's row - a failed call on the
-            // lease's connection is the same loss.
+            // lease's connection is the same loss; the session ended with the call.
             journal.Report(ReplicaEventKind.LeaseLost, $"LEASE LOST: the lease's connection failed ({failed.GetType().Name}: {failed.Message}) -> exits with 3");
             return ReplicaExit.LeaseLost;
         }
@@ -107,59 +122,61 @@ public static class ReplicaRun
             Timeout = (int)LeaseConnectTimeout.TotalSeconds,
         }.ConnectionString;
 
-    // One run's steps, on the lease's connection; any cancellation by the kill goes up to RunAsync untouched.
+    // One run's steps on the lease's session; any cancellation by the kill goes up to RunAsync untouched. Every lock
+    // is a handle held by `await using`: released at a stop, left to the session's end on a loss or the kill.
     private sealed class Life(
-        ReplicaOptions options, ProcessIdentity identity, Journal journal, CancellationToken stopOrKill, CancellationToken kill)
+        ReplicaOptions options,
+        ILeaseSession session,
+        IGenerationHistory history,
+        CandidateLoop loop,
+        Activation activation,
+        Journal journal,
+        TimeProvider time,
+        CancellationToken stopOrKill,
+        CancellationToken kill)
     {
-        public async Task<ReplicaExit> RunAsync(NpgsqlConnection lease)
+        public async Task<ReplicaExit> RunAsync()
         {
-            if (!await TryRegisterAsync(lease))
+            if (!await TryRegisterAsync())
             {
                 return ReplicaExit.StartRefused;
             }
 
-            Outcome outcome;
+            CandidateOutcome candidate;
             try
             {
-                outcome = await CandidateLoop.RunAsync(
-                    lease, options.Me, identity, options.PauseBeforeSharedTry, journal, stopOrKill);
+                candidate = await loop.RunAsync(options.Me, options.PauseBeforeSharedTry, stopOrKill);
             }
             catch (OperationCanceledException) when (!kill.IsCancellationRequested)
             {
                 return Stopped("stopped in the loop; exit");
             }
 
-            if (outcome == Outcome.Leader)
+            if (candidate.Lock is null)
             {
-                if (!await TryActivateAsync(lease))
-                {
-                    return ReplicaExit.Stopped;
-                }
-
-                outcome = Outcome.Admitted;
+                return await WaitAsStaleAsync();
             }
 
-            if (outcome == Outcome.Stale)
+            // The lock the loop kept: the leader's exclusive one, switched to shared by the activation, or the shared one.
+            await using var shared = candidate.Kind == Outcome.Leader ? await TryActivateAsync(candidate.Lock) : candidate.Lock;
+            if (shared is null)
             {
-                journal.Note("STALE: holds nothing, processes nothing. Ctrl+C to stop");
-                await WaitUntilCancelledAsync(stopOrKill);
-                kill.ThrowIfCancellationRequested();
-                return Stopped("exit");
+                return ReplicaExit.Stopped;
             }
 
             journal.Report(
                 ReplicaEventKind.GateOpened,
                 $"the gate OPENS: processing (holds the shared lock; the heartbeat every {Heartbeat.Interval.TotalSeconds:0} s). Ctrl+C to stop");
-            await ProcessUntilStopAsync(lease);
-            await AdvisoryLock.ReleaseSharedAsync(lease, CancellationToken.None);
+            await ProcessUntilStopAsync();
+            await shared.DisposeAsync();
             return Stopped("the gate closes; released the shared lock; exit");
         }
 
-        private async Task<bool> TryRegisterAsync(NpgsqlConnection lease)
+        private async Task<bool> TryRegisterAsync()
         {
             try
             {
-                await GenerationHistory.RegisterAsync(lease, options.Me, kill);
+                await history.RegisterAsync(options.Me, kill);
             }
             catch (StartRefusedException refused)
             {
@@ -170,32 +187,42 @@ public static class ReplicaRun
             var me = options.Me;
             journal.Report(
                 ReplicaEventKind.Registered,
-                $"registered: stamp {me.Stamp}, revision {me.Revision}, version {me.AppVersion}; the candidate loop on key {AdvisoryLock.LeaseKey}");
+                $"registered: stamp {me.Stamp}, revision {me.Revision}, version {me.AppVersion}; the candidate loop on key {LeaseSession.LeaseKey}");
             return true;
         }
 
-        private async Task<bool> TryActivateAsync(NpgsqlConnection lease)
+        // The shared lock's handle once Active; null when stopped during the activation.
+        private async Task<LeaseLock?> TryActivateAsync(LeaseLock exclusiveLock)
         {
+            await using var exclusive = exclusiveLock;
             try
             {
-                await Activation.RunAsync(
-                    lease, options.Me, options.PostLeaseSteps, options.AtBarrier, options.BeforeEachHeartbeatCheck, journal, stopOrKill);
-                return true;
+                return await activation.RunAsync(
+                    exclusive, options.Me, options.PostLeaseSteps, options.AtBarrier, options.BeforeEachHeartbeatCheck, stopOrKill);
             }
             catch (OperationCanceledException) when (!kill.IsCancellationRequested)
             {
                 // Stopped before Active: the row stays Activating; the next replica to get the exclusive lock runs
                 // the steps again from the start.
-                await AdvisoryLock.ReleaseExclusiveAsync(lease, CancellationToken.None);
+                await exclusive.DisposeAsync();
                 Stopped("stopped during the activation: the row stays Activating; released the exclusive lock; exit");
-                return false;
+                return null;
             }
         }
 
-        // Admitted: "processing" until stopped, under the heartbeat; the lease lost ends it at once.
-        private async Task ProcessUntilStopAsync(NpgsqlConnection lease)
+        private async Task<ReplicaExit> WaitAsStaleAsync()
         {
-            await using var heartbeat = Heartbeat.Start(lease, LeaseMode.Shared, journal, options.BeforeEachHeartbeatCheck);
+            journal.Note("STALE: holds nothing, processes nothing. Ctrl+C to stop");
+            await WaitUntilCancelledAsync(stopOrKill);
+            kill.ThrowIfCancellationRequested();
+            return Stopped("exit");
+        }
+
+        // Admitted: "processing" until stopped, under the heartbeat; the lease lost ends it at once. The heartbeat
+        // is disposed before the shared lock's handle, declared by the caller first (3c-1).
+        private async Task ProcessUntilStopAsync()
+        {
+            await using var heartbeat = new Heartbeat(session, LeaseMode.Shared, journal, time, options.BeforeEachHeartbeatCheck);
             using var processing = CancellationTokenSource.CreateLinkedTokenSource(stopOrKill, heartbeat.LeaseLost);
             await WaitUntilCancelledAsync(processing.Token);
             kill.ThrowIfCancellationRequested();
