@@ -39,6 +39,16 @@ public sealed class SpikeDatabase : IAsyncLifetime
         return rows;
     }
 
+    /// <summary>How many business messages a store's dead letter queue holds.</summary>
+    public async Task<long> DeadLettersAsync(string schema)
+    {
+        await using var connection = new NpgsqlConnection(ConnectionString);
+        await connection.OpenAsync(CancellationToken.None);
+        await using var command = new NpgsqlCommand(
+            $"SELECT count(*) FROM {schema}.wolverine_dead_letters WHERE message_type LIKE '%Ping'", connection);
+        return (long)(await command.ExecuteScalarAsync(CancellationToken.None))!;
+    }
+
     /// <summary>The business messages' attempts in a store's inbox, oldest first.</summary>
     public async Task<IReadOnlyList<int>> AttemptsAsync(string schema)
     {

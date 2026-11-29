@@ -15,18 +15,43 @@ namespace Ubisum.Spike.Wolverine;
 /// <param name="businessQueues">The capability's business queues - every queue but the infrastructure's allowlist.</param>
 public sealed class ListenerGate(IWolverineRuntime runtime, IReadOnlyList<Uri> businessQueues)
 {
-    private volatile bool _open;
+    private readonly Lock _lock = new();
+    private TaskCompletionSource _opened = Closed();
+    private int _waiting;
+
+    /// <summary>Whether the gate is open. Closed from the process's start until <see cref="OpenAsync"/>.</summary>
+    public bool IsOpen => _opened.Task.IsCompleted;
+
+    /// <summary>How many business messages wait at the closed gate now (<see cref="GateCheck"/>).</summary>
+    public int Waiting => Volatile.Read(ref _waiting);
 
     /// <summary>
-    /// Whether the gate is open - what the runner's check reads before every business handler (<see cref="GateCheck"/>).
-    /// Closed from the process's start until <see cref="OpenAsync"/>.
+    /// What the runner's check awaits before every business handler (<see cref="GateCheck"/>): done at once while the
+    /// gate is open, otherwise when it opens - or when the handler's own cancellation fires.
     /// </summary>
-    public bool IsOpen => _open;
+    public async Task WhenOpenAsync(CancellationToken cancellation)
+    {
+        var opened = _opened.Task;
+        if (opened.IsCompleted)
+        {
+            return;
+        }
+
+        Interlocked.Increment(ref _waiting);
+        try
+        {
+            await opened.WaitAsync(cancellation);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _waiting);
+        }
+    }
 
     /// <summary>Closed: every business queue paused with no end - a timed pause would restart it by itself.</summary>
     public async Task CloseAsync()
     {
-        _open = false;
+        Shut();
         foreach (var queue in Circuits())
         {
             await queue.PauseAsync(Timeout.InfiniteTimeSpan);
@@ -36,33 +61,37 @@ public sealed class ListenerGate(IWolverineRuntime runtime, IReadOnlyList<Uri> b
     /// <summary>Closed at the stop (10.4): what is in flight finishes, then the queues stay paused.</summary>
     public async Task CloseAndDrainAsync()
     {
-        _open = false;
+        Shut();
         foreach (var queue in Circuits())
         {
             await queue.PauseWithDrainAsync(Timeout.InfiniteTimeSpan);
         }
     }
 
-    /// <summary>Open: the runner's check lets messages through, then every business queue starts.</summary>
+    /// <summary>Open: the messages waiting at the gate go on to their handlers, then every business queue starts.</summary>
     public async Task OpenAsync()
     {
-        _open = true;
+        lock (_lock)
+        {
+            _opened.TrySetResult();
+        }
+
         foreach (var queue in Circuits())
         {
             await queue.StartAsync();
         }
     }
 
-    /// <summary>
-    /// A message reached the closed gate through a queue still accepting (the start's window): that queue is paused now,
-    /// so that the message, deferred, is handed back to the inbox rather than to the queue again.
-    /// </summary>
-    public async Task PauseIfAcceptingAsync(Uri queue)
+    private static TaskCompletionSource Closed() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    private void Shut()
     {
-        var circuit = runtime.Endpoints.FindListenerCircuit(queue);
-        if (circuit is { Status: ListeningStatus.Accepting })
+        lock (_lock)
         {
-            await circuit.PauseAsync(Timeout.InfiniteTimeSpan);
+            if (_opened.Task.IsCompleted)
+            {
+                _opened = Closed();
+            }
         }
     }
 
