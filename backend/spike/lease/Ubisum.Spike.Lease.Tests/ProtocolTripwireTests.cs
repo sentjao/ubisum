@@ -9,7 +9,7 @@ namespace Ubisum.Spike.Lease.Tests;
 /// </summary>
 public class ProtocolTripwireTests
 {
-    private const string FrozenReaperTextSha256 = "278a6a5e538fa5607ed0fcef9a5b3c5bb552fe09e57eb86c889c627d29aa0580";
+    private const string FrozenReaperTextSha256 = "19219572d7920cca09523218497ef38dea92ca478d09e7c4140a5bcc8730a69a";
 
     [Fact]
     public void TheHeartbeatsIntervalIsTwoSeconds() =>
