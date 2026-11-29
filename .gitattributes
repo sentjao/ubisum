@@ -3,3 +3,5 @@ contracts/device/samples/** -text
 # Generated files are compared with a fresh regeneration, which writes LF.
 contracts/device/nanopb/** text eol=lf
 firmware/components/protocol/generated/** text eol=lf
+# SQL the Kernel creates and compares byte by byte (Kernel spec 1.7, 4.11 "The reaper"): LF on every checkout.
+*.sql text eol=lf
