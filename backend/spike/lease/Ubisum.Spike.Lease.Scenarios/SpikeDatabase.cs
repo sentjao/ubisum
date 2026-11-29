@@ -4,9 +4,10 @@ using Testcontainers.PostgreSql;
 namespace Ubisum.Spike.Lease.Scenarios;
 
 /// <summary>
-/// The scenarios' PostgreSQL 18: one fresh container for the whole run (Testcontainers), the generation history
-/// created from the spike's own sql/generations.sql, and what a scenario does to the database from outside the
-/// replicas - the history reset and read, the lease's holders, a session killed.
+/// The scenarios' PostgreSQL 18: one fresh container for the whole run (Testcontainers), the Kernel's
+/// infrastructure created by the spike's roles step (the generation history and the reaper's function), and what
+/// a scenario does to the database from outside the replicas - the history reset and read, the lease's holders, a
+/// session killed. A replica is named by its process's identity's third part (<see cref="ProcessIdentity"/>).
 /// </summary>
 public sealed class SpikeDatabase : IAsyncLifetime
 {
@@ -17,9 +18,8 @@ public sealed class SpikeDatabase : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         await _container.StartAsync(CancellationToken.None);
-        var generations = await File.ReadAllTextAsync(
-            Path.Combine(AppContext.BaseDirectory, "sql", "generations.sql"), CancellationToken.None);
-        await ExecuteAsync(generations);
+        await using var admin = await OpenAsync();
+        await RolesStep.RunAsync(admin, runtimeRole: null, CancellationToken.None);
     }
 
     public ValueTask DisposeAsync() => _container.DisposeAsync();
@@ -59,7 +59,7 @@ public sealed class SpikeDatabase : IAsyncLifetime
     {
         await using var connection = await OpenAsync();
         await using var command = new NpgsqlCommand(
-            "SELECT pid, pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = @replica",
+            "SELECT pid, pg_terminate_backend(pid) FROM pg_stat_activity WHERE split_part(application_name, ':', 3) = @replica",
             connection);
         command.Parameters.AddWithValue("replica", replica);
         await using var reader = await command.ExecuteReaderAsync(CancellationToken.None);
@@ -76,12 +76,12 @@ public sealed class SpikeDatabase : IAsyncLifetime
         await using var connection = await OpenAsync();
         await using var command = new NpgsqlCommand(
             """
-            SELECT a.application_name, string_agg(l.mode, ' + ' ORDER BY l.mode)
+            SELECT split_part(a.application_name, ':', 3), string_agg(l.mode, ' + ' ORDER BY l.mode)
             FROM pg_locks l
             JOIN pg_stat_activity a ON a.pid = l.pid
             WHERE l.locktype = 'advisory' AND l.database = a.datid
               AND l.classid = 0 AND l.objid = 42 AND l.objsubid = 1 AND l.granted
-            GROUP BY a.application_name
+            GROUP BY split_part(a.application_name, ':', 3)
             """,
             connection);
         await using var reader = await command.ExecuteReaderAsync(CancellationToken.None);
@@ -121,16 +121,18 @@ public sealed class SpikeDatabase : IAsyncLifetime
     public async Task<HistoryRow> RowOfAsync(Generation generation) =>
         Assert.Single(await HistoryAsync(), row => row.Stamp == generation.Stamp);
 
-    private async Task ExecuteAsync(string sql)
+    public async Task ExecuteAsync(string sql)
     {
         await using var connection = await OpenAsync();
         await using var command = new NpgsqlCommand(sql, connection);
         await command.ExecuteNonQueryAsync(CancellationToken.None);
     }
 
-    private async Task<NpgsqlConnection> OpenAsync()
+    /// <summary>A connection of its own, as postgres - the harness's, or a scenario's ghost (its Application Name given).</summary>
+    public async Task<NpgsqlConnection> OpenAsync(string? applicationName = null)
     {
-        var connection = new NpgsqlConnection(ConnectionString);
+        var connection = new NpgsqlConnection(
+            new NpgsqlConnectionStringBuilder(ConnectionString) { ApplicationName = applicationName, Pooling = false }.ConnectionString);
         await connection.OpenAsync(CancellationToken.None);
         return connection;
     }

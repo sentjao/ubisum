@@ -13,4 +13,11 @@
     <PackageReference Include="Npgsql" />
   </ItemGroup>
 
+  <!-- The roles step's SQL, inside the assembly: the reaper's function is created from this text and compared
+       with it byte by byte (Kernel spec 4.11, the reaper, item 6). -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\sql\generations.sql" LogicalName="generations.sql" />
+    <EmbeddedResource Include="..\sql\terminate_silent_lease_holders.sql" LogicalName="terminate_silent_lease_holders.sql" />
+  </ItemGroup>
+
 </Project>

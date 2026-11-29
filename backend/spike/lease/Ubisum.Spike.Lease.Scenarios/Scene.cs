@@ -42,14 +42,16 @@ public sealed class Scene : IAsyncDisposable
         Generation generation,
         int postLeaseStepsSeconds = 1,
         int pauseBeforeSharedTrySeconds = 0,
-        Func<ActivationBarrier, CancellationToken, Task>? atBarrier = null)
+        Func<ActivationBarrier, CancellationToken, Task>? atBarrier = null,
+        FrozenHeartbeat? freeze = null)
     {
         var options = new ReplicaOptions(
             Me: generation.Replica(name),
             ConnectionString: _database.ConnectionString,
             PostLeaseSteps: TimeSpan.FromSeconds(postLeaseStepsSeconds),
             PauseBeforeSharedTry: TimeSpan.FromSeconds(pauseBeforeSharedTrySeconds),
-            AtBarrier: atBarrier ?? Activation.NoBarriers);
+            AtBarrier: atBarrier ?? Activation.NoBarriers,
+            BeforeEachHeartbeatCheck: freeze?.Hook);
         var replica = new ScenarioReplica(options, Timeline);
         _replicas.Add(replica);
         return replica;
@@ -81,6 +83,12 @@ public static class Bounds
 {
     /// <summary>A candidate's rounds come every 200-250 ms: a freed lock is taken well within a second.</summary>
     public static readonly TimeSpan Takeover = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// A silent holder is reaped once its freshest state_change is older than the threshold, at a candidate's next
+    /// round: the threshold, a round, the reaper's wait, a margin (4.11, the reaper).
+    /// </summary>
+    public static readonly TimeSpan Reaped = Reaper.Silence + TimeSpan.FromSeconds(3);
 
     /// <summary>A lost lease is noticed at the next check: at most one interval, one check's time-out, a margin.</summary>
     public static readonly TimeSpan LeaseLostNoticed = Heartbeat.Interval + Heartbeat.CheckTimeout + TimeSpan.FromSeconds(1);

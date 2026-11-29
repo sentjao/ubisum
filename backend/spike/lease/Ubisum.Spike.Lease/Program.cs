@@ -4,6 +4,7 @@ using Ubisum.Spike.Lease;
 // ReplicaRun, which the scenario tests run too (Ubisum.Spike.Lease.Scenarios).
 //
 //   dotnet build
+//   dotnet run --no-build --project Ubisum.Spike.Lease -- roles-step        (once per database, before any replica)
 //   dotnet run --no-build --project Ubisum.Spike.Lease -- <name> <stamp> <revision> <appVersion> [<postLeaseStepsSeconds> [<pauseBeforeSharedTrySeconds>]]
 //   e.g.  dotnet run --no-build --project Ubisum.Spike.Lease -- B1 20261127T1600000000000Z core--g2 1.1 10
 //         dotnet run --no-build --project Ubisum.Spike.Lease -- A2 20261127T1500000000000Z core--g1 1.0 10 30
@@ -20,20 +21,34 @@ using Ubisum.Spike.Lease;
 // once and the process exits with 3, releasing nothing (4.11, the lease, item 6).
 // Exit codes: 0 stopped, 1 start refused, 2 usage, 3 the lease lost.
 // The database: the local spike container by default; another one in the environment variable UBI_SPIKE_PG.
-// The replica's name is sent as the session's Application Name, so pg_stat_activity shows whose session it is.
+// The process's identity - lease:<8 hex chosen at start>:<name> - is sent as the session's Application Name, so
+// pg_stat_activity shows whose session it is and the reaper finds every session of a silent process (4.11).
+// roles-step: the spike's roles step (5.7) - the generation history and the reaper's function, created if absent,
+// the function compared byte by byte if present; run it again after pulling a new version of the spike.
+
+var connectionString = Environment.GetEnvironmentVariable("UBI_SPIKE_PG")
+    ?? "Host=127.0.0.1;Port=55432;Username=postgres;Password=spike;Database=postgres";
+
+if (args is ["roles-step"])
+{
+    await using var admin = new Npgsql.NpgsqlConnection(connectionString);
+    await admin.OpenAsync();
+    await RolesStep.RunAsync(admin, runtimeRole: null, CancellationToken.None);
+    Console.WriteLine("the roles step: the generation history and the reaper's function are in place");
+    return 0;
+}
 
 if (args.Length is < 4 or > 6)
 {
     Console.Error.WriteLine(
-        "usage: dotnet run --no-build --project Ubisum.Spike.Lease -- <name> <stamp> <revision> <appVersion> " +
+        "usage: dotnet run --no-build --project Ubisum.Spike.Lease -- roles-step | <name> <stamp> <revision> <appVersion> " +
         "[<postLeaseStepsSeconds> [<pauseBeforeSharedTrySeconds>]]");
     return 2;
 }
 
 var options = new ReplicaOptions(
     Me: new Replica(Name: args[0], Stamp: args[1], Revision: args[2], AppVersion: args[3]),
-    ConnectionString: Environment.GetEnvironmentVariable("UBI_SPIKE_PG")
-        ?? "Host=127.0.0.1;Port=55432;Username=postgres;Password=spike;Database=postgres",
+    ConnectionString: connectionString,
     PostLeaseSteps: TimeSpan.FromSeconds(args.Length >= 5 ? int.Parse(args[4]) : 10),
     PauseBeforeSharedTry: TimeSpan.FromSeconds(args.Length == 6 ? int.Parse(args[5]) : 0),
     AtBarrier: Activation.NoBarriers);

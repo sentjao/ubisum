@@ -19,6 +19,12 @@ public enum ReplicaEventKind
     /// <summary>The candidate loop: both tries refused - a leader is activating.</summary>
     KeptOutByALeader,
 
+    /// <summary>
+    /// The reaper ended a session of a process that held the lease's key and fell silent (4.11, "The reaper",
+    /// item 7) - at Warning in the Kernel: it never fires in a calm system. One report per session.
+    /// </summary>
+    TerminatedSilentHolder,
+
     /// <summary>The exclusive lock on an empty history: the first activation.</summary>
     LeadsTheFirstActivation,
 

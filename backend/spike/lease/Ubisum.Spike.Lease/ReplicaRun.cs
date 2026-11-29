@@ -20,14 +20,16 @@ public enum ReplicaExit
 
 /// <summary>
 /// What one replica runs with: its generation's identity, the database, the length of the simulated post-lease
-/// steps, the spike's barrier before the first shared try, and the named barriers of the activation.
+/// steps, the spike's barrier before the first shared try, the named barriers of the activation, and the hook
+/// before each heartbeat's check (a scenario holding it freezes the replica - 13.10, the reaper).
 /// </summary>
 public sealed record ReplicaOptions(
     Replica Me,
     string ConnectionString,
     TimeSpan PostLeaseSteps,
     TimeSpan PauseBeforeSharedTry,
-    Func<ActivationBarrier, CancellationToken, Task> AtBarrier);
+    Func<ActivationBarrier, CancellationToken, Task> AtBarrier,
+    Func<CancellationToken, Task>? BeforeEachHeartbeatCheck = null);
 
 /// <summary>
 /// One fake replica's whole life (Kernel spec 4.11, 13.10): the lease's connection, the registration at start,
@@ -50,20 +52,28 @@ public static class ReplicaRun
     /// </summary>
     public static readonly TimeSpan LeaseConnectTimeout = TimeSpan.FromSeconds(2);
 
+    /// <summary>The capability's part of the process's identity - in the spike, the lease's own.</summary>
+    public const string Capability = "lease";
+
     public static async Task<ReplicaExit> RunAsync(
         ReplicaOptions options, Action<ReplicaEvent> sink, CancellationToken stop, CancellationToken kill)
     {
         var journal = new Journal(options.Me.Name, sink);
         using var stopOrKill = CancellationTokenSource.CreateLinkedTokenSource(stop, kill);
-        var life = new Life(options, journal, stopOrKill.Token, kill);
+
+        // A run is a process's life: a new identity at every start, never the previous run's (4.11, the reaper, item 4).
+        var identity = ProcessIdentity.Start(Capability, options.Me.Name);
+        var life = new Life(options, identity, journal, stopOrKill.Token, kill);
 
         // The lease's own connection: not pooled, direct, autocommit; every write of the generation's row goes
         // through it. Disposed at the end of the run whatever ended it - the session ends with it.
         // Opening it is not yet retried ("too many clients", 5.9 - a later item of spike 57): a failure here ends
         // the run with the exception.
-        await using var lease = new NpgsqlConnection(LeaseConnectionString(options));
+        await using var lease = new NpgsqlConnection(LeaseConnectionString(options, identity));
         await lease.OpenAsync(kill);
-        journal.Report(ReplicaEventKind.SessionOpened, $"the lease's connection is open, session PID {lease.ProcessID}");
+        journal.Report(
+            ReplicaEventKind.SessionOpened,
+            $"the lease's connection is open, session PID {lease.ProcessID}, Application Name {identity}");
         try
         {
             return await life.RunAsync(lease);
@@ -87,17 +97,19 @@ public static class ReplicaRun
         }
     }
 
-    // The replica's name as the session's Application Name: pg_stat_activity shows whose session it is.
-    private static string LeaseConnectionString(ReplicaOptions options) =>
+    // The process's identity as the session's Application Name: pg_stat_activity shows whose session it is, and
+    // the reaper finds every session of a process by it.
+    private static string LeaseConnectionString(ReplicaOptions options, ProcessIdentity identity) =>
         new NpgsqlConnectionStringBuilder(options.ConnectionString)
         {
-            ApplicationName = options.Me.Name,
+            ApplicationName = identity.Value,
             Pooling = false,
             Timeout = (int)LeaseConnectTimeout.TotalSeconds,
         }.ConnectionString;
 
     // One run's steps, on the lease's connection; any cancellation by the kill goes up to RunAsync untouched.
-    private sealed class Life(ReplicaOptions options, Journal journal, CancellationToken stopOrKill, CancellationToken kill)
+    private sealed class Life(
+        ReplicaOptions options, ProcessIdentity identity, Journal journal, CancellationToken stopOrKill, CancellationToken kill)
     {
         public async Task<ReplicaExit> RunAsync(NpgsqlConnection lease)
         {
@@ -109,7 +121,8 @@ public static class ReplicaRun
             Outcome outcome;
             try
             {
-                outcome = await CandidateLoop.RunAsync(lease, options.Me, options.PauseBeforeSharedTry, journal, stopOrKill);
+                outcome = await CandidateLoop.RunAsync(
+                    lease, options.Me, identity, options.PauseBeforeSharedTry, journal, stopOrKill);
             }
             catch (OperationCanceledException) when (!kill.IsCancellationRequested)
             {
@@ -165,7 +178,8 @@ public static class ReplicaRun
         {
             try
             {
-                await Activation.RunAsync(lease, options.Me, options.PostLeaseSteps, options.AtBarrier, journal, stopOrKill);
+                await Activation.RunAsync(
+                    lease, options.Me, options.PostLeaseSteps, options.AtBarrier, options.BeforeEachHeartbeatCheck, journal, stopOrKill);
                 return true;
             }
             catch (OperationCanceledException) when (!kill.IsCancellationRequested)
@@ -181,7 +195,7 @@ public static class ReplicaRun
         // Admitted: "processing" until stopped, under the heartbeat; the lease lost ends it at once.
         private async Task ProcessUntilStopAsync(NpgsqlConnection lease)
         {
-            await using var heartbeat = Heartbeat.Start(lease, LeaseMode.Shared, journal);
+            await using var heartbeat = Heartbeat.Start(lease, LeaseMode.Shared, journal, options.BeforeEachHeartbeatCheck);
             using var processing = CancellationTokenSource.CreateLinkedTokenSource(stopOrKill, heartbeat.LeaseLost);
             await WaitUntilCancelledAsync(processing.Token);
             kill.ThrowIfCancellationRequested();

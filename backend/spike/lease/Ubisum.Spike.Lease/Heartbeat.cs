@@ -15,8 +15,12 @@ public sealed class LeaseLostException(string message) : Exception(message);
 /// </summary>
 public sealed class Heartbeat : IAsyncDisposable
 {
-    /// <summary>"Every few seconds" (4.11): with one check's time-out, the longest a lost lease goes unnoticed.</summary>
-    public static readonly TimeSpan Interval = TimeSpan.FromSeconds(5);
+    /// <summary>
+    /// Every 2 s (the author, 28.11: "Let's say 2 sec"; 4.11, the lease, item 2): with one check's time-out, the
+    /// longest a lost lease goes unnoticed. A constant of the protocol on the lease's key - the reaper's threshold
+    /// is five of these (<see cref="Reaper.Silence"/>) - pinned by a unit test.
+    /// </summary>
+    public static readonly TimeSpan Interval = TimeSpan.FromSeconds(2);
 
     /// <summary>One check's limit: a server or a network that does not answer is a lost lease too.</summary>
     public static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(2);
@@ -25,22 +29,32 @@ public sealed class Heartbeat : IAsyncDisposable
     private readonly LeaseMode _expected;
     private readonly int _leaseBackend;
     private readonly Journal _journal;
+    private readonly Func<CancellationToken, Task> _beforeEachCheck;
     private readonly CancellationTokenSource _stop = new();
     private readonly CancellationTokenSource _lost = new();
     private readonly Task _checks;
 
-    private Heartbeat(NpgsqlConnection lease, LeaseMode expected, Journal journal)
+    private Heartbeat(NpgsqlConnection lease, LeaseMode expected, Journal journal, Func<CancellationToken, Task> beforeEachCheck)
     {
         _lease = lease;
         _expected = expected;
         _leaseBackend = lease.ProcessID;
         _journal = journal;
+        _beforeEachCheck = beforeEachCheck;
         _checks = CheckUntilStoppedOrLostAsync();
     }
 
-    /// <summary>Starts the checks; the caller holds the lease in the expected mode until it disposes the heartbeat.</summary>
-    public static Heartbeat Start(NpgsqlConnection lease, LeaseMode expected, Journal journal) =>
-        new(lease, expected, journal);
+    /// <summary>No hook: every check runs on time - the console's replicas and every scenario that freezes nobody.</summary>
+    public static readonly Func<CancellationToken, Task> NoFreeze = _ => Task.CompletedTask;
+
+    /// <summary>
+    /// Starts the checks; the caller holds the lease in the expected mode until it disposes the heartbeat.
+    /// <paramref name="beforeEachCheck"/> - the spike's hook before every check: a scenario holding it freezes
+    /// the process's only activity on the lease's connection, as a long GC pause would (13.10, the reaper).
+    /// </summary>
+    public static Heartbeat Start(
+        NpgsqlConnection lease, LeaseMode expected, Journal journal, Func<CancellationToken, Task>? beforeEachCheck = null) =>
+        new(lease, expected, journal, beforeEachCheck ?? NoFreeze);
 
     /// <summary>Cancelled when a check finds the lease lost.</summary>
     public CancellationToken LeaseLost => _lost.Token;
@@ -67,7 +81,7 @@ public sealed class Heartbeat : IAsyncDisposable
 
     private async Task CheckUntilStoppedOrLostAsync()
     {
-        while (await WaitIntervalAsync())
+        while (await WaitIntervalAsync() && await PassTheHookAsync())
         {
             var problem = await CheckOnceAsync();
             if (problem is not null)
@@ -86,6 +100,20 @@ public sealed class Heartbeat : IAsyncDisposable
         try
         {
             await Task.Delay(Interval, _stop.Token);
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    // False once the heartbeat is disposed while a scenario holds the hook.
+    private async Task<bool> PassTheHookAsync()
+    {
+        try
+        {
+            await _beforeEachCheck(_stop.Token);
             return true;
         }
         catch (OperationCanceledException)

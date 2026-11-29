@@ -27,8 +27,4 @@
     <ProjectReference Include="..\Ubisum.Spike.Lease\Ubisum.Spike.Lease.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <None Include="..\sql\generations.sql" Link="sql\generations.sql" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
-
 </Project>

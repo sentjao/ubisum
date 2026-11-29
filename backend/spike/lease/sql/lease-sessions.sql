@@ -1,5 +1,6 @@
 -- Ubisum spike 57: every replica's lease session and what it holds on the lease's key 42, as pg_locks shows it
--- (what each replica's heartbeat looks at for itself). A replica's name is its session's application_name.
+-- (what each replica's heartbeat looks at for itself). A session's application_name is its process's identity,
+-- lease:<8 hex chosen at the process's start>:<replica name> (Kernel spec 4.11, the reaper).
 --
 -- Run (PowerShell, in backend\spike\lease):
 --   docker cp sql\lease-sessions.sql ubi-pg18:/tmp/lease-sessions.sql
@@ -8,7 +9,8 @@
 -- Kill one replica's lease session only (the process lives on and must notice by itself):
 --   docker exec ubi-pg18 psql -U postgres -X -c "SELECT pg_terminate_backend(<PID>)"
 
-SELECT a.application_name AS replica,
+SELECT split_part(a.application_name, ':', 3) AS replica,
+       a.application_name AS identity,
        a.pid,
        coalesce(string_agg(l.mode, ' + ' ORDER BY l.mode), '-') AS key_42,
        a.backend_start
