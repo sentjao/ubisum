@@ -9,7 +9,7 @@ namespace Ubisum.Spike.Wolverine;
 public sealed class GateClosedException(string message) : Exception(message);
 
 /// <summary>
-/// The runner's gate check, as the mechanism (the author, 29.11, 17:04: "May we block not the job which pushes to the
+/// The runner's gate check, as the mechanism (the author, 29.11: "May we block not the job which pushes to the
 /// queue, but the one which pops from the queue?"): Wolverine middleware before every business handler. While the gate
 /// is closed the handler's body never runs, however the message reached the queue - the milliseconds between the
 /// queue's construction and its pause at start included, with no timing assumed. The message then goes back to the
