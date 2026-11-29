@@ -1,0 +1,46 @@
+# Spike 58's checks (Kernel spec 13.1; 1.7): the Wolverine spike restored in locked mode (a changed package graph
+# fails), built with warnings as errors, and its scenarios on a fresh PostgreSQL 18 (Testcontainers on the runner's
+# Docker). The same commands as by hand.
+name: spike-wolverine
+
+on:
+  pull_request:
+    paths:
+      - 'backend/spike/wolverine/**'
+      - '.github/workflows/spike-wolverine.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'backend/spike/wolverine/**'
+      - '.github/workflows/spike-wolverine.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spike-wolverine-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend/spike/wolverine
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore (locked mode)
+        run: dotnet restore --locked-mode
+
+      - name: Build (warnings as errors)
+        run: dotnet build --no-restore
+
+      - name: Scenarios on PostgreSQL 18
+        run: dotnet run --no-build --project Ubisum.Spike.Wolverine.Scenarios -- -showLiveOutput

@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Ubisum.Spike.Wolverine/Ubisum.Spike.Wolverine.csproj" />
+  <Project Path="Ubisum.Spike.Wolverine.Scenarios/Ubisum.Spike.Wolverine.Scenarios.csproj" />
+</Solution>

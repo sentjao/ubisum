@@ -1,0 +1,15 @@
+<Project>
+  <!-- One version list for the Wolverine spike (spike 58), by the rules of Kernel spec 1.7 (Central Package Management). -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageVersionOverrideEnabled>false</CentralPackageVersionOverrideEnabled>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
+    <PackageVersion Include="WolverineFx" Version="6.66.0" />
+    <PackageVersion Include="WolverineFx.Postgresql" Version="6.66.0" />
+    <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="6.66.0" />
+    <PackageVersion Include="xunit.v3" Version="4.0.3" />
+  </ItemGroup>
+</Project>
