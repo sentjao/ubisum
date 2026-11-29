@@ -26,24 +26,24 @@ BEGIN
     SELECT pg_catalog.array_agg(s.pid ORDER BY s.pid), pg_catalog.array_agg(s.application_name ORDER BY s.pid)
       INTO victims, names
       FROM pg_catalog.pg_stat_activity AS s
+      -- DISTINCT: a session holding the key in two modes (its own locks stack) has two rows in pg_locks.
+      JOIN (SELECT DISTINCT h.application_name
+              FROM pg_catalog.pg_locks AS l
+              JOIN pg_catalog.pg_stat_activity AS h ON h.pid = l.pid
+             WHERE l.locktype = 'advisory'
+               AND l.database = h.datid
+               AND l.classid = 0 AND l.objid = 42 AND l.objsubid = 1
+               AND l.granted
+               AND h.application_name <> '') AS holder
+        ON holder.application_name = s.application_name
+      JOIN (SELECT p.application_name
+              FROM pg_catalog.pg_stat_activity AS p
+             WHERE p.datname = pg_catalog.current_database()
+             GROUP BY p.application_name
+            HAVING pg_catalog.max(p.state_change) < pg_catalog.clock_timestamp() - silence) AS silent
+        ON silent.application_name = s.application_name
      WHERE s.datname = pg_catalog.current_database()
-       AND s.application_name <> me
-       AND s.application_name IN (
-               SELECT h.application_name
-                 FROM pg_catalog.pg_locks AS l
-                 JOIN pg_catalog.pg_stat_activity AS h ON h.pid = l.pid
-                WHERE l.locktype = 'advisory'
-                  AND l.database = h.datid
-                  AND l.classid = 0 AND l.objid = 42 AND l.objsubid = 1
-                  AND l.granted
-                  AND h.application_name <> ''
-                  AND h.application_name <> me)
-       AND s.application_name IN (
-               SELECT p.application_name
-                 FROM pg_catalog.pg_stat_activity AS p
-                WHERE p.datname = pg_catalog.current_database()
-                GROUP BY p.application_name
-               HAVING pg_catalog.max(p.state_change) < pg_catalog.clock_timestamp() - silence);
+       AND s.application_name <> me;
 
     IF victims IS NULL THEN
         RETURN;

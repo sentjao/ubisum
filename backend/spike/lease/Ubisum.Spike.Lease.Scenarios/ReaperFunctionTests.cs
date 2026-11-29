@@ -91,6 +91,25 @@ public sealed class ReaperFunctionTests(SpikeDatabase database)
     }
 
     [Fact]
+    public async Task ASilentSessionHoldingTheKeyInBothModesIsEndedOnceAndListedOnce()
+    {
+        await database.WaitUntilNobodyHoldsTheLeaseAsync();
+        const string ghost = "lease:00000006:both-modes";
+        await using var holder = await database.OpenAsync(ghost);
+        await TakeSharedAsync(holder);
+        Assert.True(await ScalarAsync<bool>(holder, "SELECT pg_try_advisory_lock(42)"), "its own shared lock does not conflict");
+        Assert.Equal(2L, await ScalarAsync<long>(
+            holder, "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND objid = 42 AND pid = pg_backend_pid()"));
+        await using var caller = await database.OpenAsync("lease:0000000f:caller");
+        await Task.Delay(LongerThanTheSilence, CancellationToken.None);
+
+        var reaped = await Reaper.TerminateSilentHoldersAsync(caller, Me(caller), TestSilence, CancellationToken.None);
+
+        var only = Assert.Single(reaped);
+        Assert.Equal((ghost, holder.ProcessID, "terminated"), (only.ApplicationName, only.Pid, only.Outcome));
+    }
+
+    [Fact]
     public async Task OnlyTheGrantedRuntimeRoleMayCallIt()
     {
         await database.ExecuteAsync(
