@@ -9,6 +9,12 @@ public enum ReplicaEventKind
     /// <summary>A line for the reader only (a step's progress, a barrier).</summary>
     Note,
 
+    /// <summary>
+    /// The lease's connection could not be opened at start, for a reason worth another attempt - "too many clients" in
+    /// a deployment's overlap (5.9). Reported once per different failure; the attempts go on.
+    /// </summary>
+    LeaseConnectionRefused,
+
     SessionOpened,
     Registered,
     StartRefused,
