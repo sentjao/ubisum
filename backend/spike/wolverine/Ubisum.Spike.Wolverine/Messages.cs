@@ -1,3 +1,5 @@
+using Wolverine;
+
 namespace Ubisum.Spike.Wolverine;
 
 /// <summary>A business message of the spike's capability: handled at once.</summary>
@@ -9,12 +11,12 @@ public sealed record SlowPing(int Number);
 /// <summary>The handlers - registered explicitly (<see cref="SpikeHost"/>), not by Wolverine's conventional discovery.</summary>
 public static class PingHandler
 {
-    public static void Handle(Ping ping, HandledLog log) => log.Record(ping.Number);
+    public static void Handle(Ping ping, Envelope envelope, HandledLog log) => log.Record(ping.Number, envelope.Attempts);
 
-    public static async Task Handle(SlowPing ping, HandledLog log, SlowHandling slow)
+    public static async Task Handle(SlowPing ping, Envelope envelope, HandledLog log, SlowHandling slow)
     {
         log.Started(ping.Number);
         await slow.Released;
-        log.Record(ping.Number);
+        log.Record(ping.Number, envelope.Attempts);
     }
 }

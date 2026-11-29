@@ -55,7 +55,7 @@ public sealed class GateScenarios(SpikeDatabase database, ITestOutputHelper outp
         await Task.Delay(BeyondTheFirstRecovery, CancellationToken.None);
         Assert.Empty(Log(a).Handled);
         Assert.Equal([("Incoming", 0)], await database.InboxAsync(schema));
-        foreach (var line in logs.Lines.Where(l => l.Level >= LogLevel.Warning))
+        foreach (var line in logs.Lines.Where(l => l.Level is LogLevel.Warning or LogLevel.Error or LogLevel.Critical))
         {
             output.WriteLine($"{line.Level} {line.Category}: {line.Text[..Math.Min(line.Text.Length, 300)]}");
         }

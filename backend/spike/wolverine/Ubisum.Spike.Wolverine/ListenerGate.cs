@@ -15,9 +15,18 @@ namespace Ubisum.Spike.Wolverine;
 /// <param name="businessQueues">The capability's business queues - every queue but the infrastructure's allowlist.</param>
 public sealed class ListenerGate(IWolverineRuntime runtime, IReadOnlyList<Uri> businessQueues)
 {
+    private volatile bool _open;
+
+    /// <summary>
+    /// Whether the gate is open - what the runner's check reads before every business handler (<see cref="GateCheck"/>).
+    /// Closed from the process's start until <see cref="OpenAsync"/>.
+    /// </summary>
+    public bool IsOpen => _open;
+
     /// <summary>Closed: every business queue paused with no end - a timed pause would restart it by itself.</summary>
     public async Task CloseAsync()
     {
+        _open = false;
         foreach (var queue in Circuits())
         {
             await queue.PauseAsync(Timeout.InfiniteTimeSpan);
@@ -27,18 +36,33 @@ public sealed class ListenerGate(IWolverineRuntime runtime, IReadOnlyList<Uri> b
     /// <summary>Closed at the stop (10.4): what is in flight finishes, then the queues stay paused.</summary>
     public async Task CloseAndDrainAsync()
     {
+        _open = false;
         foreach (var queue in Circuits())
         {
             await queue.PauseWithDrainAsync(Timeout.InfiniteTimeSpan);
         }
     }
 
-    /// <summary>Open: every business queue started.</summary>
+    /// <summary>Open: the runner's check lets messages through, then every business queue starts.</summary>
     public async Task OpenAsync()
     {
+        _open = true;
         foreach (var queue in Circuits())
         {
             await queue.StartAsync();
+        }
+    }
+
+    /// <summary>
+    /// A message reached the closed gate through a queue still accepting (the start's window): that queue is paused now,
+    /// so that the message, deferred, is handed back to the inbox rather than to the queue again.
+    /// </summary>
+    public async Task PauseIfAcceptingAsync(Uri queue)
+    {
+        var circuit = runtime.Endpoints.FindListenerCircuit(queue);
+        if (circuit is { Status: ListeningStatus.Accepting })
+        {
+            await circuit.PauseAsync(Timeout.InfiniteTimeSpan);
         }
     }
 
