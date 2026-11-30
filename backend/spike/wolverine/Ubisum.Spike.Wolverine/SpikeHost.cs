@@ -60,6 +60,9 @@ public static class SpikeHost
         builder.UseWolverine(options =>
         {
             options.ServiceName = "ubisum-spike";
+            // Explicit: Wolverine pins the first host's application assembly for the whole process (GH-3521), and in
+            // TypeLoadMode.Static its pre-generated types and handler registry are looked up in that assembly.
+            options.ApplicationAssembly = typeof(SpikeHost).Assembly;
             options.PersistMessagesWithPostgresql(connectionString, schema);
             options.Durability.Mode = DurabilityMode.Balanced;
 
@@ -83,6 +86,7 @@ public static class SpikeHost
         // After UseWolverine: its runtime starts first, then the gate closes, then whatever comes later.
         builder.Services.AddSingleton(provider => new ListenerGate(
             provider.GetRequiredService<IWolverineRuntime>(), [Incidents], provider.GetRequiredService<ILogger<ListenerGate>>()));
+        builder.Services.AddSingleton(provider => new Gates([provider.GetRequiredService<ListenerGate>()]));
         if (pauseQueuesAtStart)
         {
             builder.Services.AddHostedService<GateClosedAtStart>();

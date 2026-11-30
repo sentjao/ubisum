@@ -148,6 +148,19 @@
         "resolved": "2.102.0",
         "contentHash": "gvaAyjd2cDZDfSMtEHwZhGQnhJeoQsVNLTP6NkB5tJ/zcB70jOzKFtC0OJI4pgK7W38vdHQuoCJQl1+nCPgghA=="
       },
+      "Marten": {
+        "type": "Transitive",
+        "resolved": "9.58.0",
+        "contentHash": "vSBKMmcvgHXyJrHvddSnJRYT2dGNaQtcQDq9tzpDxbRsoAQTtYH3XK+jo132dkcpZLw8fMQXPGZmZmF9gSKFLQ==",
+        "dependencies": {
+          "JasperFx": "2.100.0",
+          "JasperFx.Events": "2.100.0",
+          "Microsoft.Extensions.Hosting.Abstractions": "10.0.0",
+          "Microsoft.IO.RecyclableMemoryStream": "3.0.1",
+          "Weasel.Postgresql": "9.49.0",
+          "Weasel.Storage": "9.49.0"
+        }
+      },
       "Microsoft.ApplicationInsights": {
         "type": "Transitive",
         "resolved": "2.23.0",
@@ -582,6 +595,11 @@
         "resolved": "10.0.0",
         "contentHash": "inRnbpCS0nwO/RuoZIAqxQUuyjaknOOnCEZB55KSMMjRhl0RQDttSmLSGsUJN3RQ3ocf5NDLFd2mOQViHqMK5w=="
       },
+      "Microsoft.IO.RecyclableMemoryStream": {
+        "type": "Transitive",
+        "resolved": "3.0.1",
+        "contentHash": "s/s20YTVY9r9TPfTrN5g8zPF1YhwxyqO6PxUkrYTGI2B+OGPe9AdajWZrLhFqXIvqIW23fnUE4+ztrUWNU1+9g=="
+      },
       "Microsoft.Testing.Extensions.Telemetry": {
         "type": "Transitive",
         "resolved": "2.5.2",
@@ -794,6 +812,15 @@
           "Weasel.Core": "9.50.0"
         }
       },
+      "Weasel.Storage": {
+        "type": "Transitive",
+        "resolved": "9.50.0",
+        "contentHash": "b5a5UC/Kz4+dL7VGrze3I1VHb68Lq3YlR927I95mmDTD/36eEIyPwpsSUt1mwE02ix8N7qZ2E6Cwf/xV/n2gEw==",
+        "dependencies": {
+          "JasperFx.Events": "2.101.0",
+          "Weasel.Core": "9.50.0"
+        }
+      },
       "WolverineFx.RDBMS": {
         "type": "Transitive",
         "resolved": "6.66.0",
@@ -879,6 +906,16 @@
           "WolverineFx.RuntimeCompilation": "[6.66.0, )"
         }
       },
+      "ubisum.spike.wolverine.capabilities": {
+        "type": "Project",
+        "dependencies": {
+          "Ubisum.Spike.Wolverine": "[1.0.0, )",
+          "WolverineFx": "[6.66.0, )",
+          "WolverineFx.Marten": "[6.66.0, )",
+          "WolverineFx.Postgresql": "[6.66.0, )",
+          "WolverineFx.RuntimeCompilation": "[6.66.0, )"
+        }
+      },
       "WolverineFx": {
         "type": "CentralTransitive",
         "requested": "[6.66.0, )",
@@ -899,6 +936,17 @@
           "Microsoft.Extensions.Hosting.Abstractions": "10.0.0",
           "Microsoft.Extensions.ObjectPool": "10.0.2",
           "NewId": "4.0.1"
+        }
+      },
+      "WolverineFx.Marten": {
+        "type": "CentralTransitive",
+        "requested": "[6.66.0, )",
+        "resolved": "6.66.0",
+        "contentHash": "BXupDMhOOos1c+anJro4hNpi8yCHert3WHkOf+YLemC83LLnchsrShjmZdJREA4yXwx+WCLzox39BOTUYaFYcA==",
+        "dependencies": {
+          "Marten": "9.58.0",
+          "Weasel.Storage": "9.50.0",
+          "WolverineFx.Postgresql": "6.66.0"
         }
       },
       "WolverineFx.Postgresql": {
