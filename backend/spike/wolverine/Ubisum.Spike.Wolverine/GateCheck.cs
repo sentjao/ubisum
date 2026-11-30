@@ -23,13 +23,21 @@ public static class GateCheck
     /// </summary>
     public static void Before(Gates gates, Envelope envelope)
     {
-        var queue = envelope.Destination
-            ?? throw new InvalidOperationException($"{envelope.MessageType} {envelope.Id} without its destination - a bug");
+        var queue = QueueOf(envelope);
         if (!gates.For(queue).IsOpen)
         {
-            throw new GateClosedException($"{envelope.MessageType} {envelope.Id} reached the closed gate at {envelope.Destination}");
+            throw new GateClosedException($"{envelope.MessageType} {envelope.Id} reached the closed gate at {queue}");
         }
     }
+
+    /// <summary>
+    /// The business queue a message came through: its listener's address - a local queue, or an Azure Service Bus
+    /// subscription (whose message carries the topic as its destination) - else its destination.
+    /// </summary>
+    public static Uri QueueOf(Envelope envelope) =>
+        envelope.Listener?.Address
+            ?? envelope.Destination
+            ?? throw new InvalidOperationException($"{envelope.MessageType} {envelope.Id} without its queue - a bug");
 
     /// <summary>The spike's own line for a message returned by the gate; its level is the question the spike asks.</summary>
     public const LogLevel ReturnedLevel = LogLevel.Warning;
@@ -43,8 +51,7 @@ public static class GateCheck
     {
         var envelope = lifecycle.Envelope
             ?? throw new InvalidOperationException("a message at the gate without its envelope - a bug");
-        var queue = envelope.Destination
-            ?? throw new InvalidOperationException("a message at the gate without its destination - a bug");
+        var queue = QueueOf(envelope);
         await runtime.Services.GetRequiredService<Gates>().For(queue).PauseIfAcceptingAsync(queue);
         await lifecycle.DeferAsync();
         runtime.Services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(GateCheck).FullName!).Log(

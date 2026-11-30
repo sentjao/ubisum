@@ -7,6 +7,7 @@ using Npgsql;
 using Ubisum.Spike.Wolverine.Capabilities.Evidence;
 using Ubisum.Spike.Wolverine.Capabilities.Incident;
 using Wolverine;
+using Wolverine.AzureServiceBus;
 using Wolverine.ErrorHandling;
 using Wolverine.Marten;
 using Wolverine.Postgresql;
@@ -27,6 +28,21 @@ public static class CapabilitiesHost
 
     public static readonly Uri EvidenceQueue = new("local://evidence");
 
+    /// <summary>Evidence's subscription to <see cref="EvidenceRequested"/>'s topic - a subscription per receiving capability.</summary>
+    public const string EvidenceSubscription = "evidence";
+
+    /// <summary>
+    /// The route between the capabilities: Azure Service Bus from the POC (HLD 8.2; the author, 30.11) - here its
+    /// emulator, with its two connection strings (messaging and management) and the topic of
+    /// <see cref="EvidenceRequested"/> (a topic per message type; one per scenario, so that scenarios share no
+    /// subscription); none → step 3's durable local queue.
+    /// </summary>
+    public sealed record ServiceBus(string ConnectionString, string ManagementConnectionString, string EvidenceRequestedTopic)
+    {
+        /// <summary>Evidence's business listener: its subscription.</summary>
+        public Uri EvidenceSubscriptionQueue => AzureServiceBusEndpointUri.Subscription(EvidenceRequestedTopic, EvidenceSubscription);
+    }
+
     /// <summary>Whether this build compiled the pre-generated handler code in (<c>-p:CodegenMode=Static</c>).</summary>
 #if STATIC_CODEGEN
     public const bool PreGeneratedCode = true;
@@ -45,7 +61,11 @@ public static class CapabilitiesHost
             new NpgsqlConnectionStringBuilder(server) { Database = database }.ConnectionString;
     }
 
-    public static IHost Build(Databases databases, CapabilityLogs logs, ILoggerProvider? logProvider = null)
+    /// <summary>Evidence's business queue: its Azure Service Bus subscription, or step 3's durable local queue.</summary>
+    public static Uri EvidenceListener(ServiceBus? bus) => bus?.EvidenceSubscriptionQueue ?? EvidenceQueue;
+
+    public static IHost Build(
+        Databases databases, CapabilityLogs logs, ILoggerProvider? logProvider = null, ServiceBus? bus = null)
     {
         var builder = Host.CreateApplicationBuilder();
         builder.Logging.ClearProviders();
@@ -95,10 +115,10 @@ public static class CapabilitiesHost
                 typeof(IEvidenceStore), typeof(EvidenceCapability).Namespace!);
             options.Policies.AutoApplyTransactions();
 
+            // A capability's own input (its edge's, queued) - its durable local queue (HLD 8.2).
             options.LocalQueue("incident").UseDurableInbox();
             options.PublishMessage<IncidentReported>().ToLocalQueue("incident");
-            options.LocalQueue("evidence").UseDurableInbox();
-            options.PublishMessage<EvidenceRequested>().ToLocalQueue("evidence");
+            RouteXToY(options, bus);
 
             options.Policies.AddMiddleware(typeof(GateCheck), chain => chain.MessageType.Assembly == typeof(IncidentReported).Assembly);
             options.Policies.OnException<GateClosedException>()
@@ -113,10 +133,31 @@ public static class CapabilitiesHost
             return new Gates(
             [
                 new ListenerGate(runtime, [IncidentQueue], logger),
-                new ListenerGate(runtime, [EvidenceQueue], logger),
+                new ListenerGate(runtime, [EvidenceListener(bus)], logger),
             ]);
         });
         builder.Services.AddHostedService<GateClosedAtStart>();
         return builder.Build();
+    }
+
+    /// <summary>
+    /// X → Y: through Azure Service Bus - the outbox in X's database (X's transaction), the message type's topic, Y's
+    /// subscription, Y's durable listener storing it in Y's inbox (Y's database) - or, for step 3's comparison, through
+    /// a durable local queue (one row in X's database).
+    /// </summary>
+    private static void RouteXToY(WolverineOptions options, ServiceBus? bus)
+    {
+        if (bus is null)
+        {
+            options.LocalQueue("evidence").UseDurableInbox();
+            options.PublishMessage<EvidenceRequested>().ToLocalQueue("evidence");
+            return;
+        }
+
+        options.UseAzureServiceBusEmulator(bus.ConnectionString, bus.ManagementConnectionString).AutoProvision();
+        options.PublishMessage<EvidenceRequested>().ToAzureServiceBusTopic(bus.EvidenceRequestedTopic).UseDurableOutbox();
+        options.ListenToAzureServiceBusSubscription(EvidenceSubscription)
+            .FromTopic(bus.EvidenceRequestedTopic)
+            .UseDurableInbox();
     }
 }

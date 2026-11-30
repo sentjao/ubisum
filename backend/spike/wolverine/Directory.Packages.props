@@ -7,7 +7,9 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
+    <PackageVersion Include="Testcontainers.ServiceBus" Version="4.17.0" />
     <PackageVersion Include="WolverineFx" Version="6.66.0" />
+    <PackageVersion Include="WolverineFx.AzureServiceBus" Version="6.66.0" />
     <PackageVersion Include="WolverineFx.Marten" Version="6.66.0" />
     <PackageVersion Include="WolverineFx.Postgresql" Version="6.66.0" />
     <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="6.66.0" />

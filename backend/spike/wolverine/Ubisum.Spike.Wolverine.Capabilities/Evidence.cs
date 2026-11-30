@@ -20,11 +20,19 @@ public sealed class EvidenceRecord
     public int Number { get; set; }
 }
 
-/// <summary>Evidence's handler: records the request in Evidence's store.</summary>
+/// <summary>
+/// Evidence's handler: records the request in Evidence's store. A request with a negative number is the spike's poison
+/// message - it always fails, to show where its dead letter lies.
+/// </summary>
 public static class EvidenceHandler
 {
     public static void Handle(EvidenceRequested requested, Envelope envelope, IDocumentSession session, CapabilityLogs logs)
     {
+        if (requested.Number < 0)
+        {
+            throw new InvalidOperationException($"the spike's poison request {requested.Number}");
+        }
+
         session.Store(new EvidenceRecord { Id = Guid.NewGuid(), Number = requested.Number });
         logs.Evidence.Record(requested.Number, envelope.Attempts);
     }
