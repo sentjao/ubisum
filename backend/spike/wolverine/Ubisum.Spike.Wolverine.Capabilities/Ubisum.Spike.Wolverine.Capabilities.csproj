@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Spike 58, step 3 (Kernel spec 13.10; chapter 5, point 4): two capabilities in one host, each with its own database.
+       A host of its own in an assembly of its own: Wolverine's pre-generated handler registry is one per application
+       assembly and, in TypeLoadMode.Static, replaces the host's handler discovery - two hosts with different handlers
+       cannot share an assembly (found 30.11). -->
+  <PropertyGroup>
+    <!-- A console only for "codegen write" (Program.cs). -->
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+
+  <!-- The build that compiles the pre-generated handler code in: -p:CodegenMode=Static (as Ubisum.Spike.Wolverine). -->
+  <PropertyGroup Condition="'$(CodegenMode)' == 'Static'">
+    <DefineConstants>$(DefineConstants);STATIC_CODEGEN</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WolverineFx" />
+    <PackageReference Include="WolverineFx.Marten" />
+    <PackageReference Include="WolverineFx.Postgresql" />
+    <PackageReference Include="WolverineFx.RuntimeCompilation" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ubisum.Spike.Wolverine\Ubisum.Spike.Wolverine.csproj" />
+  </ItemGroup>
+
+</Project>

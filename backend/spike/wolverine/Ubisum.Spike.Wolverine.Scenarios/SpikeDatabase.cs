@@ -21,6 +21,65 @@ public sealed class SpikeDatabase : IAsyncLifetime
     /// <summary>A new, empty message store's schema.</summary>
     public string NewSchema() => $"scene{Interlocked.Increment(ref _schemas)}";
 
+    /// <summary>A new deployment's databases (step 3): Wolverine's main store and one per capability, all empty.</summary>
+    public async Task<string> NewDatabasesAsync()
+    {
+        var prefix = NewSchema();
+        await using var connection = new NpgsqlConnection(ConnectionString);
+        await connection.OpenAsync(CancellationToken.None);
+        foreach (var database in new[] { "host", "incident", "evidence" })
+        {
+            await using var command = new NpgsqlCommand($"CREATE DATABASE {prefix}_{database}", connection);
+            await command.ExecuteNonQueryAsync(CancellationToken.None);
+        }
+
+        return prefix;
+    }
+
+    /// <summary>The messages in one database's inbox: each one's type (its short name), status and owner, oldest first.</summary>
+    public static async Task<IReadOnlyList<(string Type, string Status, int Owner)>> InboxAsync(string connectionString, string schema)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(CancellationToken.None);
+        await using var command = new NpgsqlCommand(
+            $"SELECT message_type, status, owner_id FROM {schema}.wolverine_incoming_envelopes ORDER BY id", connection);
+        await using var reader = await command.ExecuteReaderAsync(CancellationToken.None);
+        var rows = new List<(string, string, int)>();
+        while (await reader.ReadAsync(CancellationToken.None))
+        {
+            rows.Add((reader.GetString(0).Split('.')[^1], reader.GetString(1), reader.GetInt32(2)));
+        }
+
+        return rows;
+    }
+
+    /// <summary>One number from one database.</summary>
+    public static async Task<long> CountAsync(string connectionString, string sql)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(CancellationToken.None);
+        await using var command = new NpgsqlCommand(sql, connection);
+        return Convert.ToInt64(await command.ExecuteScalarAsync(CancellationToken.None));
+    }
+
+    /// <summary>The server's open connections per database whose name starts with the prefix.</summary>
+    public async Task<IReadOnlyList<(string Database, long Connections)>> ConnectionsAsync(string prefix)
+    {
+        await using var connection = new NpgsqlConnection(ConnectionString);
+        await connection.OpenAsync(CancellationToken.None);
+        await using var command = new NpgsqlCommand(
+            $"SELECT datname, count(*) FROM pg_stat_activity WHERE datname LIKE '{prefix}\\_%' GROUP BY datname ORDER BY datname",
+            connection);
+        await using var reader = await command.ExecuteReaderAsync(CancellationToken.None);
+        var rows = new List<(string, long)>();
+        while (await reader.ReadAsync(CancellationToken.None))
+        {
+            rows.Add((reader.GetString(0), reader.GetInt64(1)));
+        }
+
+        return rows;
+    }
+
     /// <summary>The business messages in a store's inbox: each one's status and owner, oldest first.</summary>
     public async Task<IReadOnlyList<(string Status, int Owner)>> InboxAsync(string schema)
     {

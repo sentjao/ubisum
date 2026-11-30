@@ -8,6 +8,7 @@
   <ItemGroup>
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <PackageVersion Include="WolverineFx" Version="6.66.0" />
+    <PackageVersion Include="WolverineFx.Marten" Version="6.66.0" />
     <PackageVersion Include="WolverineFx.Postgresql" Version="6.66.0" />
     <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="6.66.0" />
     <PackageVersion Include="xunit.v3" Version="4.0.3" />

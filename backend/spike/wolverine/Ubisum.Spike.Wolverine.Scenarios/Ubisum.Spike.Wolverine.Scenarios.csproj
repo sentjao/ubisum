@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Ubisum.Spike.Wolverine\Ubisum.Spike.Wolverine.csproj" />
+    <ProjectReference Include="..\Ubisum.Spike.Wolverine.Capabilities\Ubisum.Spike.Wolverine.Capabilities.csproj" />
   </ItemGroup>
 
 </Project>

@@ -17,10 +17,15 @@ public sealed class GateClosedException(string message) : Exception(message);
 /// </summary>
 public static class GateCheck
 {
-    /// <summary>Wolverine's middleware convention: called before the handler, its arguments resolved from the container.</summary>
-    public static void Before(ListenerGate gate, Envelope envelope)
+    /// <summary>
+    /// Wolverine's middleware convention: called before the handler, its arguments resolved from the container. The gate
+    /// is the one of the capability whose queue the message came through.
+    /// </summary>
+    public static void Before(Gates gates, Envelope envelope)
     {
-        if (!gate.IsOpen)
+        var queue = envelope.Destination
+            ?? throw new InvalidOperationException($"{envelope.MessageType} {envelope.Id} without its destination - a bug");
+        if (!gates.For(queue).IsOpen)
         {
             throw new GateClosedException($"{envelope.MessageType} {envelope.Id} reached the closed gate at {envelope.Destination}");
         }
@@ -40,7 +45,7 @@ public static class GateCheck
             ?? throw new InvalidOperationException("a message at the gate without its envelope - a bug");
         var queue = envelope.Destination
             ?? throw new InvalidOperationException("a message at the gate without its destination - a bug");
-        await runtime.Services.GetRequiredService<ListenerGate>().PauseIfAcceptingAsync(queue);
+        await runtime.Services.GetRequiredService<Gates>().For(queue).PauseIfAcceptingAsync(queue);
         await lifecycle.DeferAsync();
         runtime.Services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(GateCheck).FullName!).Log(
             ReturnedLevel,

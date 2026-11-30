@@ -47,6 +47,10 @@ jobs:
         working-directory: backend/spike/wolverine/Ubisum.Spike.Wolverine
         run: dotnet run --no-build -- codegen write
 
+      - name: Generate the two capabilities' host's handlers' code (its own assembly, its own Internal/Generated)
+        working-directory: backend/spike/wolverine/Ubisum.Spike.Wolverine.Capabilities
+        run: dotnet run --no-build -- codegen write
+
       - name: Build with the generated code (TypeLoadMode.Static)
         run: dotnet build --no-restore -p:CodegenMode=Static
 
