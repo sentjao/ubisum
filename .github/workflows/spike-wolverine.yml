@@ -1,6 +1,7 @@
 # Spike 58's checks (Kernel spec 13.1; 1.7): the Wolverine spike restored in locked mode (a changed package graph
-# fails), built with warnings as errors, and its scenarios on a fresh PostgreSQL 18 (Testcontainers on the runner's
-# Docker). The same commands as by hand.
+# fails), built with warnings as errors, its handlers' code generated ("codegen write" - never in Git, the author 30.11:
+# "like protobuf and like SVC utils") and compiled into the static build, and its scenarios on a fresh PostgreSQL 18
+# (Testcontainers on the runner's Docker) against that build - what production runs. The same commands as by hand.
 name: spike-wolverine
 
 on:
@@ -42,5 +43,12 @@ jobs:
       - name: Build (warnings as errors)
         run: dotnet build --no-restore
 
-      - name: Scenarios on PostgreSQL 18
+      - name: Generate the handlers' code (codegen write, into Internal/Generated)
+        working-directory: backend/spike/wolverine/Ubisum.Spike.Wolverine
+        run: dotnet run --no-build -- codegen write
+
+      - name: Build with the generated code (TypeLoadMode.Static)
+        run: dotnet build --no-restore -p:CodegenMode=Static
+
+      - name: Scenarios on PostgreSQL 18 (the static build)
         run: dotnet run --no-build --project Ubisum.Spike.Wolverine.Scenarios -- -showLiveOutput

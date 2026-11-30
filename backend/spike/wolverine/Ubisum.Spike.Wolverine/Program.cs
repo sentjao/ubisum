@@ -1,3 +1,4 @@
+using JasperFx;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Ubisum.Spike.Wolverine;
@@ -6,6 +7,15 @@ using Ubisum.Spike.Wolverine;
 // scenario can kill it (spike 58, step 2: "one A replica dead", a process killed mid-handover). The composition root
 // (1.7). Usage: Ubisum.Spike.Wolverine <connectionString> <schema> <node>. Every event is one stdout line:
 // "LOG <level> <category>: <text>", "STARTED <number>" (a slow handler began - it never ends here), "HANDLED <number> <attempt>".
+// Or: Ubisum.Spike.Wolverine codegen write - the handlers' code pre-generated into Internal/Generated (below).
+// "codegen write" and the other JasperFx commands (Kernel spec 1.7, the generated code): the same host, never started;
+// its connection string, schema and node are placeholders - generating the handlers' code reads only the configuration.
+if (args is ["codegen", ..])
+{
+    using var configured = SpikeHost.Build("Host=localhost;Database=codegen", "codegen", "codegen");
+    return await configured.RunJasperFxCommands(args);
+}
+
 if (args.Length != 3)
 {
     Console.Error.WriteLine("usage: Ubisum.Spike.Wolverine <connectionString> <schema> <node>");

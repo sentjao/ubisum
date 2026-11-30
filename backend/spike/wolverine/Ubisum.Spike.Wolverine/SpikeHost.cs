@@ -1,3 +1,4 @@
+using JasperFx.CodeGeneration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -19,11 +20,22 @@ public static class SpikeHost
     /// <summary>The capability's business queue.</summary>
     public static readonly Uri Incidents = new("local://incidents");
 
+    /// <summary>
+    /// Whether this build compiled the pre-generated handler code in (<c>-p:CodegenMode=Static</c>, after
+    /// <c>codegen write</c>): Wolverine then loads it and never compiles at runtime.
+    /// </summary>
+#if STATIC_CODEGEN
+    public const bool PreGeneratedCode = true;
+#else
+    public const bool PreGeneratedCode = false;
+#endif
+
     /// <param name="pauseQueuesAtStart">
     /// False only in a scenario that forces the start's window: the gate closed, its queue left accepting.
     /// </param>
     /// <param name="holdBeforeTheGate">
-    /// True only in a scenario that stops the process between a listener's claim and the gate check (<see cref="ClaimHold"/>).
+    /// True only in a scenario that stops the process between a listener's claim and the gate check: arms the
+    /// <see cref="ClaimHold"/>, which every business chain has.
     /// </param>
     public static IHost Build(
         string connectionString,
@@ -44,22 +56,24 @@ public static class SpikeHost
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton(provider => new HandledLog(node, provider.GetRequiredService<TimeProvider>()));
         builder.Services.AddSingleton<SlowHandling>();
-        builder.Services.AddSingleton<ClaimHold>();
+        builder.Services.AddSingleton(new ClaimHold(holdBeforeTheGate));
         builder.UseWolverine(options =>
         {
             options.ServiceName = "ubisum-spike";
             options.PersistMessagesWithPostgresql(connectionString, schema);
             options.Durability.Mode = DurabilityMode.Balanced;
+
+            // The handlers' code: generated and compiled by Roslyn at its first use (Dynamic) in a local build; loaded
+            // from this assembly (Static) in the build that compiled the pre-generated code in (the author, 30.11:
+            // "like protobuf and like SVC utils" - generated in CI by "codegen write", never in Git).
+            options.CodeGeneration.TypeLoadMode = PreGeneratedCode ? TypeLoadMode.Static : TypeLoadMode.Dynamic;
             options.Discovery.DisableConventionalDiscovery().IncludeType(typeof(PingHandler));
             options.LocalQueue("incidents").UseDurableInbox();
             options.PublishMessage<Ping>().ToLocalQueue("incidents");
             options.PublishMessage<SlowPing>().ToLocalQueue("incidents");
 
             // The runner's gate check: before every business handler - not before Wolverine's own (agent commands).
-            if (holdBeforeTheGate)
-            {
-                options.Policies.AddMiddleware(typeof(HoldBeforeTheGate), chain => chain.MessageType.Assembly == typeof(Ping).Assembly);
-            }
+            options.Policies.AddMiddleware(typeof(HoldBeforeTheGate), chain => chain.MessageType.Assembly == typeof(Ping).Assembly);
 
             options.Policies.AddMiddleware(typeof(GateCheck), chain => chain.MessageType.Assembly == typeof(Ping).Assembly);
             options.Policies.OnException<GateClosedException>()
