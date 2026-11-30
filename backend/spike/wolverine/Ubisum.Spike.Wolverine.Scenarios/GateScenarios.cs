@@ -37,12 +37,14 @@ public sealed class GateScenarios(SpikeDatabase database, ITestOutputHelper outp
 
         var opened = DateTimeOffset.UtcNow;
         await Gate(a).OpenAsync();
-        await HandledAsync(a, 3);
+        await bus.PublishAsync(new Ping(4));
+        await HandledAsync(a, 4);
 
-        output.WriteLine($"the gate opened -> all three handled after {(Log(a).Handled.Max(h => h.At) - opened).TotalSeconds:0.0} s");
-        Assert.InRange(Log(a).Handled.Max(h => h.At) - opened, TimeSpan.Zero, TimeSpan.FromSeconds(2));
+        output.WriteLine($"the gate opened -> all three handled after {(Log(a).Handled.Where(h => h.Number <= 3).Max(h => h.At) - opened).TotalSeconds:0.0} s; the live one after {(Log(a).Handled.Single(h => h.Number == 4).At - opened).TotalSeconds:0.0} s");
+        var live = Log(a).Handled.Single(h => h.Number == 4).At;
+        Assert.All(Log(a).Handled.Where(h => h.Number <= 3), h => Assert.True(h.At <= live + TimeSpan.FromMilliseconds(500), $"{h.Number} handled {(h.At - live).TotalMilliseconds:0} ms after the live one"));
         await Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None);
-        Assert.Equal([1, 2, 3], Log(a).Handled.Select(h => h.Number).Order());
+        Assert.Equal([1, 2, 3, 4], Log(a).Handled.Select(h => h.Number).Order());
     }
 
     [Fact]
