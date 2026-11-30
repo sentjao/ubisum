@@ -11,6 +11,12 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
 
+  <!-- The build that compiles the pre-generated handler code in (Internal/Generated, written by "codegen write" in CI;
+       never in Git): -p:CodegenMode=Static (SpikeHost.PreGeneratedCode). -->
+  <PropertyGroup Condition="'$(CodegenMode)' == 'Static'">
+    <DefineConstants>$(DefineConstants);STATIC_CODEGEN</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="WolverineFx" />
     <PackageReference Include="WolverineFx.Postgresql" />
