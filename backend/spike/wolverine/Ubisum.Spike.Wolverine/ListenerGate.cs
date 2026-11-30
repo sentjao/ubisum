@@ -1,4 +1,6 @@
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Wolverine.Persistence.Durability;
 using Wolverine.Runtime;
 using Wolverine.Transports;
 
@@ -8,12 +10,13 @@ namespace Ubisum.Spike.Wolverine;
 /// The gate decides who listens (Kernel spec 4.7, 4.11; kernel review 6, item 4): a capability's business queues are
 /// paused while its gate is closed and started when it opens. A durable local queue has no listening agent - Wolverine
 /// starts it with the host - so the gate drives it as Wolverine's own <see cref="IListenerCircuit"/>: paused, a
-/// message published to it is stored for any node (owner 0) and handled by nobody; started, the durability agent's
-/// next recovery hands the stored messages to it.
+/// message published to it is stored for any node (owner 0) and handled by nobody; opened, it takes the stored
+/// messages at once (<see cref="OpenAsync"/>).
 /// </summary>
 /// <param name="runtime">Wolverine's runtime of this process.</param>
 /// <param name="businessQueues">The capability's business queues - every queue but the infrastructure's allowlist.</param>
-public sealed class ListenerGate(IWolverineRuntime runtime, IReadOnlyList<Uri> businessQueues)
+/// <param name="logger">Wolverine's recovery step logs through it.</param>
+public sealed class ListenerGate(IWolverineRuntime runtime, IReadOnlyList<Uri> businessQueues, ILogger<ListenerGate> logger)
 {
     private volatile bool _open;
 
@@ -43,13 +46,22 @@ public sealed class ListenerGate(IWolverineRuntime runtime, IReadOnlyList<Uri> b
         }
     }
 
-    /// <summary>Open: the runner's check lets messages through, then every business queue starts.</summary>
+    /// <summary>
+    /// Open: the runner's check lets messages through, every business queue starts, and each takes at once the messages
+    /// waiting for it in the inbox (owner 0) - Wolverine's own recovery step, run when the lease is acquired instead of
+    /// at its durability agent's next tick, wherever that agent runs (the author, 30.11: "it is a good idea to trigger the
+    /// agent when we need, i.e. when lease was acquired"). The claim is Wolverine's optimistic one
+    /// (<c>owner_id = 0</c> in the update), so the agent recovering at the same moment takes none of the same messages.
+    /// </summary>
     public async Task OpenAsync()
     {
         _open = true;
-        foreach (var queue in Circuits())
+        foreach (var (address, queue) in businessQueues.Select(address => (address, Circuit(address))))
         {
             await queue.StartAsync();
+            var waiting = new IncomingCount(address, int.MaxValue);
+            await new RecoverIncomingMessagesCommand(runtime.Storage, waiting, queue, runtime.Options.Durability, logger)
+                .ExecuteAsync(runtime, runtime.Cancellation);
         }
     }
 
@@ -69,9 +81,11 @@ public sealed class ListenerGate(IWolverineRuntime runtime, IReadOnlyList<Uri> b
     /// <summary>Each business queue's status, as Wolverine reports it.</summary>
     public IReadOnlyList<ListeningStatus> Statuses() => [.. Circuits().Select(queue => queue.Status)];
 
-    private IEnumerable<IListenerCircuit> Circuits() =>
-        businessQueues.Select(queue => runtime.Endpoints.FindListenerCircuit(queue)
-            ?? throw new InvalidOperationException($"no listener circuit for {queue} - a configuration bug"));
+    private IEnumerable<IListenerCircuit> Circuits() => businessQueues.Select(Circuit);
+
+    private IListenerCircuit Circuit(Uri queue) =>
+        runtime.Endpoints.FindListenerCircuit(queue)
+            ?? throw new InvalidOperationException($"no listener circuit for {queue} - a configuration bug");
 }
 
 /// <summary>
