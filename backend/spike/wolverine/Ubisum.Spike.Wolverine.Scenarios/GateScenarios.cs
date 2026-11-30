@@ -40,6 +40,7 @@ public sealed class GateScenarios(SpikeDatabase database, ITestOutputHelper outp
         await HandledAsync(a, 3);
 
         output.WriteLine($"the gate opened -> all three handled after {(Log(a).Handled.Max(h => h.At) - opened).TotalSeconds:0.0} s");
+        Assert.InRange(Log(a).Handled.Max(h => h.At) - opened, TimeSpan.Zero, TimeSpan.FromSeconds(2));
         await Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None);
         Assert.Equal([1, 2, 3], Log(a).Handled.Select(h => h.Number).Order());
     }

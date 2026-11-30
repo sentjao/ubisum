@@ -2,6 +2,8 @@
 
   <!-- Spike 58 (Kernel spec 13.10): Wolverine in the POC, Balanced - the gate decides who listens. -->
   <PropertyGroup>
+    <!-- Also a console: a replica as its own process, so that a scenario can kill it (Program.cs). -->
+    <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
