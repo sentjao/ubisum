@@ -61,6 +61,13 @@ public static class CapabilitiesHost
             new NpgsqlConnectionStringBuilder(server) { Database = database }.ConnectionString;
     }
 
+    /// <summary>
+    /// How long a subscription's listener waits for a message in one receive (Wolverine's default 5 s): a receive returns
+    /// as soon as a message arrives, so the wait costs no latency; an idle listener then makes about 43 K receive
+    /// operations a month instead of about 0.5 M (Kernel spec 4.7 item 5; the author, 30.11: "each 60 seconds is all right").
+    /// </summary>
+    public static readonly TimeSpan ReceiveWait = TimeSpan.FromSeconds(60);
+
     /// <summary>Evidence's business queue: its Azure Service Bus subscription, or step 3's durable local queue.</summary>
     public static Uri EvidenceListener(ServiceBus? bus) => bus?.EvidenceSubscriptionQueue ?? EvidenceQueue;
 
@@ -158,6 +165,7 @@ public static class CapabilitiesHost
         options.PublishMessage<EvidenceRequested>().ToAzureServiceBusTopic(bus.EvidenceRequestedTopic).UseDurableOutbox();
         options.ListenToAzureServiceBusSubscription(EvidenceSubscription)
             .FromTopic(bus.EvidenceRequestedTopic)
+            .MaximumWaitTime(ReceiveWait)
             .UseDurableInbox();
     }
 }
