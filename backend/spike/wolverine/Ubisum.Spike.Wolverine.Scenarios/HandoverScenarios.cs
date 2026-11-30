@@ -16,7 +16,15 @@ namespace Ubisum.Spike.Wolverine.Scenarios;
 [Collection(SpikeDatabaseCollection.Name)]
 public sealed class HandoverScenarios(SpikeDatabase database, ITestOutputHelper output)
 {
-    private static readonly TimeSpan AtTheOpening = TimeSpan.FromSeconds(2);
+    /// <summary>
+    /// How much later than a live message - sent right after the opening - the gap's messages may be handled. Measured
+    /// against the live one, not against the opening: the first handling in a process also pays a one-time cost
+    /// (2.6 s on the author's machine, 30.11 - most likely the handler's code generated at its first use, point (5)),
+    /// and both pay it alike.
+    /// </summary>
+    private static readonly TimeSpan WithTheLiveOne = TimeSpan.FromMilliseconds(500);
+
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan Leadership = TimeSpan.FromSeconds(60);
 
     [Theory]
@@ -48,9 +56,9 @@ public sealed class HandoverScenarios(SpikeDatabase database, ITestOutputHelper 
         await busB.PublishAsync(new Ping(21));
         var stopA = StopLaterAsync(a, TimeSpan.FromSeconds(oldStaysSeconds));
 
-        await UntilAsync(() => Log(b).Handled.Count >= 4, "the gap's three and the live one handled by B", AtTheOpening + AtTheOpening);
+        await UntilAsync(() => Log(b).Handled.Count >= 4, "the gap's three and the live one handled by B", Patience);
         Report(Log(b), opened);
-        Assert.All(Log(b).Handled.Where(h => h.Number is >= 11 and <= 13), h => Assert.InRange(h.At - opened, TimeSpan.Zero, AtTheOpening));
+        AssertHandledWithTheLiveOne(Log(b));
         await stopA;
         await Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None);
         Assert.Equal([11, 12, 13, 21], Log(b).Handled.Select(h => h.Number).Order());
@@ -80,14 +88,24 @@ public sealed class HandoverScenarios(SpikeDatabase database, ITestOutputHelper 
         await Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None);
         var opened = DateTimeOffset.UtcNow;
         await Gate(b).OpenAsync();
+        await busB.PublishAsync(new Ping(21));
 
-        await UntilAsync(() => Log(b).Handled.Count >= 3, "the gap's three handled by B", AtTheOpening + AtTheOpening);
-        Assert.All(Log(b).Handled.Where(h => h.Number is >= 11 and <= 13), h => Assert.InRange(h.At - opened, TimeSpan.Zero, AtTheOpening));
+        await UntilAsync(() => Log(b).Handled.Count >= 4, "the gap's three and the live one handled by B", Patience);
+        AssertHandledWithTheLiveOne(Log(b));
         await UntilAsync(() => Log(b).Handled.Any(h => h.Number == 99), "the killed process's in-flight message handled by B", TimeSpan.FromSeconds(150));
         Report(Log(b), opened);
         output.WriteLine($"99 handled {(Log(b).Handled.Single(h => h.Number == 99).At - killed).TotalSeconds:0.0} s after the kill (Wolverine ejects the dead node)");
         await Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None);
-        Assert.Equal([11, 12, 13, 99], Log(b).Handled.Select(h => h.Number).Order());
+        Assert.Equal([11, 12, 13, 21, 99], Log(b).Handled.Select(h => h.Number).Order());
+    }
+
+    /// <summary>The gap's messages (11–13) handled no later than the live one (21) and a little.</summary>
+    private static void AssertHandledWithTheLiveOne(HandledLog log)
+    {
+        var live = log.Handled.Single(h => h.Number == 21).At;
+        Assert.All(log.Handled.Where(h => h.Number is >= 11 and <= 13), h => Assert.True(
+            h.At <= live + WithTheLiveOne,
+            $"{h.Number} handled {(h.At - live).TotalMilliseconds:0} ms after the live one"));
     }
 
     private static bool RunsTheAgent(LogRecorder logs) =>
