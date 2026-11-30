@@ -39,6 +39,9 @@ public static class CapabilitiesHost
     /// </summary>
     public sealed record ServiceBus(string ConnectionString, string ManagementConnectionString, string EvidenceRequestedTopic)
     {
+        /// <summary>The emulator (its connection string says so), or a real namespace.</summary>
+        public bool IsEmulator => ConnectionString.Contains("UseDevelopmentEmulator=true", StringComparison.OrdinalIgnoreCase);
+
         /// <summary>Evidence's business listener: its subscription.</summary>
         public Uri EvidenceSubscriptionQueue => AzureServiceBusEndpointUri.Subscription(EvidenceRequestedTopic, EvidenceSubscription);
     }
@@ -161,7 +164,10 @@ public static class CapabilitiesHost
             return;
         }
 
-        options.UseAzureServiceBusEmulator(bus.ConnectionString, bus.ManagementConnectionString).AutoProvision();
+        var broker = bus.IsEmulator
+            ? options.UseAzureServiceBusEmulator(bus.ConnectionString, bus.ManagementConnectionString)
+            : options.UseAzureServiceBus(bus.ConnectionString);
+        broker.AutoProvision();
         options.PublishMessage<EvidenceRequested>().ToAzureServiceBusTopic(bus.EvidenceRequestedTopic).UseDurableOutbox();
         options.ListenToAzureServiceBusSubscription(EvidenceSubscription)
             .FromTopic(bus.EvidenceRequestedTopic)

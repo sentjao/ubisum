@@ -90,6 +90,7 @@ public sealed class ServiceBusScenarios(SpikeDatabase database, SpikeServiceBus 
         }
 
         output.WriteLine($"X's handling -> Y's handling, ms: {string.Join(", ", latencies.Select(l => l.ToString("0")))}; median {latencies.Order().ElementAt(latencies.Count / 2):0}");
+        output.WriteLine($"one round trip to the broker (a peek), ms: median {await RoundTripAsync(bus):0} - a hop costs at least two (the send, the receive)");
         Assert.All(latencies, latency => Assert.True(latency < 5000, $"{latency:0} ms"));
     }
 
@@ -138,6 +139,23 @@ public sealed class ServiceBusScenarios(SpikeDatabase database, SpikeServiceBus 
         output.WriteLine($"the poison request's dead letter after {started.Elapsed.TotalSeconds:0.0} s: in Y's database {inYsDatabase}, in X's database {inXsDatabase}, in the subscription's dead-letter queue {inTheBroker}");
         await DumpAsync(databases, "after the dead letter");
         Assert.Equal((1, 0, 0), (inYsDatabase, inXsDatabase, inTheBroker));
+    }
+
+    /// <summary>The median of ten peeks at Evidence's subscription: the network's share of a hop, from where the scenario runs.</summary>
+    private static async Task<double> RoundTripAsync(CapabilitiesHost.ServiceBus bus)
+    {
+        await using var client = new ServiceBusClient(bus.ConnectionString);
+        await using var receiver = client.CreateReceiver(bus.EvidenceRequestedTopic, CapabilitiesHost.EvidenceSubscription);
+        await receiver.PeekMessageAsync(cancellationToken: CancellationToken.None);
+        var times = new List<double>();
+        for (var i = 0; i < 10; i++)
+        {
+            var watch = Stopwatch.StartNew();
+            await receiver.PeekMessageAsync(cancellationToken: CancellationToken.None);
+            times.Add(watch.Elapsed.TotalMilliseconds);
+        }
+
+        return times.Order().ElementAt(times.Count / 2);
     }
 
     private async Task<long> PeekAsync(CapabilitiesHost.ServiceBus bus, SubQueue queue = SubQueue.None)
