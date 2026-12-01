@@ -23,23 +23,23 @@ if (args is not ["replica", ..])
 
 // A replica of the host whose Incident commits and then holds before its outbox is sent (spike 58, item (1)): Incident's
 // gate opened, Evidence's left closed; one incident reported, as its edge would. Usage:
-// replica <hostDb> <incidentDb> <evidenceDb> <busConnection> <busManagement> <topic> <number> <outboxStaleSeconds|none>.
+// replica <hostDb> <incidentDb> <evidenceDb> <busConnection> <busManagement> <topic> <number> <staleNodeSeconds|default>.
 // Its stdout: "OPEN", then "COMMITTED <number>" - and it holds there until the scenario kills it.
 if (args.Length != 9)
 {
-    Console.Error.WriteLine("usage: replica <hostDb> <incidentDb> <evidenceDb> <busConnection> <busManagement> <topic> <number> <outboxStaleSeconds|none>");
+    Console.Error.WriteLine("usage: replica <hostDb> <incidentDb> <evidenceDb> <busConnection> <busManagement> <topic> <number> <staleNodeSeconds|default>");
     return 2;
 }
 
 var number = int.Parse(args[7], CultureInfo.InvariantCulture);
-TimeSpan? outboxStaleTime = args[8] == "none" ? null : TimeSpan.FromSeconds(int.Parse(args[8], CultureInfo.InvariantCulture));
+TimeSpan? staleNodeTimeout = args[8] == "default" ? null : TimeSpan.FromSeconds(int.Parse(args[8], CultureInfo.InvariantCulture));
 var hold = new CommitHold(() => Report($"COMMITTED {number}"));
 using var host = CapabilitiesHost.Build(
     new CapabilitiesHost.Databases(args[1], args[2], args[3]),
     new CapabilityLogs(TimeProvider.System),
     new CapabilitiesHost.ServiceBus(args[4], args[5], args[6]),
     commitHold: hold,
-    outboxStaleTime: outboxStaleTime);
+    staleNodeTimeout: staleNodeTimeout);
 await host.StartAsync();
 await host.Services.GetRequiredService<Gates>().For(CapabilitiesHost.IncidentQueue).OpenAsync();
 Report("OPEN");

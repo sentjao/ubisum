@@ -321,10 +321,10 @@ public sealed partial class ServiceBusScenarios(SpikeDatabase database, SpikeSer
         CapabilityLogs logs,
         CapabilitiesHost.ServiceBus bus,
         ILoggerProvider? logProvider = null,
-        TimeSpan? outboxStaleTime = null)
+        TimeSpan? staleNodeTimeout = null)
     {
         var started = Stopwatch.StartNew();
-        var host = CapabilitiesHost.Build(databases, logs, bus, logProvider, outboxStaleTime: outboxStaleTime);
+        var host = CapabilitiesHost.Build(databases, logs, bus, logProvider, staleNodeTimeout: staleNodeTimeout);
         await host.StartAsync(CancellationToken.None);
         output.WriteLine($"the host of two capabilities over Azure Service Bus started in {started.ElapsedMilliseconds} ms");
         return host;

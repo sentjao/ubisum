@@ -14,8 +14,15 @@ namespace Ubisum.Spike.Wolverine.Scenarios;
 /// By Wolverine's code (6.66.0): an outbox row is owned by the node that wrote it; the durability agent of X's database
 /// sends only rows owned by any node (<c>owner_id = 0</c>, every 5 s); its orphan sweep (every 5 s) releases a node's
 /// rows to any node once that node is gone from the node table - which the leader does after <c>StaleNodeTimeout</c>
-/// (1 min) of silence. Or, with <c>OutboxStaleTime</c> set, any row older than it is released even if its owner lives.
-/// Both measured here: the next generation's host started at once after the kill, both its gates opened.
+/// (1 min) of silence and two of its health checks (10 s apart). The next generation's host is started at once after
+/// the kill, both its gates opened.
+/// </para>
+/// <para>
+/// Measured in CI (01.12, the first run): Wolverine's default - the row released 80.3 s after the kill, handled by Y
+/// 85.4 s; with <c>OutboxStaleTime</c> 10 s (an outbox row older than it released even if its owner lives) - 69.6 s and
+/// 74.9 s, no better: the pass that releases stale rows is the durability agent's, and the agent of X's database stays
+/// assigned to the dead node until the leader ejects it - so nothing runs that pass before the ejection. Removed; the
+/// lever is the ejection itself, <c>StaleNodeTimeout</c>.
 /// </para>
 /// </summary>
 public sealed partial class ServiceBusScenarios
@@ -26,16 +33,16 @@ public sealed partial class ServiceBusScenarios
     /// <summary>Wolverine's default in <c>Balanced</c>: the row waits for its dead node's ejection.</summary>
     [Fact]
     public Task ACommittedUnsentOutboxRowOfAKilledProcessIsSentAfterItsNodeIsEjected() =>
-        KilledBetweenCommitAndSendAsync(outboxStaleTime: null, number: 40);
+        KilledBetweenCommitAndSendAsync(staleNodeTimeout: null, number: 40);
 
-    /// <summary>Wolverine's <c>OutboxStaleTime</c> at 10 s: the row released by its age, its dead owner not waited for.</summary>
+    /// <summary>Wolverine's <c>StaleNodeTimeout</c> at 20 s (twice its health checks' 10 s): the dead node ejected sooner.</summary>
     [Fact]
-    public Task ACommittedUnsentOutboxRowOfAKilledProcessIsSentByItsAgeWithAnOutboxStaleTime() =>
-        KilledBetweenCommitAndSendAsync(outboxStaleTime: TimeSpan.FromSeconds(10), number: 41);
+    public Task ACommittedUnsentOutboxRowOfAKilledProcessIsSentSoonerWithAShorterStaleNodeTimeout() =>
+        KilledBetweenCommitAndSendAsync(staleNodeTimeout: TimeSpan.FromSeconds(20), number: 41);
 
-    private async Task KilledBetweenCommitAndSendAsync(TimeSpan? outboxStaleTime, int number)
+    private async Task KilledBetweenCommitAndSendAsync(TimeSpan? staleNodeTimeout, int number)
     {
-        var label = outboxStaleTime is null ? "no OutboxStaleTime" : $"OutboxStaleTime {outboxStaleTime.Value.TotalSeconds:0} s";
+        var label = staleNodeTimeout is null ? "StaleNodeTimeout 1 min (default)" : $"StaleNodeTimeout {staleNodeTimeout.Value.TotalSeconds:0} s";
         var databases = await NewDatabasesAsync();
         var bus = serviceBus.NewBus();
 
@@ -47,7 +54,7 @@ public sealed partial class ServiceBusScenarios
             bus.ManagementConnectionString,
             bus.EvidenceRequestedTopic,
             number.ToString(CultureInfo.InvariantCulture),
-            outboxStaleTime is null ? "none" : outboxStaleTime.Value.TotalSeconds.ToString("0", CultureInfo.InvariantCulture));
+            staleNodeTimeout is null ? "default" : staleNodeTimeout.Value.TotalSeconds.ToString("0", CultureInfo.InvariantCulture));
         var committed = await x.LineAsync(line => line == $"COMMITTED {number}", TimeSpan.FromSeconds(90));
         var held = await OutboxOwnersAsync(databases);
         var inTheSubscription = await PeekAsync(bus);
@@ -60,7 +67,7 @@ public sealed partial class ServiceBusScenarios
         output.WriteLine($"{label}: X killed {(killed - committed.At).TotalMilliseconds:0} ms after its commit");
 
         var logs = new CapabilityLogs(TimeProvider.System);
-        using var next = await StartAsync(databases, logs, bus, outboxStaleTime: outboxStaleTime);
+        using var next = await StartAsync(databases, logs, bus, staleNodeTimeout: staleNodeTimeout);
         foreach (var gate in next.Services.GetRequiredService<Gates>().All)
         {
             await gate.OpenAsync();
