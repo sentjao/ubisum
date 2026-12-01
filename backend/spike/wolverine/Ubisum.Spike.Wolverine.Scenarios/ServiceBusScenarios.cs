@@ -173,20 +173,36 @@ public sealed class ServiceBusScenarios(SpikeDatabase database, SpikeServiceBus 
 
     /// <summary>
     /// The host's pool held to 2 (Kernel spec 5.9; the author, 01.12: "let's try to measure" — ConnectionsAtRest saw 3
-    /// pooled at rest): Npgsql's ceiling and a 5 s wait (5.9 item 4) on Wolverine's main store; the gates closed past the
-    /// leader's health checks, then open with twenty messages X → Y, then at rest again. Asserts every message handled and
-    /// no pool exhausted; prints Npgsql's meters, the sessions and the warnings.
+    /// pooled at rest): Npgsql's ceiling and a 5 s wait (5.9 item 4) on Wolverine's main store. See <see cref="BurstAsync"/>.
     /// </summary>
     [Fact]
-    public async Task TheHostsPoolHeldToTwo()
+    public Task TheHostsPoolHeldToTwo() =>
+        BurstAsync("the host's pool held to 2", databases => databases with { Host = HeldToTwo(databases.Host) });
+
+    /// <summary>
+    /// Every pool held to 2, as Kernel spec 5.9 sets a capability's (the burst of TheHostsPoolHeldToTwo took 5 at once in
+    /// each capability's unconstrained pool): the host's and each capability's. See <see cref="BurstAsync"/>.
+    /// </summary>
+    [Fact]
+    public Task EveryPoolHeldToTwo() =>
+        BurstAsync(
+            "every pool held to 2",
+            databases => new CapabilitiesHost.Databases(
+                HeldToTwo(databases.Host), HeldToTwo(databases.Incident), HeldToTwo(databases.Evidence)));
+
+    private static string HeldToTwo(string connectionString) =>
+        new NpgsqlConnectionStringBuilder(connectionString) { MaxPoolSize = 2, Timeout = 5 }.ConnectionString;
+
+    /// <summary>
+    /// The gates closed past the leader's health checks, then open with twenty messages X → Y, then at rest again — with
+    /// the ceilings given. Asserts every message handled and no pool exhausted; prints Npgsql's meters, the sessions and
+    /// the warnings.
+    /// </summary>
+    private async Task BurstAsync(string label, Func<CapabilitiesHost.Databases, CapabilitiesHost.Databases> hold)
     {
         using var meters = new NpgsqlMeters();
         var prefix = await database.NewDatabasesAsync();
-        var onServer = CapabilitiesHost.Databases.On(database.ConnectionString, prefix);
-        var databases = onServer with
-        {
-            Host = new NpgsqlConnectionStringBuilder(onServer.Host) { MaxPoolSize = 2, Timeout = 5 }.ConnectionString,
-        };
+        var databases = hold(CapabilitiesHost.Databases.On(database.ConnectionString, prefix));
         var logs = new CapabilityLogs(TimeProvider.System);
         var recorder = new LogRecorder("A");
         using var host = await StartAsync(databases, logs, serviceBus.NewBus(), recorder);
@@ -198,21 +214,23 @@ public sealed class ServiceBusScenarios(SpikeDatabase database, SpikeServiceBus 
         }
 
         var messages = host.Services.GetRequiredService<IMessageBus>();
+        var sent = Stopwatch.StartNew();
         for (var number = 100; number < 120; number++)
         {
             await messages.PublishAsync(new IncidentReported(number));
         }
 
         await WaitAsync(() => Enumerable.Range(100, 20).All(number => logs.Evidence.Handled.Any(h => h.Number == number)));
+        output.WriteLine($"{label}: twenty messages X → Y handled by Y within {sent.ElapsedMilliseconds} ms of the first send");
         await Task.Delay(AtRest, CancellationToken.None);
-        await PrintConnectionsAsync(prefix, "the host's pool held to 2, at rest");
-        foreach (var line in meters.Report())
+        await PrintConnectionsAsync(prefix, $"{label}, at rest");
+        foreach (var line in meters.Report().Where(line => line.Contains(prefix, StringComparison.Ordinal)))
         {
-            output.WriteLine($"Npgsql meter: {line}");
+            output.WriteLine($"{label}: Npgsql meter: {line}");
         }
 
-        var warnings = recorder.Lines.Where(line => line.Level >= LogLevel.Warning).ToList();
-        output.WriteLine($"warnings and errors: {warnings.Count}");
+        var warnings = recorder.Lines.Where(line => line.Level is LogLevel.Warning or LogLevel.Error or LogLevel.Critical).ToList();
+        output.WriteLine($"{label}: warnings and errors: {warnings.Count}");
         foreach (var line in warnings.Take(40))
         {
             output.WriteLine($"{line.Level} {line.Category}: {line.Text}");
