@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 
 namespace Ubisum.Spike.Wolverine.Scenarios;
 
@@ -64,6 +65,18 @@ public sealed class ReplicaProcess : IDisposable
 
             await Task.Delay(TimeSpan.FromMilliseconds(50), CancellationToken.None);
         }
+    }
+
+    /// <summary>
+    /// Stopped by the operating system (SIGSTOP): alive, its sockets open and its kernel still answering TCP, the process
+    /// itself answering nothing - as a frozen process, or a host whose connections nobody has closed yet.
+    /// </summary>
+    public DateTimeOffset Freeze()
+    {
+        using var stop = Process.Start("kill", ["-STOP", _process.Id.ToString(CultureInfo.InvariantCulture)])
+            ?? throw new InvalidOperationException("kill did not start");
+        stop.WaitForExit();
+        return DateTimeOffset.UtcNow;
     }
 
     /// <summary>Killed at once, as a host dies.</summary>
