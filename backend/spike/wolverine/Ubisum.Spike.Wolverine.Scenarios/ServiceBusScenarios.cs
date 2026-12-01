@@ -22,6 +22,7 @@ public sealed class ServiceBusScenarios(SpikeDatabase database, SpikeServiceBus 
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan BeyondTheFirstRecovery = TimeSpan.FromSeconds(7);
     private static readonly TimeSpan WithTheLiveOne = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan AtRest = TimeSpan.FromSeconds(15);
 
     [Fact]
     public async Task XToYWhileYIsActivatingWaitsInYsSubscriptionThenInYsInboxAndIsHandledOnceWhenYsGateOpens()
@@ -139,6 +140,41 @@ public sealed class ServiceBusScenarios(SpikeDatabase database, SpikeServiceBus 
         output.WriteLine($"the poison request's dead letter after {started.Elapsed.TotalSeconds:0.0} s: in Y's database {inYsDatabase}, in X's database {inXsDatabase}, in the subscription's dead-letter queue {inTheBroker}");
         await DumpAsync(databases, "after the dead letter");
         Assert.Equal((1, 0, 0), (inYsDatabase, inXsDatabase, inTheBroker));
+    }
+
+    /// <summary>
+    /// The connections one process holds at rest (Kernel spec 5.9's budget; the host's database counted 2): with the gates
+    /// closed, then open after one message X → Y — each time past the leader's health checks and the durability agents'
+    /// first passes. Printed, not asserted: the numbers go into the spec.
+    /// </summary>
+    [Fact]
+    public async Task ConnectionsAtRest()
+    {
+        var prefix = await database.NewDatabasesAsync();
+        var databases = CapabilitiesHost.Databases.On(database.ConnectionString, prefix);
+        var logs = new CapabilityLogs(TimeProvider.System);
+        using var host = await StartAsync(databases, logs, serviceBus.NewBus());
+
+        await Task.Delay(AtRest, CancellationToken.None);
+        await PrintConnectionsAsync(prefix, "the gates closed");
+
+        foreach (var gate in host.Services.GetRequiredService<Gates>().All)
+        {
+            await gate.OpenAsync();
+        }
+
+        await host.Services.GetRequiredService<IMessageBus>().PublishAsync(new IncidentReported(30));
+        await WaitAsync(() => logs.Evidence.Handled.Any(h => h.Number == 30));
+        await Task.Delay(AtRest, CancellationToken.None);
+        await PrintConnectionsAsync(prefix, "the gates open, at rest");
+    }
+
+    private async Task PrintConnectionsAsync(string prefix, string when)
+    {
+        foreach (var line in await database.ConnectionDetailsAsync(prefix))
+        {
+            output.WriteLine($"{when}: {line}");
+        }
     }
 
     /// <summary>The median of ten peeks at Evidence's subscription: the network's share of a hop, from where the scenario runs.</summary>

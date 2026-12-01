@@ -80,6 +80,39 @@ public sealed class SpikeDatabase : IAsyncLifetime
         return rows;
     }
 
+    /// <summary>
+    /// Who holds the connections to a deployment's databases (the budget of Kernel spec 5.9): per database, the sessions
+    /// grouped by application name, state, whether they hold an advisory lock and the start of their last query.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> ConnectionDetailsAsync(string prefix)
+    {
+        await using var connection = new NpgsqlConnection(ConnectionString);
+        await connection.OpenAsync(CancellationToken.None);
+        await using var command = new NpgsqlCommand(
+            $"""
+            SELECT a.datname,
+                   coalesce(nullif(a.application_name, ''), '-'),
+                   coalesce(a.state, '-'),
+                   EXISTS (SELECT 1 FROM pg_locks l WHERE l.pid = a.pid AND l.locktype = 'advisory' AND l.granted),
+                   left(regexp_replace(coalesce(a.query, ''), '\s+', ' ', 'g'), 90),
+                   count(*)
+            FROM pg_stat_activity a
+            WHERE a.datname LIKE '{prefix}\_%'
+            GROUP BY 1, 2, 3, 4, 5
+            ORDER BY 1, 2, 3, 4, 5
+            """,
+            connection);
+        await using var reader = await command.ExecuteReaderAsync(CancellationToken.None);
+        var rows = new List<string>();
+        while (await reader.ReadAsync(CancellationToken.None))
+        {
+            var advisory = reader.GetBoolean(3) ? ", holds an advisory lock" : "";
+            rows.Add($"{reader.GetString(0)}: {reader.GetInt64(5)} x '{reader.GetString(1)}', {reader.GetString(2)}{advisory} - {reader.GetString(4)}");
+        }
+
+        return rows;
+    }
+
     /// <summary>The business messages in a store's inbox: each one's status and owner, oldest first.</summary>
     public async Task<IReadOnlyList<(string Status, int Owner)>> InboxAsync(string schema)
     {
