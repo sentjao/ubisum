@@ -53,9 +53,9 @@ public sealed partial class ServiceBusScenarios
             bus.ConnectionString,
             bus.ManagementConnectionString,
             bus.EvidenceRequestedTopic,
-            number.ToString(CultureInfo.InvariantCulture),
+            $"{number.ToString(CultureInfo.InvariantCulture)}:AfterCommit",
             staleNodeTimeout is null ? "default" : staleNodeTimeout.Value.TotalSeconds.ToString("0", CultureInfo.InvariantCulture));
-        var committed = await x.LineAsync(line => line == $"COMMITTED {number}", TimeSpan.FromSeconds(90));
+        var committed = await x.LineAsync(line => line == $"HELD {number} AfterCommit", TimeSpan.FromSeconds(90));
         var held = await OutboxOwnersAsync(databases);
         var inTheSubscription = await PeekAsync(bus);
         output.WriteLine($"{label}: X committed and holds before the send - outbox rows in X's database: owners [{string.Join(", ", held)}]; in Y's subscription: {inTheSubscription}");

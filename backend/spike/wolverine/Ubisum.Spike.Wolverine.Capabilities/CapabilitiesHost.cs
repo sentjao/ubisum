@@ -72,7 +72,7 @@ public static class CapabilitiesHost
 
     /// <summary>Evidence's business queue: its Azure Service Bus subscription, or step 3's durable local queue.</summary>
 
-    /// <param name="commitHold">Incident's hold after its commit (<see cref="CommitHold"/>); disarmed if not given.</param>
+    /// <param name="commitHold">Incident's hold around its commit (<see cref="CommitHold"/>); disarmed if not given.</param>
     /// <param name="staleNodeTimeout">
     /// Wolverine's <c>StaleNodeTimeout</c>: a node silent this long (and for two of the leader's health checks, 10 s
     /// apart) is ejected - its inbox and outbox rows released to any node, its agents reassigned. Null - Wolverine's

@@ -32,7 +32,7 @@ public sealed class ReplicaProcess : IDisposable
 
     /// <summary>
     /// A replica of the host of two capabilities (<c>Ubisum.Spike.Wolverine.Capabilities</c>'s Program, its
-    /// <c>replica</c> mode): Incident commits once and holds before its outbox is sent.
+    /// <c>replica</c> mode): Incident's handling held around its commit (<c>CommitHold</c>).
     /// </summary>
     public static ReplicaProcess StartCapabilities(params string[] arguments) =>
         Start("Ubisum.Spike.Wolverine.Capabilities.dll", ["replica", .. arguments]);

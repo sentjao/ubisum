@@ -21,29 +21,34 @@ if (args is not ["replica", ..])
     return await configured.RunJasperFxCommands(args);
 }
 
-// A replica of the host whose Incident commits and then holds before its outbox is sent (spike 58, item (1)): Incident's
-// gate opened, Evidence's left closed; one incident reported, as its edge would. Usage:
-// replica <hostDb> <incidentDb> <evidenceDb> <busConnection> <busManagement> <topic> <number> <staleNodeSeconds|default>.
-// Its stdout: "OPEN", then "COMMITTED <number>" - and it holds there until the scenario kills it.
+// A replica of the host whose Incident's handling is held around its commit (spike 58, items (1) and (2); CommitHold):
+// Incident's gate opened, Evidence's left closed; the incidents reported one by one, as its edge would. Usage:
+// replica <hostDb> <incidentDb> <evidenceDb> <busConnection> <busManagement> <topic> <holds> <staleNodeSeconds|default>,
+// where <holds> is "<number>:<BeforeCommit|AfterCommit>[,...]". Its stdout: "OPEN", then "HELD <number> <phase>" for
+// each hold - and it stays there until the scenario kills it.
 if (args.Length != 9)
 {
-    Console.Error.WriteLine("usage: replica <hostDb> <incidentDb> <evidenceDb> <busConnection> <busManagement> <topic> <number> <staleNodeSeconds|default>");
+    Console.Error.WriteLine("usage: replica <hostDb> <incidentDb> <evidenceDb> <busConnection> <busManagement> <topic> <holds> <staleNodeSeconds|default>");
     return 2;
 }
 
-var number = int.Parse(args[7], CultureInfo.InvariantCulture);
+var holds = args[7].Split(',').Select(hold => hold.Split(':')).ToDictionary(
+    hold => int.Parse(hold[0], CultureInfo.InvariantCulture), hold => Enum.Parse<CommitHold.Phase>(hold[1]));
 TimeSpan? staleNodeTimeout = args[8] == "default" ? null : TimeSpan.FromSeconds(int.Parse(args[8], CultureInfo.InvariantCulture));
-var hold = new CommitHold(() => Report($"COMMITTED {number}"));
 using var host = CapabilitiesHost.Build(
     new CapabilitiesHost.Databases(args[1], args[2], args[3]),
     new CapabilityLogs(TimeProvider.System),
     new CapabilitiesHost.ServiceBus(args[4], args[5], args[6]),
-    commitHold: hold,
+    commitHold: new CommitHold(holds, (number, phase) => Report($"HELD {number} {phase}")),
     staleNodeTimeout: staleNodeTimeout);
 await host.StartAsync();
 await host.Services.GetRequiredService<Gates>().For(CapabilitiesHost.IncidentQueue).OpenAsync();
 Report("OPEN");
-await host.Services.GetRequiredService<IMessageBus>().PublishAsync(new IncidentReported(number));
+foreach (var number in holds.Keys)
+{
+    await host.Services.GetRequiredService<IMessageBus>().PublishAsync(new IncidentReported(number));
+}
+
 await Task.Delay(Timeout.Infinite);
 return 0;
 
