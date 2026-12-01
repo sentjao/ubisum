@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 
 namespace Ubisum.Spike.Wolverine.Scenarios;
 
@@ -68,14 +69,27 @@ public sealed class ReplicaProcess : IDisposable
     }
 
     /// <summary>
-    /// Stopped by the operating system (SIGSTOP): alive, its sockets open and its kernel still answering TCP, the process
-    /// itself answering nothing - as a frozen process, or a host whose connections nobody has closed yet.
+    /// Stopped by the operating system: alive, its sockets open and its kernel still answering TCP, the process itself
+    /// answering nothing - as a frozen process, or a host whose connections nobody has closed yet. On Linux (CI) SIGSTOP;
+    /// on Windows (the author's machine, 01.12: "kill" is not there) every thread suspended (<c>NtSuspendProcess</c>).
     /// </summary>
     public DateTimeOffset Freeze()
     {
-        using var stop = Process.Start("kill", ["-STOP", _process.Id.ToString(CultureInfo.InvariantCulture)])
-            ?? throw new InvalidOperationException("kill did not start");
-        stop.WaitForExit();
+        if (OperatingSystem.IsWindows())
+        {
+            var status = NtSuspendProcess(_process.Handle);
+            if (status != 0)
+            {
+                throw new InvalidOperationException($"NtSuspendProcess failed: 0x{status:X8}");
+            }
+        }
+        else
+        {
+            using var stop = Process.Start("kill", ["-STOP", _process.Id.ToString(CultureInfo.InvariantCulture)])
+                ?? throw new InvalidOperationException("kill did not start");
+            stop.WaitForExit();
+        }
+
         return DateTimeOffset.UtcNow;
     }
 
@@ -96,6 +110,10 @@ public sealed class ReplicaProcess : IDisposable
 
         _process.Dispose();
     }
+
+    /// <summary>Windows' own suspension of a whole process (ntdll), the counterpart of SIGSTOP.</summary>
+    [DllImport("ntdll.dll")]
+    private static extern int NtSuspendProcess(IntPtr processHandle);
 
     private void Keep(string? text)
     {
