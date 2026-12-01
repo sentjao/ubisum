@@ -27,8 +27,8 @@ public sealed class ReplicaProcess : IDisposable
     public IReadOnlyList<ProcessLine> Lines => [.. _lines];
 
     /// <summary>Started with <c>dotnet exec</c> on the replica's assembly beside the scenarios'.</summary>
-    public static ReplicaProcess Start(string connectionString, string schema, string node) =>
-        Start("Ubisum.Spike.Wolverine.dll", connectionString, schema, node);
+    public static ReplicaProcess Start(string connectionString, string schema, string node, string mode = "Balanced") =>
+        Start("Ubisum.Spike.Wolverine.dll", connectionString, schema, node, mode);
 
     /// <summary>
     /// A replica of the host of two capabilities (<c>Ubisum.Spike.Wolverine.Capabilities</c>'s Program, its
@@ -56,6 +56,9 @@ public sealed class ReplicaProcess : IDisposable
         replica._process.BeginErrorReadLine();
         return replica;
     }
+
+    /// <summary>Whether the process has ended.</summary>
+    public bool HasExited => _process.HasExited;
 
     /// <summary>The first line that matches, waited for.</summary>
     public async Task<ProcessLine> LineAsync(Func<string, bool> match, TimeSpan patience)
