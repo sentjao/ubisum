@@ -69,6 +69,36 @@ public sealed class ServiceBusScenarios(SpikeDatabase database, SpikeServiceBus 
         Assert.Equal(0, await PeekAsync(bus));
     }
 
+    /// <summary>
+    /// A capability's own input queued while its gate is closed (its edge's, HLD 8.2 - here Incident's durable local
+    /// queue) waits in its own database, unowned, and is handled as soon as its gate opens - the opening's recovery from
+    /// the capability's own store alone (01.12: no stand-in runtime, each queue's messages in one store).
+    /// </summary>
+    [Fact]
+    public async Task ACapabilitysOwnInputQueuedWhileItsGateIsClosedIsHandledAtTheOpening()
+    {
+        var databases = await NewDatabasesAsync();
+        var logs = new CapabilityLogs(TimeProvider.System);
+        using var host = await StartAsync(databases, logs, serviceBus.NewBus());
+        var messages = host.Services.GetRequiredService<IMessageBus>();
+
+        await messages.PublishAsync(new IncidentReported(7));
+        await Task.Delay(BeyondTheFirstRecovery, CancellationToken.None);
+        Assert.Empty(logs.Incident.Handled);
+        Assert.Equal([("IncidentReported", "Incoming", 0)], await SpikeDatabase.InboxAsync(databases.Incident, "incident"));
+        Assert.Empty(await SpikeDatabase.InboxAsync(databases.Host, "wolverine"));
+
+        var opened = DateTimeOffset.UtcNow;
+        await host.Services.GetRequiredService<Gates>().For(CapabilitiesHost.IncidentQueue).OpenAsync();
+        await messages.PublishAsync(new IncidentReported(8));
+        await WaitAsync(() => logs.Incident.Handled.Count == 2);
+        var waited = logs.Incident.Handled.Single(h => h.Number == 7);
+        var live = logs.Incident.Handled.Single(h => h.Number == 8);
+        output.WriteLine($"Incident's gate opened -> its queued input handled after {(waited.At - opened).TotalMilliseconds:0} ms (attempt {waited.Attempt}), the live one after {(live.At - opened).TotalMilliseconds:0} ms");
+        Assert.True(waited.At <= live.At + WithTheLiveOne, $"the queued one {(waited.At - live.At).TotalMilliseconds:0} ms after the live one");
+        Assert.Equal(1, waited.Attempt);
+    }
+
     [Fact]
     public async Task FromXsCommitToYsHandling()
     {
@@ -290,7 +320,7 @@ public sealed class ServiceBusScenarios(SpikeDatabase database, SpikeServiceBus 
         CapabilitiesHost.Databases databases, CapabilityLogs logs, CapabilitiesHost.ServiceBus bus, ILoggerProvider? logProvider = null)
     {
         var started = Stopwatch.StartNew();
-        var host = CapabilitiesHost.Build(databases, logs, logProvider, bus);
+        var host = CapabilitiesHost.Build(databases, logs, bus, logProvider);
         await host.StartAsync(CancellationToken.None);
         output.WriteLine($"the host of two capabilities over Azure Service Bus started in {started.ElapsedMilliseconds} ms");
         return host;

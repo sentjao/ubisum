@@ -84,8 +84,11 @@ public static class SpikeHost
         });
 
         // After UseWolverine: its runtime starts first, then the gate closes, then whatever comes later.
-        builder.Services.AddSingleton(provider => new ListenerGate(
-            provider.GetRequiredService<IWolverineRuntime>(), [Incidents], provider.GetRequiredService<ILogger<ListenerGate>>()));
+        builder.Services.AddSingleton(provider =>
+        {
+            var runtime = provider.GetRequiredService<IWolverineRuntime>();
+            return new ListenerGate(runtime, [Incidents], () => runtime.Stores.Main, provider.GetRequiredService<ILogger<ListenerGate>>());
+        });
         builder.Services.AddSingleton(provider => new Gates([provider.GetRequiredService<ListenerGate>()]));
         if (pauseQueuesAtStart)
         {
