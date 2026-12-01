@@ -13,7 +13,7 @@ namespace Ubisum.Spike.Wolverine.Scenarios;
 /// design is changed before it is adopted").
 /// </summary>
 [Collection(SpikeDatabaseCollection.Name)]
-public sealed class GateScenarios(SpikeDatabase database, ITestOutputHelper output)
+public sealed partial class GateScenarios(SpikeDatabase database, ITestOutputHelper output)
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan BeyondTheFirstRecovery = TimeSpan.FromSeconds(7);
