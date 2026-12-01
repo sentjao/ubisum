@@ -78,13 +78,15 @@ public static class CapabilitiesHost
     /// apart) is ejected - its inbox and outbox rows released to any node, its agents reassigned. Null - Wolverine's
     /// default, 1 min (spike 58, item (1)).
     /// </param>
+    /// <param name="evidenceRules">Evidence's code: with the poison bug (the default) or fixed (spike 58, item (3)).</param>
     public static IHost Build(
         Databases databases,
         CapabilityLogs logs,
         ServiceBus bus,
         ILoggerProvider? logProvider = null,
         CommitHold? commitHold = null,
-        TimeSpan? staleNodeTimeout = null)
+        TimeSpan? staleNodeTimeout = null,
+        EvidenceRules? evidenceRules = null)
     {
         var builder = Host.CreateApplicationBuilder();
         builder.Logging.ClearProviders();
@@ -96,6 +98,7 @@ public static class CapabilitiesHost
 
         var codeMode = PreGeneratedCode ? TypeLoadMode.Static : TypeLoadMode.Dynamic;
         builder.Services.AddSingleton(logs);
+        builder.Services.AddSingleton(evidenceRules ?? EvidenceRules.WithTheBug);
 
         // Each capability's own store: Marten's separate store under the capability's marker, joined to Wolverine.
         builder.Services.AddMartenStore<IIncidentStore>((StoreOptions options) =>
