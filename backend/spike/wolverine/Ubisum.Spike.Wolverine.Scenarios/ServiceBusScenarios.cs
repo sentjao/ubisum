@@ -3,6 +3,8 @@ using Azure.Messaging.ServiceBus;
 using Azure.Messaging.ServiceBus.Administration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Npgsql;
 using Ubisum.Spike.Wolverine.Capabilities;
 using Ubisum.Spike.Wolverine.Capabilities.Evidence;
 using Ubisum.Spike.Wolverine.Capabilities.Incident;
@@ -169,6 +171,56 @@ public sealed class ServiceBusScenarios(SpikeDatabase database, SpikeServiceBus 
         await PrintConnectionsAsync(prefix, "the gates open, at rest");
     }
 
+    /// <summary>
+    /// The host's pool held to 2 (Kernel spec 5.9; the author, 01.12: "let's try to measure" — ConnectionsAtRest saw 3
+    /// pooled at rest): Npgsql's ceiling and a 5 s wait (5.9 item 4) on Wolverine's main store; the gates closed past the
+    /// leader's health checks, then open with twenty messages X → Y, then at rest again. Asserts every message handled and
+    /// no pool exhausted; prints Npgsql's meters, the sessions and the warnings.
+    /// </summary>
+    [Fact]
+    public async Task TheHostsPoolHeldToTwo()
+    {
+        using var meters = new NpgsqlMeters();
+        var prefix = await database.NewDatabasesAsync();
+        var onServer = CapabilitiesHost.Databases.On(database.ConnectionString, prefix);
+        var databases = onServer with
+        {
+            Host = new NpgsqlConnectionStringBuilder(onServer.Host) { MaxPoolSize = 2, Timeout = 5 }.ConnectionString,
+        };
+        var logs = new CapabilityLogs(TimeProvider.System);
+        var recorder = new LogRecorder("A");
+        using var host = await StartAsync(databases, logs, serviceBus.NewBus(), recorder);
+
+        await Task.Delay(AtRest, CancellationToken.None);
+        foreach (var gate in host.Services.GetRequiredService<Gates>().All)
+        {
+            await gate.OpenAsync();
+        }
+
+        var messages = host.Services.GetRequiredService<IMessageBus>();
+        for (var number = 100; number < 120; number++)
+        {
+            await messages.PublishAsync(new IncidentReported(number));
+        }
+
+        await WaitAsync(() => Enumerable.Range(100, 20).All(number => logs.Evidence.Handled.Any(h => h.Number == number)));
+        await Task.Delay(AtRest, CancellationToken.None);
+        await PrintConnectionsAsync(prefix, "the host's pool held to 2, at rest");
+        foreach (var line in meters.Report())
+        {
+            output.WriteLine($"Npgsql meter: {line}");
+        }
+
+        var warnings = recorder.Lines.Where(line => line.Level >= LogLevel.Warning).ToList();
+        output.WriteLine($"warnings and errors: {warnings.Count}");
+        foreach (var line in warnings.Take(40))
+        {
+            output.WriteLine($"{line.Level} {line.Category}: {line.Text}");
+        }
+
+        Assert.DoesNotContain(warnings, line => line.Text.Contains("exhausted", StringComparison.OrdinalIgnoreCase));
+    }
+
     private async Task PrintConnectionsAsync(string prefix, string when)
     {
         foreach (var line in await database.ConnectionDetailsAsync(prefix))
@@ -216,10 +268,11 @@ public sealed class ServiceBusScenarios(SpikeDatabase database, SpikeServiceBus 
     private async Task<CapabilitiesHost.Databases> NewDatabasesAsync() =>
         CapabilitiesHost.Databases.On(database.ConnectionString, await database.NewDatabasesAsync());
 
-    private async Task<IHost> StartAsync(CapabilitiesHost.Databases databases, CapabilityLogs logs, CapabilitiesHost.ServiceBus bus)
+    private async Task<IHost> StartAsync(
+        CapabilitiesHost.Databases databases, CapabilityLogs logs, CapabilitiesHost.ServiceBus bus, ILoggerProvider? logProvider = null)
     {
         var started = Stopwatch.StartNew();
-        var host = CapabilitiesHost.Build(databases, logs, bus: bus);
+        var host = CapabilitiesHost.Build(databases, logs, logProvider, bus);
         await host.StartAsync(CancellationToken.None);
         output.WriteLine($"the host of two capabilities over Azure Service Bus started in {started.ElapsedMilliseconds} ms");
         return host;
