@@ -1,4 +1,3 @@
-using System.Reflection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Wolverine.Persistence.Durability;
@@ -16,8 +15,10 @@ namespace Ubisum.Spike.Wolverine;
 /// </summary>
 /// <param name="runtime">Wolverine's runtime of this process.</param>
 /// <param name="businessQueues">The capability's business queues - every queue but the infrastructure's allowlist.</param>
+/// <param name="ownStore">The capability's own message store - found when the gate opens, after Wolverine has built its stores.</param>
 /// <param name="logger">Wolverine's recovery step logs through it.</param>
-public sealed class ListenerGate(IWolverineRuntime runtime, IReadOnlyList<Uri> businessQueues, ILogger<ListenerGate> logger)
+public sealed class ListenerGate(
+    IWolverineRuntime runtime, IReadOnlyList<Uri> businessQueues, Func<IMessageStore> ownStore, ILogger<ListenerGate> logger)
 {
     private volatile bool _open;
 
@@ -57,28 +58,23 @@ public sealed class ListenerGate(IWolverineRuntime runtime, IReadOnlyList<Uri> b
     /// agent when we need, i.e. when lease was acquired"). The claim is Wolverine's optimistic one (<c>owner_id = 0</c>
     /// in the update), so an agent recovering at the same moment takes none of the same messages.
     /// <para>
-    /// From every store of the process, not only the capability's own: a message from another capability's handler is
-    /// written by that handler's transaction into the sender's inbox, in the sender's database (spike 58, step 3 - X → Y:
-    /// Y's message waits in X's database). And each store's step run to its end before the next one: Wolverine runs one
-    /// recovery per queue at a time, whatever the store (its recovery lanes, GH-5587, keyed by the destination alone),
-    /// and skips a second store's recovery for the same queue while the first one runs - the second store's messages
-    /// then wait for its agent's next tick (measured: 6.7 s). Without lanes the command recovers in line
-    /// (<see cref="WithoutLanes"/>).
+    /// From the capability's own store only: with Azure Service Bus between capabilities (HLD 8.2) a message from another
+    /// capability waits in this capability's subscription, and once received lies in this capability's inbox, in its own
+    /// database; its own local queue carries only its own input. So each queue's messages lie in one store, and Wolverine's
+    /// recovery lanes (GH-5587, keyed by the destination) have no second store to skip - the stand-in runtime that step 3
+    /// needed while capabilities sent through durable local queues is gone (the author, 01.12: "We don't want hacks and
+    /// workarounds and redundant code").
     /// </para>
     /// </summary>
     public async Task OpenAsync()
     {
         _open = true;
-        var stores = await runtime.Stores.FindAllAsync();
+        var store = ownStore();
         foreach (var (address, queue) in businessQueues.Select(address => (address, Circuit(address))))
         {
             await queue.StartAsync();
-            foreach (var store in stores)
-            {
-                var waiting = new IncomingCount(address, int.MaxValue);
-                await new RecoverIncomingMessagesCommand(store, waiting, queue, runtime.Options.Durability, logger)
-                    .ExecuteAsync(WithoutLanes.Runtime, runtime.Cancellation);
-            }
+            await new RecoverIncomingMessagesCommand(store, new IncomingCount(address, int.MaxValue), queue, runtime.Options.Durability, logger)
+                .ExecuteAsync(runtime, runtime.Cancellation);
         }
     }
 
@@ -103,22 +99,6 @@ public sealed class ListenerGate(IWolverineRuntime runtime, IReadOnlyList<Uri> b
     private IListenerCircuit Circuit(Uri queue) =>
         runtime.Endpoints.FindListenerCircuit(queue)
             ?? throw new InvalidOperationException($"no listener circuit for {queue} - a configuration bug");
-}
-
-/// <summary>
-/// The runtime given to Wolverine's <c>RecoverIncomingMessagesCommand</c> so that it recovers in line, to its end: the
-/// command uses its runtime only to find the recovery lanes (<c>DestinationRecovery.LanesFor</c>: <c>runtime as
-/// WolverineRuntime</c>) and, finding none, recovers at once (WolverineFx 6.66.0). Every call on this stand-in throws:
-/// if a later Wolverine uses the runtime there for anything else, the gate's opening fails loudly instead of quietly
-/// losing the in-line recovery.
-/// </summary>
-public class WithoutLanes : DispatchProxy
-{
-    public static readonly IWolverineRuntime Runtime = Create<IWolverineRuntime, WithoutLanes>();
-
-    protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>
-        throw new NotSupportedException(
-            $"Wolverine's recovery command called IWolverineRuntime.{targetMethod?.Name} - the gate's in-line recovery must be revisited");
 }
 
 /// <summary>
