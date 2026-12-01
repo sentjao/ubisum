@@ -79,7 +79,8 @@ public sealed partial class ServiceBusScenarios
 
         await Task.Delay(AfterTheHandling, CancellationToken.None);
         await DumpAsync(databases, "10 s after the leftovers");
-        var failures = recorder.Lines.Where(line => line.Level >= LogLevel.Warning).ToList();
+        // Warning, Error, Critical only: Wolverine also logs its message activity at LogLevel.None (6), above Critical.
+        var failures = recorder.Lines.Where(line => line.Level is LogLevel.Warning or LogLevel.Error or LogLevel.Critical).ToList();
         output.WriteLine($"A2's warnings and errors: {failures.Count}");
         foreach (var line in failures.Take(40))
         {
@@ -96,6 +97,6 @@ public sealed partial class ServiceBusScenarios
         Assert.Equal(0, await SpikeDatabase.CountAsync(databases.Incident, "SELECT count(*) FROM incident.wolverine_dead_letters"));
         Assert.Equal(0, await SpikeDatabase.CountAsync(databases.Evidence, "SELECT count(*) FROM evidence.wolverine_dead_letters"));
         Assert.Equal((0L, 0L), (await PeekAsync(bus), await PeekAsync(bus, SubQueue.DeadLetter)));
-        Assert.DoesNotContain(failures, line => line.Level >= LogLevel.Error);
+        Assert.DoesNotContain(failures, line => line.Level is LogLevel.Error or LogLevel.Critical);
     }
 }
