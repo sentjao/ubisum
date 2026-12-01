@@ -2,10 +2,11 @@ using JasperFx;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Ubisum.Spike.Wolverine;
+using Wolverine;
 
 // A replica of the spike's capability as its own process, the active generation - its gate opened at once - so that a
 // scenario can kill it (spike 58, step 2: "one A replica dead", a process killed mid-handover). The composition root
-// (1.7). Usage: Ubisum.Spike.Wolverine <connectionString> <schema> <node>. Every event is one stdout line:
+// (1.7). Usage: Ubisum.Spike.Wolverine <connectionString> <schema> <node> [Balanced|Solo] (Solo only in spike 58, item (5)). Every event is one stdout line:
 // "LOG <level> <category>: <text>", "STARTED <number>" (a slow handler began - it never ends here), "HANDLED <number> <attempt>".
 // Or: Ubisum.Spike.Wolverine codegen write - the handlers' code pre-generated into Internal/Generated (below).
 // "codegen write" and the other JasperFx commands (Kernel spec 1.7, the generated code): the same host, never started;
@@ -16,14 +17,15 @@ if (args is ["codegen", ..])
     return await configured.RunJasperFxCommands(args);
 }
 
-if (args.Length != 3)
+if (args.Length is not (3 or 4))
 {
-    Console.Error.WriteLine("usage: Ubisum.Spike.Wolverine <connectionString> <schema> <node>");
+    Console.Error.WriteLine("usage: Ubisum.Spike.Wolverine <connectionString> <schema> <node> [Balanced|Solo]");
     return 2;
 }
 
 var logs = new StdoutLogs(Console.Out);
-using var host = SpikeHost.Build(args[0], args[1], args[2], logs);
+var mode = args.Length == 4 ? Enum.Parse<DurabilityMode>(args[3]) : DurabilityMode.Balanced;
+using var host = SpikeHost.Build(args[0], args[1], args[2], logs, mode: mode);
 await host.StartAsync();
 await host.Services.GetRequiredService<ListenerGate>().OpenAsync();
 logs.Write("OPEN");

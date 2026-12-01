@@ -37,13 +37,17 @@ public static class SpikeHost
     /// True only in a scenario that stops the process between a listener's claim and the gate check: arms the
     /// <see cref="ClaimHold"/>, which every business chain has.
     /// </param>
+    /// <param name="mode">
+    /// Wolverine's durability mode: <c>Balanced</c>, the POC's; <c>Solo</c> only in spike 58, item (5) - shown, not used.
+    /// </param>
     public static IHost Build(
         string connectionString,
         string schema,
         string node,
         ILoggerProvider? logs = null,
         bool pauseQueuesAtStart = true,
-        bool holdBeforeTheGate = false)
+        bool holdBeforeTheGate = false,
+        DurabilityMode mode = DurabilityMode.Balanced)
     {
         var builder = Host.CreateApplicationBuilder();
         builder.Logging.ClearProviders();
@@ -64,7 +68,7 @@ public static class SpikeHost
             // TypeLoadMode.Static its pre-generated types and handler registry are looked up in that assembly.
             options.ApplicationAssembly = typeof(SpikeHost).Assembly;
             options.PersistMessagesWithPostgresql(connectionString, schema);
-            options.Durability.Mode = DurabilityMode.Balanced;
+            options.Durability.Mode = mode;
 
             // The handlers' code: generated and compiled by Roslyn at its first use (Dynamic) in a local build; loaded
             // from this assembly (Static) in the build that compiled the pre-generated code in (the author, 30.11:
