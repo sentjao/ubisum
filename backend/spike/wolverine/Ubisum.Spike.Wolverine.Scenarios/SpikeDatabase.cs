@@ -113,6 +113,34 @@ public sealed class SpikeDatabase : IAsyncLifetime
         return rows;
     }
 
+    /// <summary>
+    /// The sessions holding an advisory lock under Wolverine's own name for its lock connection
+    /// (<c>wolverine-advisory-lock:…</c>, set by Wolverine with <c>set_config</c>) in the scenarios' database: the
+    /// leader's lock of a main store (its id the schema name's hash, Wolverine 6.66.0's PostgresqlNodePersistence).
+    /// </summary>
+    public async Task<IReadOnlyList<int>> LeaderLockHoldersAsync()
+    {
+        await using var connection = new NpgsqlConnection(ConnectionString);
+        await connection.OpenAsync(CancellationToken.None);
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT DISTINCT a.pid
+            FROM pg_stat_activity a
+            JOIN pg_locks l ON l.pid = a.pid AND l.locktype = 'advisory' AND l.granted
+            WHERE a.datname = current_database() AND a.application_name LIKE 'wolverine-advisory-lock:%'
+            ORDER BY a.pid
+            """,
+            connection);
+        await using var reader = await command.ExecuteReaderAsync(CancellationToken.None);
+        var holders = new List<int>();
+        while (await reader.ReadAsync(CancellationToken.None))
+        {
+            holders.Add(reader.GetInt32(0));
+        }
+
+        return holders;
+    }
+
     /// <summary>The business messages in a store's inbox: each one's status and owner, oldest first.</summary>
     public async Task<IReadOnlyList<(string Status, int Owner)>> InboxAsync(string schema)
     {
