@@ -18,7 +18,7 @@ namespace Ubisum.Spike.Wolverine.Scenarios;
 /// topic, Y's subscription, Y's inbox in Y's database; Y's gate holding its subscription's listener.
 /// </summary>
 [Collection(SpikeDatabaseCollection.Name)]
-public sealed class ServiceBusScenarios(SpikeDatabase database, SpikeServiceBus serviceBus, ITestOutputHelper output)
+public sealed partial class ServiceBusScenarios(SpikeDatabase database, SpikeServiceBus serviceBus, ITestOutputHelper output)
     : IClassFixture<SpikeServiceBus>
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
@@ -317,10 +317,14 @@ public sealed class ServiceBusScenarios(SpikeDatabase database, SpikeServiceBus 
         CapabilitiesHost.Databases.On(database.ConnectionString, await database.NewDatabasesAsync());
 
     private async Task<IHost> StartAsync(
-        CapabilitiesHost.Databases databases, CapabilityLogs logs, CapabilitiesHost.ServiceBus bus, ILoggerProvider? logProvider = null)
+        CapabilitiesHost.Databases databases,
+        CapabilityLogs logs,
+        CapabilitiesHost.ServiceBus bus,
+        ILoggerProvider? logProvider = null,
+        TimeSpan? outboxStaleTime = null)
     {
         var started = Stopwatch.StartNew();
-        var host = CapabilitiesHost.Build(databases, logs, bus, logProvider);
+        var host = CapabilitiesHost.Build(databases, logs, bus, logProvider, outboxStaleTime: outboxStaleTime);
         await host.StartAsync(CancellationToken.None);
         output.WriteLine($"the host of two capabilities over Azure Service Bus started in {started.ElapsedMilliseconds} ms");
         return host;

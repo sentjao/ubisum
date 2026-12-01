@@ -72,8 +72,19 @@ public static class CapabilitiesHost
 
     /// <summary>Evidence's business queue: its Azure Service Bus subscription, or step 3's durable local queue.</summary>
 
+    /// <param name="commitHold">Incident's hold after its commit (<see cref="CommitHold"/>); disarmed if not given.</param>
+    /// <param name="outboxStaleTime">
+    /// Wolverine's <c>OutboxStaleTime</c>: an outbox row older than this is released to any node (<c>owner_id = 0</c>)
+    /// and sent by the durability agent, even if its owner still lives. Null - Wolverine's default in <c>Balanced</c>:
+    /// only a departed node's rows are released (spike 58, item (1)).
+    /// </param>
     public static IHost Build(
-        Databases databases, CapabilityLogs logs, ServiceBus bus, ILoggerProvider? logProvider = null)
+        Databases databases,
+        CapabilityLogs logs,
+        ServiceBus bus,
+        ILoggerProvider? logProvider = null,
+        CommitHold? commitHold = null,
+        TimeSpan? outboxStaleTime = null)
     {
         var builder = Host.CreateApplicationBuilder();
         builder.Logging.ClearProviders();
@@ -92,6 +103,7 @@ public static class CapabilitiesHost
                 options.Connection(databases.Incident);
                 options.DatabaseSchemaName = "incident";
                 options.Schema.For<IncidentRecord>();
+                options.Listeners.Add(commitHold ?? CommitHold.Disarmed);
             })
             .IntegrateWithWolverine();
         builder.Services.AddMartenStore<IEvidenceStore>((StoreOptions options) =>
@@ -110,6 +122,7 @@ public static class CapabilitiesHost
             options.ApplicationAssembly = typeof(CapabilitiesHost).Assembly;
             options.PersistMessagesWithPostgresql(databases.Host, "wolverine");
             options.Durability.Mode = DurabilityMode.Balanced;
+            options.Durability.OutboxStaleTime = outboxStaleTime;
             options.CodeGeneration.TypeLoadMode = codeMode;
             options.Discovery.DisableConventionalDiscovery()
                 .IncludeType(typeof(IncidentHandler))

@@ -27,16 +27,26 @@ public sealed class ReplicaProcess : IDisposable
     public IReadOnlyList<ProcessLine> Lines => [.. _lines];
 
     /// <summary>Started with <c>dotnet exec</c> on the replica's assembly beside the scenarios'.</summary>
-    public static ReplicaProcess Start(string connectionString, string schema, string node)
+    public static ReplicaProcess Start(string connectionString, string schema, string node) =>
+        Start("Ubisum.Spike.Wolverine.dll", connectionString, schema, node);
+
+    /// <summary>
+    /// A replica of the host of two capabilities (<c>Ubisum.Spike.Wolverine.Capabilities</c>'s Program, its
+    /// <c>replica</c> mode): Incident commits once and holds before its outbox is sent.
+    /// </summary>
+    public static ReplicaProcess StartCapabilities(params string[] arguments) =>
+        Start("Ubisum.Spike.Wolverine.Capabilities.dll", ["replica", .. arguments]);
+
+    private static ReplicaProcess Start(string assemblyName, params string[] arguments)
     {
-        var assembly = Path.Combine(AppContext.BaseDirectory, "Ubisum.Spike.Wolverine.dll");
+        var assembly = Path.Combine(AppContext.BaseDirectory, assemblyName);
         var start = new ProcessStartInfo("dotnet")
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
         };
-        foreach (var argument in new[] { "exec", assembly, connectionString, schema, node })
+        foreach (var argument in new[] { "exec", assembly }.Concat(arguments))
         {
             start.ArgumentList.Add(argument);
         }
