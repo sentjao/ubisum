@@ -28,13 +28,15 @@ typedef enum _ubisum_device_protocol_v1_ReplyFaultReason {
     ubisum_device_protocol_v1_ReplyFaultReason_REPLY_FAULT_REASON_CMD_SEQ_MISSING = 11 /* a command without cmd_seq, or with 0 */
 } ubisum_device_protocol_v1_ReplyFaultReason;
 
+/* The device acts the same for every reason, one it does not know and 0 included: it keeps the items. */
 typedef enum _ubisum_device_protocol_v1_BatchRefusalReason {
     ubisum_device_protocol_v1_BatchRefusalReason_BATCH_REFUSAL_REASON_UNSPECIFIED = 0,
     ubisum_device_protocol_v1_BatchRefusalReason_BATCH_REFUSAL_REASON_UNKNOWN_DEVICE = 1,
     ubisum_device_protocol_v1_BatchRefusalReason_BATCH_REFUSAL_REASON_BLOCKED = 2,
     ubisum_device_protocol_v1_BatchRefusalReason_BATCH_REFUSAL_REASON_BAD_SIGNATURE = 3,
     ubisum_device_protocol_v1_BatchRefusalReason_BATCH_REFUSAL_REASON_UNSUPPORTED_VERSION = 4,
-    ubisum_device_protocol_v1_BatchRefusalReason_BATCH_REFUSAL_REASON_DEVICE_MISMATCH = 5
+    ubisum_device_protocol_v1_BatchRefusalReason_BATCH_REFUSAL_REASON_DEVICE_MISMATCH = 5,
+    ubisum_device_protocol_v1_BatchRefusalReason_BATCH_REFUSAL_REASON_SERVER_FAULT = 6 /* the server failed on a valid batch: its bug, not the device's */
 } ubisum_device_protocol_v1_BatchRefusalReason;
 
 typedef enum _ubisum_device_protocol_v1_MachineState {
@@ -343,6 +345,14 @@ typedef enum _ubisum_device_protocol_v1_InvalidReason {
     ubisum_device_protocol_v1_InvalidReason_INVALID_REASON_UNDECODABLE = 3
 } ubisum_device_protocol_v1_InvalidReason;
 
+/* New values only at the end; a reader shows a value it does not know as a number, never as a fault. */
+typedef enum _ubisum_device_protocol_v1_ConfigRule {
+    ubisum_device_protocol_v1_ConfigRule_CONFIG_RULE_UNSPECIFIED = 0, /* never written */
+    ubisum_device_protocol_v1_ConfigRule_CONFIG_RULE_UNDECODABLE = 1, /* the bytes do not decode: reproduce with the same decoder */
+    ubisum_device_protocol_v1_ConfigRule_CONFIG_RULE_OUT_OF_RANGE = 2, /* the device's limits in min / max */
+    ubisum_device_protocol_v1_ConfigRule_CONFIG_RULE_UNSUPPORTED_VALUE = 3 /* an enum value this firmware does not support */
+} ubisum_device_protocol_v1_ConfigRule;
+
 /* Struct definitions */
 /* Faulty signed replies since the last fault-free one. */
 typedef struct _ubisum_device_protocol_v1_ReplyFaults {
@@ -378,7 +388,8 @@ typedef struct _ubisum_device_protocol_v1_Batch {
 typedef PB_BYTES_ARRAY_T(16) ubisum_device_protocol_v1_Reply_device_id_t;
 typedef PB_BYTES_ARRAY_T(16) ubisum_device_protocol_v1_Reply_batch_digest_t;
 /* One reply: the payload of a COSE_Sign1 signed with the cloud key.
- Either an acknowledgement (ack_batch) or a whole-batch refusal (refused_batch).
+ Exactly one of: an acknowledgement (ack_batch), a whole-batch refusal (refused_batch)
+ or a deferral (deferred_batch): the batch is stored, nothing acknowledged yet.
  Fields 1-7 keep their numbers and types in every version: a refusal of a version
  the server does not know is written with these numbers and must read the same. */
 typedef struct _ubisum_device_protocol_v1_Reply {
@@ -389,15 +400,19 @@ typedef struct _ubisum_device_protocol_v1_Reply {
     bool has_batch_digest;
     ubisum_device_protocol_v1_Reply_batch_digest_t batch_digest;
     bool has_ack_batch;
-    uint32_t ack_batch; /* exactly one of ack_batch / refused_batch; field 4 in every version */
+    uint32_t ack_batch; /* exactly one of ack_batch / refused_batch / deferred_batch; field 4 in every version */
     bool has_refused_batch;
     uint32_t refused_batch; /* field 5 in every version */
     bool has_refusal_reason;
     ubisum_device_protocol_v1_BatchRefusalReason refusal_reason; /* set exactly when refused_batch is set; field 6 in every version */
     bool has_server_time_unix_s;
-    int64_t server_time_unix_s; /* the device's clock; required in an acknowledgement and a refusal; field 7 in every version */
-    pb_callback_t fault_ack; /* acknowledgement only (ignored in a refusal) */
+    int64_t server_time_unix_s; /* the device's clock; required in an acknowledgement, a refusal and a deferral; field 7 in every version */
+    pb_callback_t fault_ack; /* acknowledgement only (ignored in a refusal and a deferral) */
     pb_callback_t commands;
+    bool has_deferred_batch;
+    uint32_t deferred_batch; /* the batch stored, nothing acknowledged: its items go again, in a new batch, after retry_after_s */
+    bool has_retry_after_s;
+    uint32_t retry_after_s; /* with deferred_batch only; the device reads 0 or absent as 5 s, above 15 s as 15 s */
 } ubisum_device_protocol_v1_Reply;
 
 /* Fault-report rows the cloud has stored (including those stored before). */
@@ -717,6 +732,26 @@ typedef struct _ubisum_device_protocol_v1_CommandAck {
     uint32_t cmd_seq;
 } ubisum_device_protocol_v1_CommandAck;
 
+/* A configuration field by its numbers from the configuration's root; its name comes from the descriptor. */
+typedef struct _ubisum_device_protocol_v1_FieldPath {
+    pb_size_t numbers_count;
+    uint32_t numbers[4];
+} ubisum_device_protocol_v1_FieldPath;
+
+/* Why the device refused a configuration at acceptance: its own rule and its own limits. */
+typedef struct _ubisum_device_protocol_v1_ConfigViolation {
+    bool has_rule;
+    ubisum_device_protocol_v1_ConfigRule rule;
+    pb_size_t fields_count;
+    ubisum_device_protocol_v1_FieldPath fields[4];
+    bool has_value;
+    int64_t value; /* the value as the device read it (one-field rules) */
+    bool has_min;
+    int64_t min; /* the device's own limits (OUT_OF_RANGE) */
+    bool has_max;
+    int64_t max;
+} ubisum_device_protocol_v1_ConfigViolation;
+
 typedef struct _ubisum_device_protocol_v1_CommandNack {
     bool has_cmd_seq;
     uint32_t cmd_seq;
@@ -726,6 +761,8 @@ typedef struct _ubisum_device_protocol_v1_CommandNack {
     ubisum_device_protocol_v1_InvalidReason invalid_reason; /* exactly when reason = INVALID_COMMAND */
     bool has_field;
     uint32_t field; /* exactly with FIELD_MISSING / FIELD_OUT_OF_RANGE */
+    pb_size_t config_violations_count;
+    ubisum_device_protocol_v1_ConfigViolation config_violations[2];
 } ubisum_device_protocol_v1_CommandNack;
 
 /* One item: a common header and exactly one body. */
@@ -821,8 +858,8 @@ extern "C" {
 #define _ubisum_device_protocol_v1_ReplyFaultReason_ARRAYSIZE ((ubisum_device_protocol_v1_ReplyFaultReason)(ubisum_device_protocol_v1_ReplyFaultReason_REPLY_FAULT_REASON_CMD_SEQ_MISSING+1))
 
 #define _ubisum_device_protocol_v1_BatchRefusalReason_MIN ubisum_device_protocol_v1_BatchRefusalReason_BATCH_REFUSAL_REASON_UNSPECIFIED
-#define _ubisum_device_protocol_v1_BatchRefusalReason_MAX ubisum_device_protocol_v1_BatchRefusalReason_BATCH_REFUSAL_REASON_DEVICE_MISMATCH
-#define _ubisum_device_protocol_v1_BatchRefusalReason_ARRAYSIZE ((ubisum_device_protocol_v1_BatchRefusalReason)(ubisum_device_protocol_v1_BatchRefusalReason_BATCH_REFUSAL_REASON_DEVICE_MISMATCH+1))
+#define _ubisum_device_protocol_v1_BatchRefusalReason_MAX ubisum_device_protocol_v1_BatchRefusalReason_BATCH_REFUSAL_REASON_SERVER_FAULT
+#define _ubisum_device_protocol_v1_BatchRefusalReason_ARRAYSIZE ((ubisum_device_protocol_v1_BatchRefusalReason)(ubisum_device_protocol_v1_BatchRefusalReason_BATCH_REFUSAL_REASON_SERVER_FAULT+1))
 
 #define _ubisum_device_protocol_v1_MachineState_MIN ubisum_device_protocol_v1_MachineState_MACHINE_STATE_UNSPECIFIED
 #define _ubisum_device_protocol_v1_MachineState_MAX ubisum_device_protocol_v1_MachineState_MACHINE_STATE_SERVICE
@@ -928,6 +965,10 @@ extern "C" {
 #define _ubisum_device_protocol_v1_InvalidReason_MAX ubisum_device_protocol_v1_InvalidReason_INVALID_REASON_UNDECODABLE
 #define _ubisum_device_protocol_v1_InvalidReason_ARRAYSIZE ((ubisum_device_protocol_v1_InvalidReason)(ubisum_device_protocol_v1_InvalidReason_INVALID_REASON_UNDECODABLE+1))
 
+#define _ubisum_device_protocol_v1_ConfigRule_MIN ubisum_device_protocol_v1_ConfigRule_CONFIG_RULE_UNSPECIFIED
+#define _ubisum_device_protocol_v1_ConfigRule_MAX ubisum_device_protocol_v1_ConfigRule_CONFIG_RULE_UNSUPPORTED_VALUE
+#define _ubisum_device_protocol_v1_ConfigRule_ARRAYSIZE ((ubisum_device_protocol_v1_ConfigRule)(ubisum_device_protocol_v1_ConfigRule_CONFIG_RULE_UNSUPPORTED_VALUE+1))
+
 
 #define ubisum_device_protocol_v1_ReplyFaults_last_reason_ENUMTYPE ubisum_device_protocol_v1_ReplyFaultReason
 
@@ -1007,6 +1048,9 @@ extern "C" {
 #define ubisum_device_protocol_v1_CommandNack_reason_ENUMTYPE ubisum_device_protocol_v1_NackReason
 #define ubisum_device_protocol_v1_CommandNack_invalid_reason_ENUMTYPE ubisum_device_protocol_v1_InvalidReason
 
+#define ubisum_device_protocol_v1_ConfigViolation_rule_ENUMTYPE ubisum_device_protocol_v1_ConfigRule
+
+
 
 
 
@@ -1017,7 +1061,7 @@ extern "C" {
 #define ubisum_device_protocol_v1_Batch_init_default {false, 0, false, {0, {0}}, false, 0, false, 0, false, 0, false, {0, {0}}, false, 0, false, ubisum_device_protocol_v1_ReplyFaults_init_default, {{NULL}, NULL}}
 #define ubisum_device_protocol_v1_ReplyFaults_init_default {false, 0, false, _ubisum_device_protocol_v1_ReplyFaultReason_MIN}
 #define ubisum_device_protocol_v1_Item_init_default {false, 0, false, 0, false, 0, false, 0, false, 0, 0, {ubisum_device_protocol_v1_Location_init_default}}
-#define ubisum_device_protocol_v1_Reply_init_default {false, 0, false, {0, {0}}, false, {0, {0}}, false, 0, false, 0, false, _ubisum_device_protocol_v1_BatchRefusalReason_MIN, false, 0, {{NULL}, NULL}, {{NULL}, NULL}}
+#define ubisum_device_protocol_v1_Reply_init_default {false, 0, false, {0, {0}}, false, {0, {0}}, false, 0, false, 0, false, _ubisum_device_protocol_v1_BatchRefusalReason_MIN, false, 0, {{NULL}, NULL}, {{NULL}, NULL}, false, 0, false, 0}
 #define ubisum_device_protocol_v1_FaultAck_init_default {false, 0, 0, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}}
 #define ubisum_device_protocol_v1_Command_init_default {false, 0, 0, {ubisum_device_protocol_v1_Stolen_init_default}}
 #define ubisum_device_protocol_v1_StatusReport_init_default {false, _ubisum_device_protocol_v1_MachineState_MIN, false, _ubisum_device_protocol_v1_Movement_MIN, false, _ubisum_device_protocol_v1_PowerMode_MIN, false, _ubisum_device_protocol_v1_DepletedCause_MIN, 0, {_ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN}, 0, {_ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN}, 0, {_ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN}, false, ubisum_device_protocol_v1_Identity_init_default, false, ubisum_device_protocol_v1_Battery_init_default, false, ubisum_device_protocol_v1_Radio_init_default, false, ubisum_device_protocol_v1_Location_init_default, false, ubisum_device_protocol_v1_OutboxStatus_init_default, 0, {ubisum_device_protocol_v1_TamperLoop_init_default, ubisum_device_protocol_v1_TamperLoop_init_default, ubisum_device_protocol_v1_TamperLoop_init_default, ubisum_device_protocol_v1_TamperLoop_init_default, ubisum_device_protocol_v1_TamperLoop_init_default, ubisum_device_protocol_v1_TamperLoop_init_default, ubisum_device_protocol_v1_TamperLoop_init_default, ubisum_device_protocol_v1_TamperLoop_init_default}, false, ubisum_device_protocol_v1_BleStatus_init_default, false, _ubisum_device_protocol_v1_ClockSource_MIN, false, 0, 0, {ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default, ubisum_device_protocol_v1_CounterValue_init_default}}
@@ -1048,7 +1092,9 @@ extern "C" {
 #define ubisum_device_protocol_v1_DegradedServices_init_default {false, 0, 0, {_ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN}, false, 0}
 #define ubisum_device_protocol_v1_Breadcrumb_init_default {false, _ubisum_device_protocol_v1_EventType_MIN, false, _ubisum_device_protocol_v1_MachineState_MIN, false, _ubisum_device_protocol_v1_Movement_MIN, false, _ubisum_device_protocol_v1_PowerMode_MIN}
 #define ubisum_device_protocol_v1_CommandAck_init_default {false, 0}
-#define ubisum_device_protocol_v1_CommandNack_init_default {false, 0, false, _ubisum_device_protocol_v1_NackReason_MIN, false, _ubisum_device_protocol_v1_InvalidReason_MIN, false, 0}
+#define ubisum_device_protocol_v1_CommandNack_init_default {false, 0, false, _ubisum_device_protocol_v1_NackReason_MIN, false, _ubisum_device_protocol_v1_InvalidReason_MIN, false, 0, 0, {ubisum_device_protocol_v1_ConfigViolation_init_default, ubisum_device_protocol_v1_ConfigViolation_init_default}}
+#define ubisum_device_protocol_v1_ConfigViolation_init_default {false, _ubisum_device_protocol_v1_ConfigRule_MIN, 0, {ubisum_device_protocol_v1_FieldPath_init_default, ubisum_device_protocol_v1_FieldPath_init_default, ubisum_device_protocol_v1_FieldPath_init_default, ubisum_device_protocol_v1_FieldPath_init_default}, false, 0, false, 0, false, 0}
+#define ubisum_device_protocol_v1_FieldPath_init_default {0, {0, 0, 0, 0}}
 #define ubisum_device_protocol_v1_Stolen_init_default {0}
 #define ubisum_device_protocol_v1_CloseIncident_init_default {false, 0}
 #define ubisum_device_protocol_v1_CloseStolen_init_default {false, 0}
@@ -1057,7 +1103,7 @@ extern "C" {
 #define ubisum_device_protocol_v1_Batch_init_zero {false, 0, false, {0, {0}}, false, 0, false, 0, false, 0, false, {0, {0}}, false, 0, false, ubisum_device_protocol_v1_ReplyFaults_init_zero, {{NULL}, NULL}}
 #define ubisum_device_protocol_v1_ReplyFaults_init_zero {false, 0, false, _ubisum_device_protocol_v1_ReplyFaultReason_MIN}
 #define ubisum_device_protocol_v1_Item_init_zero {false, 0, false, 0, false, 0, false, 0, false, 0, 0, {ubisum_device_protocol_v1_Location_init_zero}}
-#define ubisum_device_protocol_v1_Reply_init_zero {false, 0, false, {0, {0}}, false, {0, {0}}, false, 0, false, 0, false, _ubisum_device_protocol_v1_BatchRefusalReason_MIN, false, 0, {{NULL}, NULL}, {{NULL}, NULL}}
+#define ubisum_device_protocol_v1_Reply_init_zero {false, 0, false, {0, {0}}, false, {0, {0}}, false, 0, false, 0, false, _ubisum_device_protocol_v1_BatchRefusalReason_MIN, false, 0, {{NULL}, NULL}, {{NULL}, NULL}, false, 0, false, 0}
 #define ubisum_device_protocol_v1_FaultAck_init_zero {false, 0, 0, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}}
 #define ubisum_device_protocol_v1_Command_init_zero {false, 0, 0, {ubisum_device_protocol_v1_Stolen_init_zero}}
 #define ubisum_device_protocol_v1_StatusReport_init_zero {false, _ubisum_device_protocol_v1_MachineState_MIN, false, _ubisum_device_protocol_v1_Movement_MIN, false, _ubisum_device_protocol_v1_PowerMode_MIN, false, _ubisum_device_protocol_v1_DepletedCause_MIN, 0, {_ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN, _ubisum_device_protocol_v1_StateReason_MIN}, 0, {_ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN, _ubisum_device_protocol_v1_HealthMark_MIN}, 0, {_ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN, _ubisum_device_protocol_v1_WakeReason_MIN}, false, ubisum_device_protocol_v1_Identity_init_zero, false, ubisum_device_protocol_v1_Battery_init_zero, false, ubisum_device_protocol_v1_Radio_init_zero, false, ubisum_device_protocol_v1_Location_init_zero, false, ubisum_device_protocol_v1_OutboxStatus_init_zero, 0, {ubisum_device_protocol_v1_TamperLoop_init_zero, ubisum_device_protocol_v1_TamperLoop_init_zero, ubisum_device_protocol_v1_TamperLoop_init_zero, ubisum_device_protocol_v1_TamperLoop_init_zero, ubisum_device_protocol_v1_TamperLoop_init_zero, ubisum_device_protocol_v1_TamperLoop_init_zero, ubisum_device_protocol_v1_TamperLoop_init_zero, ubisum_device_protocol_v1_TamperLoop_init_zero}, false, ubisum_device_protocol_v1_BleStatus_init_zero, false, _ubisum_device_protocol_v1_ClockSource_MIN, false, 0, 0, {ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero, ubisum_device_protocol_v1_CounterValue_init_zero}}
@@ -1088,7 +1134,9 @@ extern "C" {
 #define ubisum_device_protocol_v1_DegradedServices_init_zero {false, 0, 0, {_ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN, _ubisum_device_protocol_v1_OperationKind_MIN}, false, 0}
 #define ubisum_device_protocol_v1_Breadcrumb_init_zero {false, _ubisum_device_protocol_v1_EventType_MIN, false, _ubisum_device_protocol_v1_MachineState_MIN, false, _ubisum_device_protocol_v1_Movement_MIN, false, _ubisum_device_protocol_v1_PowerMode_MIN}
 #define ubisum_device_protocol_v1_CommandAck_init_zero {false, 0}
-#define ubisum_device_protocol_v1_CommandNack_init_zero {false, 0, false, _ubisum_device_protocol_v1_NackReason_MIN, false, _ubisum_device_protocol_v1_InvalidReason_MIN, false, 0}
+#define ubisum_device_protocol_v1_CommandNack_init_zero {false, 0, false, _ubisum_device_protocol_v1_NackReason_MIN, false, _ubisum_device_protocol_v1_InvalidReason_MIN, false, 0, 0, {ubisum_device_protocol_v1_ConfigViolation_init_zero, ubisum_device_protocol_v1_ConfigViolation_init_zero}}
+#define ubisum_device_protocol_v1_ConfigViolation_init_zero {false, _ubisum_device_protocol_v1_ConfigRule_MIN, 0, {ubisum_device_protocol_v1_FieldPath_init_zero, ubisum_device_protocol_v1_FieldPath_init_zero, ubisum_device_protocol_v1_FieldPath_init_zero, ubisum_device_protocol_v1_FieldPath_init_zero}, false, 0, false, 0, false, 0}
+#define ubisum_device_protocol_v1_FieldPath_init_zero {0, {0, 0, 0, 0}}
 #define ubisum_device_protocol_v1_Stolen_init_zero {0}
 #define ubisum_device_protocol_v1_CloseIncident_init_zero {false, 0}
 #define ubisum_device_protocol_v1_CloseStolen_init_zero {false, 0}
@@ -1116,6 +1164,8 @@ extern "C" {
 #define ubisum_device_protocol_v1_Reply_server_time_unix_s_tag 7
 #define ubisum_device_protocol_v1_Reply_fault_ack_tag 8
 #define ubisum_device_protocol_v1_Reply_commands_tag 9
+#define ubisum_device_protocol_v1_Reply_deferred_batch_tag 10
+#define ubisum_device_protocol_v1_Reply_retry_after_s_tag 11
 #define ubisum_device_protocol_v1_FaultAck_record_id_tag 1
 #define ubisum_device_protocol_v1_FaultAck_fault_ids_tag 2
 #define ubisum_device_protocol_v1_Identity_model_tag 1
@@ -1232,10 +1282,17 @@ extern "C" {
 #define ubisum_device_protocol_v1_FaultReport_power_mode_tag 8
 #define ubisum_device_protocol_v1_FaultReport_fw_version_tag 9
 #define ubisum_device_protocol_v1_CommandAck_cmd_seq_tag 1
+#define ubisum_device_protocol_v1_FieldPath_numbers_tag 1
+#define ubisum_device_protocol_v1_ConfigViolation_rule_tag 1
+#define ubisum_device_protocol_v1_ConfigViolation_fields_tag 2
+#define ubisum_device_protocol_v1_ConfigViolation_value_tag 3
+#define ubisum_device_protocol_v1_ConfigViolation_min_tag 4
+#define ubisum_device_protocol_v1_ConfigViolation_max_tag 5
 #define ubisum_device_protocol_v1_CommandNack_cmd_seq_tag 1
 #define ubisum_device_protocol_v1_CommandNack_reason_tag 2
 #define ubisum_device_protocol_v1_CommandNack_invalid_reason_tag 3
 #define ubisum_device_protocol_v1_CommandNack_field_tag 4
+#define ubisum_device_protocol_v1_CommandNack_config_violations_tag 5
 #define ubisum_device_protocol_v1_Item_seq_tag   1
 #define ubisum_device_protocol_v1_Item_ts_unix_s_tag 2
 #define ubisum_device_protocol_v1_Item_sync_age_s_tag 3
@@ -1330,7 +1387,9 @@ X(a, STATIC,   OPTIONAL, UINT32,   refused_batch,     5) \
 X(a, STATIC,   OPTIONAL, UENUM,    refusal_reason,    6) \
 X(a, STATIC,   OPTIONAL, INT64,    server_time_unix_s,   7) \
 X(a, CALLBACK, OPTIONAL, MESSAGE,  fault_ack,         8) \
-X(a, CALLBACK, REPEATED, MESSAGE,  commands,          9)
+X(a, CALLBACK, REPEATED, MESSAGE,  commands,          9) \
+X(a, STATIC,   OPTIONAL, UINT32,   deferred_batch,   10) \
+X(a, STATIC,   OPTIONAL, UINT32,   retry_after_s,    11)
 #define ubisum_device_protocol_v1_Reply_CALLBACK pb_default_field_callback
 #define ubisum_device_protocol_v1_Reply_DEFAULT NULL
 #define ubisum_device_protocol_v1_Reply_fault_ack_MSGTYPE ubisum_device_protocol_v1_FaultAck
@@ -1610,9 +1669,26 @@ X(a, STATIC,   OPTIONAL, UINT32,   cmd_seq,           1)
 X(a, STATIC,   OPTIONAL, UINT32,   cmd_seq,           1) \
 X(a, STATIC,   OPTIONAL, UENUM,    reason,            2) \
 X(a, STATIC,   OPTIONAL, UENUM,    invalid_reason,    3) \
-X(a, STATIC,   OPTIONAL, UINT32,   field,             4)
+X(a, STATIC,   OPTIONAL, UINT32,   field,             4) \
+X(a, STATIC,   REPEATED, MESSAGE,  config_violations,   5)
 #define ubisum_device_protocol_v1_CommandNack_CALLBACK NULL
 #define ubisum_device_protocol_v1_CommandNack_DEFAULT NULL
+#define ubisum_device_protocol_v1_CommandNack_config_violations_MSGTYPE ubisum_device_protocol_v1_ConfigViolation
+
+#define ubisum_device_protocol_v1_ConfigViolation_FIELDLIST(X, a) \
+X(a, STATIC,   OPTIONAL, UENUM,    rule,              1) \
+X(a, STATIC,   REPEATED, MESSAGE,  fields,            2) \
+X(a, STATIC,   OPTIONAL, SINT64,   value,             3) \
+X(a, STATIC,   OPTIONAL, SINT64,   min,               4) \
+X(a, STATIC,   OPTIONAL, SINT64,   max,               5)
+#define ubisum_device_protocol_v1_ConfigViolation_CALLBACK NULL
+#define ubisum_device_protocol_v1_ConfigViolation_DEFAULT NULL
+#define ubisum_device_protocol_v1_ConfigViolation_fields_MSGTYPE ubisum_device_protocol_v1_FieldPath
+
+#define ubisum_device_protocol_v1_FieldPath_FIELDLIST(X, a) \
+X(a, STATIC,   REPEATED, UINT32,   numbers,           1)
+#define ubisum_device_protocol_v1_FieldPath_CALLBACK NULL
+#define ubisum_device_protocol_v1_FieldPath_DEFAULT NULL
 
 #define ubisum_device_protocol_v1_Stolen_FIELDLIST(X, a) \
 
@@ -1676,6 +1752,8 @@ extern const pb_msgdesc_t ubisum_device_protocol_v1_DegradedServices_msg;
 extern const pb_msgdesc_t ubisum_device_protocol_v1_Breadcrumb_msg;
 extern const pb_msgdesc_t ubisum_device_protocol_v1_CommandAck_msg;
 extern const pb_msgdesc_t ubisum_device_protocol_v1_CommandNack_msg;
+extern const pb_msgdesc_t ubisum_device_protocol_v1_ConfigViolation_msg;
+extern const pb_msgdesc_t ubisum_device_protocol_v1_FieldPath_msg;
 extern const pb_msgdesc_t ubisum_device_protocol_v1_Stolen_msg;
 extern const pb_msgdesc_t ubisum_device_protocol_v1_CloseIncident_msg;
 extern const pb_msgdesc_t ubisum_device_protocol_v1_CloseStolen_msg;
@@ -1718,6 +1796,8 @@ extern const pb_msgdesc_t ubisum_device_protocol_v1_Ota_msg;
 #define ubisum_device_protocol_v1_Breadcrumb_fields &ubisum_device_protocol_v1_Breadcrumb_msg
 #define ubisum_device_protocol_v1_CommandAck_fields &ubisum_device_protocol_v1_CommandAck_msg
 #define ubisum_device_protocol_v1_CommandNack_fields &ubisum_device_protocol_v1_CommandNack_msg
+#define ubisum_device_protocol_v1_ConfigViolation_fields &ubisum_device_protocol_v1_ConfigViolation_msg
+#define ubisum_device_protocol_v1_FieldPath_fields &ubisum_device_protocol_v1_FieldPath_msg
 #define ubisum_device_protocol_v1_Stolen_fields &ubisum_device_protocol_v1_Stolen_msg
 #define ubisum_device_protocol_v1_CloseIncident_fields &ubisum_device_protocol_v1_CloseIncident_msg
 #define ubisum_device_protocol_v1_CloseStolen_fields &ubisum_device_protocol_v1_CloseStolen_msg
@@ -1737,14 +1817,16 @@ extern const pb_msgdesc_t ubisum_device_protocol_v1_Ota_msg;
 #define ubisum_device_protocol_v1_CloseIncident_size 6
 #define ubisum_device_protocol_v1_CloseStolen_size 6
 #define ubisum_device_protocol_v1_CommandAck_size 6
-#define ubisum_device_protocol_v1_CommandNack_size 16
+#define ubisum_device_protocol_v1_CommandNack_size 300
 #define ubisum_device_protocol_v1_Command_size   1054
+#define ubisum_device_protocol_v1_ConfigViolation_size 139
 #define ubisum_device_protocol_v1_CounterValue_size 8
 #define ubisum_device_protocol_v1_DegradedServices_size 72
 #define ubisum_device_protocol_v1_FaultAccumulators_size 18
 #define ubisum_device_protocol_v1_FaultAck_size  210
 #define ubisum_device_protocol_v1_FaultReport_size 2774
 #define ubisum_device_protocol_v1_FaultRow_size  80
+#define ubisum_device_protocol_v1_FieldPath_size 24
 #define ubisum_device_protocol_v1_GnssFix_size   24
 #define ubisum_device_protocol_v1_Hello_size     1738
 #define ubisum_device_protocol_v1_Identity_size  156

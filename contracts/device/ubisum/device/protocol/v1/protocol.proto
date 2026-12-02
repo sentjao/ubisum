@@ -76,7 +76,8 @@ message Item {
 
 
 // One reply: the payload of a COSE_Sign1 signed with the cloud key.
-// Either an acknowledgement (ack_batch) or a whole-batch refusal (refused_batch).
+// Exactly one of: an acknowledgement (ack_batch), a whole-batch refusal (refused_batch)
+// or a deferral (deferred_batch): the batch is stored, nothing acknowledged yet.
 // Fields 1-7 keep their numbers and types in every version: a refusal of a version
 // the server does not know is written with these numbers and must read the same.
 message Reply {
@@ -85,15 +86,18 @@ message Reply {
       [(buf.validate.field).bytes.len = 16];
   optional bytes batch_digest = 3              // of the batch answered; binding; field 3 in every version
       [(buf.validate.field).bytes.len = 16];
-  optional uint32 ack_batch = 4;               // exactly one of ack_batch / refused_batch; field 4 in every version
+  optional uint32 ack_batch = 4;               // exactly one of ack_batch / refused_batch / deferred_batch; field 4 in every version
   optional uint32 refused_batch = 5;           // field 5 in every version
   optional BatchRefusalReason refusal_reason = 6;   // set exactly when refused_batch is set; field 6 in every version
-  optional int64 server_time_unix_s = 7;       // the device's clock; required in an acknowledgement and a refusal; field 7 in every version
-  FaultAck fault_ack = 8;                      // acknowledgement only (ignored in a refusal)
-  repeated Command commands = 9                // acknowledgement only (ignored in a refusal); strictly ascending cmd_seq
+  optional int64 server_time_unix_s = 7;       // the device's clock; required in an acknowledgement, a refusal and a deferral; field 7 in every version
+  FaultAck fault_ack = 8;                      // acknowledgement only (ignored in a refusal and a deferral)
+  repeated Command commands = 9                // acknowledgement only (ignored in a refusal and a deferral); strictly ascending cmd_seq
       [(buf.validate.field).repeated.max_items = 16];
+  optional uint32 deferred_batch = 10;         // the batch stored, nothing acknowledged: its items go again, in a new batch, after retry_after_s
+  optional uint32 retry_after_s = 11;          // with deferred_batch only; the device reads 0 or absent as 5 s, above 15 s as 15 s
 }
 
+// The device acts the same for every reason, one it does not know and 0 included: it keeps the items.
 enum BatchRefusalReason {
   BATCH_REFUSAL_REASON_UNSPECIFIED = 0;
   BATCH_REFUSAL_REASON_UNKNOWN_DEVICE = 1;
@@ -101,6 +105,7 @@ enum BatchRefusalReason {
   BATCH_REFUSAL_REASON_BAD_SIGNATURE = 3;
   BATCH_REFUSAL_REASON_UNSUPPORTED_VERSION = 4;
   BATCH_REFUSAL_REASON_DEVICE_MISMATCH = 5;
+  BATCH_REFUSAL_REASON_SERVER_FAULT = 6;       // the server failed on a valid batch: its bug, not the device's
 }
 
 // Fault-report rows the cloud has stored (including those stored before).
@@ -651,6 +656,8 @@ message CommandNack {
   optional NackReason reason = 2;
   optional InvalidReason invalid_reason = 3;   // exactly when reason = INVALID_COMMAND
   optional uint32 field = 4;                   // exactly with FIELD_MISSING / FIELD_OUT_OF_RANGE
+  repeated ConfigViolation config_violations = 5   // exactly when reason = INVALID_CONFIG
+      [(buf.validate.field).repeated.max_items = 2];
 }
 
 enum NackReason {
@@ -669,6 +676,30 @@ enum InvalidReason {
   INVALID_REASON_FIELD_MISSING = 1;
   INVALID_REASON_FIELD_OUT_OF_RANGE = 2;
   INVALID_REASON_UNDECODABLE = 3;
+}
+
+// Why the device refused a configuration at acceptance: its own rule and its own limits.
+message ConfigViolation {
+  optional ConfigRule rule = 1;
+  repeated FieldPath fields = 2                // the fields the rule is about; none for UNDECODABLE
+      [(buf.validate.field).repeated.max_items = 4];
+  optional sint64 value = 3;                   // the value as the device read it (one-field rules)
+  optional sint64 min = 4;                     // the device's own limits (OUT_OF_RANGE)
+  optional sint64 max = 5;
+}
+
+// A configuration field by its numbers from the configuration's root; its name comes from the descriptor.
+message FieldPath {
+  repeated uint32 numbers = 1
+      [(buf.validate.field).repeated.max_items = 4];
+}
+
+// New values only at the end; a reader shows a value it does not know as a number, never as a fault.
+enum ConfigRule {
+  CONFIG_RULE_UNSPECIFIED = 0;                 // never written
+  CONFIG_RULE_UNDECODABLE = 1;                 // the bytes do not decode: reproduce with the same decoder
+  CONFIG_RULE_OUT_OF_RANGE = 2;                // the device's limits in min / max
+  CONFIG_RULE_UNSUPPORTED_VALUE = 3;           // an enum value this firmware does not support
 }
 
 // ---------- Command bodies ----------
