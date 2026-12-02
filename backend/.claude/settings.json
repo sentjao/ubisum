@@ -43,7 +43,9 @@
       "Read(**/.env.*)",
       "Read(**/secrets.json)",
       "Read(**/*.key)",
-      "Read(**/*.p12)"
+      "Read(**/*.p12)",
+      "Read(**/*.pfx)",
+      "Read(**/pfx-password.txt)"
     ]
   }
 }

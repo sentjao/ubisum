@@ -33,10 +33,38 @@ purpose. The session's state and its long rules live in the hand-off.
 - **End every reply with a short status (✅ / ⏳ / ➡️) and the standing reminders** listed at the end of the hand-off
   ("Working with Shlomo" → "End every reply …"). He asked to be reminded of everything, every time.
 
+## Our documents
+| Document | Where | Note |
+|---|---|---|
+| `KernelSpec.md` | `C:\Ubi\Current\BE` | the Kernel spec, draft 9 + edits; only decided, current text |
+| `KernelSpec-DiscussionState.md` | `C:\Ubi\Current\BE` | **the master of every decision and of the spikes' results**; read its newest bullets |
+| `BackendHLD.md`, `BackendHLD-DiscussionState.md` | `C:\Ubi\Current\BE` | the backend HLD, draft 6 in progress, and its decisions; `BackendHLD-draft5-frozen-2026-11-11.pdf` frozen |
+| `kernel-review-N-{prompt,comments,decisions}.md`, `review-N-*.md` | `C:\Ubi\Current\BE` | ChatGPT review rounds (Kernel 1–8, HLD 1–3) and our decisions; the packs in `C:\src\ubisum\claude-sync\Review …` |
+| `FirmwareChangesFromBackend.md` | `C:\Ubi\Current\BE` + `C:\src\ubisum\claude-sync\firmware-changes-from-backend.md` | what we asked of the firmware (BF-NN); keep both copies identical and compare them |
+| Functional spec | `C:\Ubi\Current\Functional\Ubisum-FunctionalSpec-6.3-en.md` (+ `.pdf`); `functional-spec-open-items.md` | the product's behaviour; changes go to the open items |
+| The device protocol | `C:\src\ubisum\contracts\device\ubisum\device\protocol\v1\protocol.proto`, samples in `contracts\device\samples` | the contract shared with the firmware |
+| `tls-test` | `C:\Ubi\Current\BE\tls-test` | the live test endpoint `d-test.ubisum.net`; holds test keys and a pfx password — never read or print them unasked |
+| The hand-off | `C:\Ubi\Current\claude-sync\NextSession-Prompt.md`, `NextSession-Context.md` | the session's state and the long rules |
+
+## The firmware project
+- The firmware is a separate project with its own sessions and chat. Shlomo is its author too. Its code is in this
+  monorepo (`firmware/`), but **we never change `firmware/` or `android/`**, nor the firmware's documents. The
+  firmware's specs as we read them: `C:\Ubi\Current\FW\` (`FirmwareHLD.pdf`, `ProtocolSpec.pdf`,
+  `StateMachineSpec.pdf`, `StateMachineMatrix.pdf`, `EventLoopSpec.pdf`, `PlatformSpec.pdf`). Their working drafts and
+  hand-offs (`hld-draft*.md`, `*-spec-draft*.md`, `NextSession-FW*.md`) are in `C:\src\ubisum\claude-sync`. Read them,
+  never edit them.
+- **We exchange only papers**, in `C:\src\ubisum\claude-sync\be\`. Ours are named `FirmwareSync-backend-{ask,reply,note}-<date>-<topic>.md`,
+  theirs `FirmwareSync-{answers,questions,note}-<date>-<topic>.md`. Each of ours ends with a pasteable English message.
+  Shlomo carries it to their chat. Before 22.11 the papers sat in `claude-sync` itself.
+- A change we need from the firmware gets the next free **BF-NN** number (in the hand-off) and a row in
+  `FirmwareChangesFromBackend.md`. Their items are numbered FW-NN.
+- **Decisions Shlomo made in the firmware chat** are recorded as decided without a second review. Flag them only
+  where they touch an earlier HLD decision.
+- The protocol is a shared contract. Each side makes its own commit to `contracts/device/` (run
+  `tools\.venv\Scripts\python tools\check.py` in `contracts\device` first). The firmware's half of BF-33/34/04 is in
+  (`d0f5dd8`). Ours comes with the Gateway's code.
+
 ## Decisions and documents
-- The masters are in `C:\Ubi\Current\BE`: `KernelSpec.md`, `KernelSpec-DiscussionState.md` (the master of every
-  decision and of the spikes' results), `BackendHLD.md`, `BackendHLD-DiscussionState.md`, `FirmwareChangesFromBackend.md`
-  (+ its copy `C:\src\ubisum\claude-sync\firmware-changes-from-backend.md` — keep both identical and compare them).
 - **Record each decision at once**, as the hand-off's "Saving" says. Kernel decisions go in a bullet in
   `KernelSpec-DiscussionState.md` just above `## Waiting for the author's OK`. Don't assume the bullet above it is
   ours. HLD decisions go in `BackendHLD-DiscussionState.md` with a `[d6]` mark, an Appendix B row and the status line.
