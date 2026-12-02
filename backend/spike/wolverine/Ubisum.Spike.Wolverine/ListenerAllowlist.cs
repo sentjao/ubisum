@@ -39,10 +39,24 @@ public sealed class ListenerAllowlist(IReadOnlyList<string> prefixes)
     private bool IsAllowed(Uri listener) =>
         prefixes.Any(prefix => listener.ToString().StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>
+    /// The gates' business listeners that are not durable - a pure decision (1.7). Every business listener must be durable
+    /// (the author, 02.12): it stores a received message in the capability's inbox before handling it, so a deferral - the
+    /// gate's bounce or Wolverine's <c>Requeue()</c> - goes back to that inbox, never to the broker (a non-durable
+    /// subscription listener sends a copy to Wolverine's retries queue, or with system queues off back to its topic, to
+    /// every subscription).
+    /// </summary>
+    public static IReadOnlyList<Uri> NotDurable(IEnumerable<(Uri Listener, EndpointMode Mode)> gated) =>
+        [.. gated.Where(listener => listener.Mode != EndpointMode.Durable).Select(listener => listener.Listener)];
+
     /// <summary>Every listener Wolverine built for this host.</summary>
     public static IEnumerable<Uri> ListenersOf(IWolverineRuntime runtime) =>
         runtime.Options.Transports.AllEndpoints().Where(endpoint => endpoint.IsListener).Select(endpoint => endpoint.Uri);
 }
+
+/// <summary>A business listener held by a gate but not durable: the start fails.</summary>
+public sealed class NonDurableBusinessListenerException(IReadOnlyList<Uri> listeners)
+    : Exception($"business listeners not durable: {string.Join(", ", listeners)} - every business listener stores in its capability's inbox first; a configuration bug");
 
 /// <summary>A listener neither held by a gate nor on the allowlist: the start fails.</summary>
 public sealed class UnaccountedListenerException(IReadOnlyList<Uri> listeners)
