@@ -75,6 +75,9 @@ public static class SpikeHost
             // "like protobuf and like SVC utils" - generated in CI by "codegen write", never in Git).
             options.CodeGeneration.TypeLoadMode = PreGeneratedCode ? TypeLoadMode.Static : TypeLoadMode.Dynamic;
             options.Discovery.DisableConventionalDiscovery().IncludeType(typeof(PingHandler));
+            // No buffered local queue per handled message type (Wolverine's local routing convention): every listener a
+            // business queue held by the gate, or on the infrastructure allowlist (spike 59, step 1).
+            options.Policies.DisableConventionalLocalRouting();
             options.LocalQueue("incidents").UseDurableInbox();
             options.PublishMessage<Ping>().ToLocalQueue("incidents");
             options.PublishMessage<SlowPing>().ToLocalQueue("incidents");
@@ -94,6 +97,7 @@ public static class SpikeHost
             return new ListenerGate(runtime, [Incidents], () => runtime.Stores.Main, provider.GetRequiredService<ILogger<ListenerGate>>());
         });
         builder.Services.AddSingleton(provider => new Gates([provider.GetRequiredService<ListenerGate>()]));
+        builder.Services.AddSingleton(new ListenerAllowlist(ListenerAllowlist.Wolverine));
         if (pauseQueuesAtStart)
         {
             builder.Services.AddHostedService<GateClosedAtStart>();

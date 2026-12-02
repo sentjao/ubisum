@@ -26,6 +26,9 @@ public static class CapabilitiesHost
 {
     public static readonly Uri IncidentQueue = new("local://incident");
 
+    /// <summary>Wolverine's service name of the host - in the names of its own queues on the bus.</summary>
+    public const string ServiceName = "ubisum-spike-capabilities";
+
 
     /// <summary>Evidence's subscription to <see cref="EvidenceRequested"/>'s topic - a subscription per receiving capability.</summary>
     public const string EvidenceSubscription = "evidence";
@@ -79,6 +82,9 @@ public static class CapabilitiesHost
     /// default, 1 min (spike 58, item (1)).
     /// </param>
     /// <param name="evidenceRules">Evidence's code: with the poison bug (the default) or fixed (spike 58, item (3)).</param>
+    /// <param name="conventionalLocalRouting">
+    /// Wolverine's local routing convention left on - only to show that the start then fails (spike 59, step 1).
+    /// </param>
     public static IHost Build(
         Databases databases,
         CapabilityLogs logs,
@@ -86,7 +92,8 @@ public static class CapabilitiesHost
         ILoggerProvider? logProvider = null,
         CommitHold? commitHold = null,
         TimeSpan? staleNodeTimeout = null,
-        EvidenceRules? evidenceRules = null)
+        EvidenceRules? evidenceRules = null,
+        bool conventionalLocalRouting = false)
     {
         var builder = Host.CreateApplicationBuilder();
         builder.Logging.ClearProviders();
@@ -119,7 +126,7 @@ public static class CapabilitiesHost
 
         builder.UseWolverine(options =>
         {
-            options.ServiceName = "ubisum-spike-capabilities";
+            options.ServiceName = ServiceName;
             // Explicit: Wolverine pins the first host's application assembly for the whole process (GH-3521), and in
             // TypeLoadMode.Static its pre-generated types and handler registry are looked up in that assembly.
             options.ApplicationAssembly = typeof(CapabilitiesHost).Assembly;
@@ -141,6 +148,13 @@ public static class CapabilitiesHost
             options.Policies.UseAncillaryStorageFromNamespace(
                 typeof(IEvidenceStore), typeof(EvidenceCapability).Namespace!);
             options.Policies.AutoApplyTransactions();
+
+            // No buffered local queue per handled message type (Wolverine's local routing convention - shown 02.12 accepting
+            // with the gates closed): every listener a business queue held by a gate, or on the infrastructure allowlist.
+            if (!conventionalLocalRouting)
+            {
+                options.Policies.DisableConventionalLocalRouting();
+            }
 
             // A capability's own input (its edge's, queued) - its durable local queue (HLD 8.2).
             options.LocalQueue("incident").UseDurableInbox();
@@ -164,6 +178,7 @@ public static class CapabilitiesHost
                     runtime, [bus.EvidenceSubscriptionQueue], () => runtime.Stores.FindAncillaryStore(typeof(IEvidenceStore)), logger),
             ]);
         });
+        builder.Services.AddSingleton(new ListenerAllowlist([.. ListenerAllowlist.Wolverine, .. ListenerAllowlist.AzureServiceBus(ServiceName)]));
         builder.Services.AddHostedService<GateClosedAtStart>();
         return builder.Build();
     }

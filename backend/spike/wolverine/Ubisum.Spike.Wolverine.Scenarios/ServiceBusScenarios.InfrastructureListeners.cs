@@ -23,7 +23,7 @@ namespace Ubisum.Spike.Wolverine.Scenarios;
 /// </summary>
 public sealed partial class ServiceBusScenarios
 {
-    private const string Service = "ubisum-spike-capabilities";
+    private const string Service = CapabilitiesHost.ServiceName;
 
     /// <summary>
     /// Every listener Wolverine runs in the host of two capabilities on the bus, with the gates closed past the start:
@@ -56,6 +56,25 @@ public sealed partial class ServiceBusScenarios
         Assert.All(gated, queue => Assert.NotEqual(ListeningStatus.Accepting, StatusOf(runtime, queue)));
         Assert.Contains(listeners, listener => listener.Uri.ToString().Contains($"wolverine.retries.{Service}", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(listeners, listener => listener.Uri.ToString().Contains("wolverine.response.", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(listeners, listener => listener.Role == "Application" && !gated.Contains(listener.Uri) && listener.Uri.Scheme == "local");
+        Assert.Empty(host.Services.GetRequiredService<ListenerAllowlist>().Unaccounted(listeners.Select(l => l.Uri), gated));
+    }
+
+    /// <summary>
+    /// Wolverine's local routing convention left on: a buffered local queue per handled message type, accepting while the
+    /// gates are closed (the first run of 02.12) - the start's allowlist check fails the start and names them.
+    /// </summary>
+    [Fact]
+    public async Task AListenerNeitherGatedNorOnTheAllowlistFailsTheStart()
+    {
+        var databases = await NewDatabasesAsync();
+        using var host = CapabilitiesHost.Build(
+            databases, new CapabilityLogs(TimeProvider.System), serviceBus.NewBus(), conventionalLocalRouting: true);
+
+        var refused = await Assert.ThrowsAsync<UnaccountedListenerException>(() => host.StartAsync(CancellationToken.None));
+        output.WriteLine($"the start refused: {refused.Message}");
+        Assert.Contains("local://ubisum.spike.wolverine.capabilities.evidence.evidencerequested", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("local://ubisum.spike.wolverine.capabilities.incident.incidentreported", refused.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -151,7 +170,7 @@ public sealed partial class ServiceBusScenarios
     private void PrintLines(LogRecorder recorder, Stopwatch since, string label)
     {
         var lines = recorder.Lines
-            .Where(line => line.Level >= LogLevel.Warning
+            .Where(line => line.Level is LogLevel.Warning or LogLevel.Error or LogLevel.Critical
                 || line.Category.Contains("AzureServiceBus", StringComparison.Ordinal)
                 || line.Text.Contains("retries", StringComparison.OrdinalIgnoreCase))
             .ToList();

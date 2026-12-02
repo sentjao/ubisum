@@ -119,15 +119,23 @@ public sealed class Gates(IEnumerable<ListenerGate> gates)
 
 /// <summary>
 /// Closes every gate as the host starts - registered right after Wolverine's runtime, so it runs after the runtime has
-/// built its queues and before anything registered later (the edges) starts.
+/// built its queues and before anything registered later (the edges) starts - then checks that every other listener is
+/// on the infrastructure allowlist (spike 59, step 1): one that is not fails the start.
 /// </summary>
-public sealed class GateClosedAtStart(Gates gates) : IHostedService
+public sealed class GateClosedAtStart(Gates gates, IWolverineRuntime runtime, ListenerAllowlist allowlist) : IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         foreach (var gate in gates.All)
         {
             await gate.CloseAsync();
+        }
+
+        var gated = gates.All.SelectMany(gate => gate.Queues).ToHashSet();
+        var unaccounted = allowlist.Unaccounted(ListenerAllowlist.ListenersOf(runtime), gated);
+        if (unaccounted.Count > 0)
+        {
+            throw new UnaccountedListenerException(unaccounted);
         }
     }
 
