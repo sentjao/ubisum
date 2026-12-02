@@ -228,7 +228,7 @@ public static class CapabilitiesHost
 
     /// <summary>
     /// Each capability's probe through its outbox (durable, in its own database) to its own probe queue, served by a
-    /// buffered listener on the allowlist - paused by <see cref="StartProbes"/> once the probe is back.
+    /// listener on the allowlist - paused by <see cref="StartProbes"/> once the probe is back.
     /// </summary>
     private static void RouteTheProbes(WolverineOptions options, ServiceBus bus, string? withoutProbeListener)
     {
@@ -236,7 +236,9 @@ public static class CapabilitiesHost
         options.PublishMessage<EvidenceStartProbe>().ToAzureServiceBusQueue(bus.ProbeQueueName("evidence")).UseDurableOutbox();
         foreach (var capability in new[] { "incident", "evidence" }.Where(capability => capability != withoutProbeListener))
         {
-            options.ListenToAzureServiceBusQueue(bus.ProbeQueueName(capability)).BufferedInMemory();
+            // Durable on both sides: one endpoint has one mode (shown 02.12 - a buffered listener made the publishing side
+            // buffered too, and a probe sent through the outbox to it was never sent); the inbox in the capability's database.
+            options.ListenToAzureServiceBusQueue(bus.ProbeQueueName(capability));
         }
     }
 
