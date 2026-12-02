@@ -15,6 +15,11 @@ on:
       - 'backend/spike/wolverine/**'
       - '.github/workflows/spike-wolverine.yml'
   workflow_dispatch:
+    inputs:
+      method:
+        description: 'Only the scenarios whose method names match these filters, space-separated (xUnit -method each, e.g. *Forced* *Listeners*); empty = all'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -55,4 +60,8 @@ jobs:
         run: dotnet build --no-restore -p:CodegenMode=Static
 
       - name: Scenarios on PostgreSQL 18 (the static build)
-        run: dotnet run --no-build --project Ubisum.Spike.Wolverine.Scenarios -- -showLiveOutput
+        env:
+          METHOD: ${{ inputs.method }}
+        run: |
+          set -f; for filter in $METHOD; do set -- "$@" -method "$filter"; done; set +f
+          dotnet run --no-build --project Ubisum.Spike.Wolverine.Scenarios -- -showLiveOutput "$@"
