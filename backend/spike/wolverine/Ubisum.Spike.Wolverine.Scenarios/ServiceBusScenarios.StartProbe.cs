@@ -99,10 +99,22 @@ public sealed partial class ServiceBusScenarios
         var incident = await probes.Incident.Done;
         var evidence = await probes.Evidence.Done;
         output.WriteLine($"Incident ready in {incident?.TotalMilliseconds:0} ms; Evidence {(evidence is null ? "not ready within 10 s" : $"ready in {evidence.Value.TotalMilliseconds:0} ms")}");
-        foreach (var line in recorder.Lines.Where(line => line.Level == Microsoft.Extensions.Logging.LogLevel.Critical))
+        foreach (var line in recorder.Lines.Where(line =>
+                     line.Level is Microsoft.Extensions.Logging.LogLevel.Warning or Microsoft.Extensions.Logging.LogLevel.Error or Microsoft.Extensions.Logging.LogLevel.Critical
+                     || line.Text.Contains("probe", StringComparison.OrdinalIgnoreCase)))
         {
-            output.WriteLine($"{line.Level} {line.Category}: {line.Text}");
+            output.WriteLine($"{line.At:HH:mm:ss.fff} {line.Level} {line.Category}: {line.Text}");
         }
+
+        foreach (var capability in new[] { "incident", "evidence" })
+        {
+            await using var client = new Azure.Messaging.ServiceBus.ServiceBusClient(serviceBus.ConnectionString);
+            await using var receiver = client.CreateReceiver(bus.ProbeQueueName(capability));
+            var waiting = await receiver.PeekMessagesAsync(10, cancellationToken: CancellationToken.None);
+            output.WriteLine($"{capability}'s probe queue: {waiting.Count} message(s) waiting");
+        }
+
+        await DumpAsync(databases, "at the end");
 
         Assert.NotNull(incident);
         Assert.Null(evidence);
