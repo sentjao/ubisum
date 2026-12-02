@@ -10,6 +10,11 @@ using Ubisum.Spike.Wolverine.Capabilities.Incident;
 using Wolverine;
 using Wolverine.Marten.Publishing;
 using Wolverine.Runtime;
+using Wolverine.Configuration;
+using Wolverine.Persistence;
+using Wolverine.Runtime.Handlers;
+using JasperFx;
+using JasperFx.CodeGeneration;
 
 namespace Ubisum.Spike.Wolverine.Capabilities;
 
@@ -22,6 +27,42 @@ namespace Ubisum.Spike.Wolverine.Capabilities;
 public interface IStartProbe
 {
     Guid Id { get; }
+}
+
+/// <summary>
+/// The Kernel's one probe type, closed per capability by its marker (the author, 02.12: "the data we're sending is the
+/// same … the types will be but the markers"): <c>StartProbe&lt;IncidentCapability&gt;</c> and
+/// <c>StartProbe&lt;EvidenceCapability&gt;</c> are two message types for Wolverine - each its own route (its capability's
+/// probe queue) and its own handler chain (bound to its capability's store by <see cref="StartProbeStorePolicy"/>) -
+/// with nothing written by a capability.
+/// </summary>
+public sealed record StartProbe<TCapability>(Guid Id) : IStartProbe;
+
+/// <summary>The Kernel's probe handler, one generic class, closed per capability.</summary>
+public static class StartProbeHandler<TCapability>
+{
+    public static void Handle(StartProbe<TCapability> probe, IDocumentSession session, HandledProbes handled) =>
+        StartProbeReceipt.Record(probe, session, handled);
+}
+
+/// <summary>
+/// Binds each closed probe's handler chain to its capability's store - the Kernel's own chain policy, from the
+/// capabilities it registers (capability marker → store marker), with Wolverine's public <c>UseAncillaryStorage</c>.
+/// </summary>
+public sealed class StartProbeStorePolicy(IReadOnlyDictionary<Type, Type> storeOfCapability) : IChainPolicy
+{
+    public void Apply(IReadOnlyList<IChain> chains, GenerationRules rules, IServiceContainer container)
+    {
+        foreach (var chain in chains.OfType<HandlerChain>())
+        {
+            if (chain.MessageType.IsGenericType
+                && chain.MessageType.GetGenericTypeDefinition() == typeof(StartProbe<>)
+                && storeOfCapability.TryGetValue(chain.MessageType.GetGenericArguments()[0], out var store))
+            {
+                chain.UseAncillaryStorage(store, container);
+            }
+        }
+    }
 }
 
 /// <summary>The probes this host's handlers took - whoever sent them (printed by the scenarios).</summary>
@@ -96,8 +137,8 @@ public sealed class StartProbes(
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        _ = Task.Run(() => ProbeAsync(Incident, SendThroughTheOutboxAsync<IIncidentStore>, databases.Incident, new IncidentStartProbe(Incident.Id), bus.ProbeQueue(Incident.Capability)));
-        _ = Task.Run(() => ProbeAsync(Evidence, SendThroughTheOutboxAsync<IEvidenceStore>, databases.Evidence, new EvidenceStartProbe(Evidence.Id), bus.ProbeQueue(Evidence.Capability)));
+        _ = Task.Run(() => ProbeAsync(Incident, SendThroughTheOutboxAsync<IIncidentStore>, databases.Incident, new StartProbe<IncidentCapability>(Incident.Id), bus.ProbeQueue(Incident.Capability)));
+        _ = Task.Run(() => ProbeAsync(Evidence, SendThroughTheOutboxAsync<IEvidenceStore>, databases.Evidence, new StartProbe<EvidenceCapability>(Evidence.Id), bus.ProbeQueue(Evidence.Capability)));
         return Task.CompletedTask;
     }
 

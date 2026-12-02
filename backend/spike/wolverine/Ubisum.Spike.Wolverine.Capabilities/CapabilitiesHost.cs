@@ -158,8 +158,8 @@ public static class CapabilitiesHost
             options.Discovery.DisableConventionalDiscovery()
                 .IncludeType(typeof(IncidentHandler))
                 .IncludeType(typeof(EvidenceHandler))
-                .IncludeType(typeof(IncidentStartProbeHandler))
-                .IncludeType(typeof(EvidenceStartProbeHandler));
+                .IncludeType(typeof(StartProbeHandler<IncidentCapability>))
+                .IncludeType(typeof(StartProbeHandler<EvidenceCapability>));
 
             // Which store each capability's handlers use: by the capability's namespace (one assembly in the spike; the
             // Kernel's would be by the capability's assembly).
@@ -167,6 +167,12 @@ public static class CapabilitiesHost
                 typeof(IIncidentStore), typeof(IncidentCapability).Namespace!);
             options.Policies.UseAncillaryStorageFromNamespace(
                 typeof(IEvidenceStore), typeof(EvidenceCapability).Namespace!);
+            // The Kernel's one probe type, closed per capability: each closed chain bound to its capability's store.
+            options.Policies.Add(new StartProbeStorePolicy(new Dictionary<Type, Type>
+            {
+                [typeof(IncidentCapability)] = typeof(IIncidentStore),
+                [typeof(EvidenceCapability)] = typeof(IEvidenceStore),
+            }));
             options.Policies.AutoApplyTransactions();
 
             // No buffered local queue per handled message type (Wolverine's local routing convention - shown 02.12 accepting
@@ -232,8 +238,8 @@ public static class CapabilitiesHost
     /// </summary>
     private static void RouteTheProbes(WolverineOptions options, ServiceBus bus, string? withoutProbeListener)
     {
-        options.PublishMessage<IncidentStartProbe>().ToAzureServiceBusQueue(bus.ProbeQueueName("incident")).UseDurableOutbox();
-        options.PublishMessage<EvidenceStartProbe>().ToAzureServiceBusQueue(bus.ProbeQueueName("evidence")).UseDurableOutbox();
+        options.PublishMessage<StartProbe<IncidentCapability>>().ToAzureServiceBusQueue(bus.ProbeQueueName("incident")).UseDurableOutbox();
+        options.PublishMessage<StartProbe<EvidenceCapability>>().ToAzureServiceBusQueue(bus.ProbeQueueName("evidence")).UseDurableOutbox();
         foreach (var capability in new[] { "incident", "evidence" }.Where(capability => capability != withoutProbeListener))
         {
             // Durable on both sides: one endpoint has one mode (shown 02.12 - a buffered listener made the publishing side

@@ -35,13 +35,3 @@ public static class IncidentHandler
         return new EvidenceRequested(reported.Number);
     }
 }
-
-/// <summary>Incident's start probe (spike 59, step 2): its own type, so that its handler and outbox are bound to Incident's store.</summary>
-public sealed record IncidentStartProbe(Guid Id) : IStartProbe;
-
-/// <summary>The Kernel's probe handler, for Incident.</summary>
-public static class IncidentStartProbeHandler
-{
-    public static void Handle(IncidentStartProbe probe, IDocumentSession session, HandledProbes handled) =>
-        StartProbeReceipt.Record(probe, session, handled);
-}
