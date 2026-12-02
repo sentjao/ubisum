@@ -7,7 +7,7 @@ namespace Ubisum.Spike.Wolverine.Scenarios;
 public sealed record LogLine(DateTimeOffset At, string Node, LogLevel Level, string Category, string Text);
 
 /// <summary>Every log line of a scenario's hosts at Information and above - what Wolverine says while the gate is closed.</summary>
-public sealed class LogRecorder(string node) : ILoggerProvider
+public sealed class LogRecorder(string node, LogLevel minimum = LogLevel.Information) : ILoggerProvider
 {
     private readonly ConcurrentQueue<LogLine> _lines = new();
 
@@ -24,7 +24,7 @@ public sealed class LogRecorder(string node) : ILoggerProvider
         public IDisposable? BeginScope<TState>(TState state)
             where TState : notnull => null;
 
-        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Information;
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= recorder.Minimum;
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
@@ -34,4 +34,6 @@ public sealed class LogRecorder(string node) : ILoggerProvider
     }
 
     private string Node => node;
+
+    private LogLevel Minimum => minimum;
 }
