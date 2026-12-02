@@ -90,9 +90,15 @@ public sealed partial class ServiceBusScenarios
     {
         var databases = await NewDatabasesAsync();
         var bus = serviceBus.NewBus();
-        var recorder = new LogRecorder("A");
+        var recorder = new LogRecorder("A", Microsoft.Extensions.Logging.LogLevel.Debug);
         using var host = CapabilitiesHost.Build(
-            databases, new CapabilityLogs(TimeProvider.System), bus, recorder, probeWindow: TimeSpan.FromSeconds(10), withoutProbeListener: "evidence");
+            databases,
+            new CapabilityLogs(TimeProvider.System),
+            bus,
+            recorder,
+            probeWindow: TimeSpan.FromSeconds(10),
+            withoutProbeListener: "evidence",
+            minimumLogLevel: Microsoft.Extensions.Logging.LogLevel.Debug);
         await host.StartAsync(CancellationToken.None);
         var probes = host.Services.GetRequiredService<StartProbes>();
 
@@ -101,7 +107,8 @@ public sealed partial class ServiceBusScenarios
         output.WriteLine($"Incident ready in {incident?.TotalMilliseconds:0} ms; Evidence {(evidence is null ? "not ready within 10 s" : $"ready in {evidence.Value.TotalMilliseconds:0} ms")}");
         foreach (var line in recorder.Lines.Where(line =>
                      line.Level is Microsoft.Extensions.Logging.LogLevel.Warning or Microsoft.Extensions.Logging.LogLevel.Error or Microsoft.Extensions.Logging.LogLevel.Critical
-                     || line.Text.Contains("probe", StringComparison.OrdinalIgnoreCase)))
+                     || line.Text.Contains("probe", StringComparison.OrdinalIgnoreCase)
+                     || line.Category.Contains("AzureServiceBus", StringComparison.Ordinal)).Take(120))
         {
             output.WriteLine($"{line.At:HH:mm:ss.fff} {line.Level} {line.Category}: {line.Text}");
         }

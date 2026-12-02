@@ -109,11 +109,12 @@ public static class CapabilitiesHost
         bool conventionalLocalRouting = false,
         bool bufferedEvidenceListener = false,
         TimeSpan? probeWindow = null,
-        string? withoutProbeListener = null)
+        string? withoutProbeListener = null,
+        LogLevel minimumLogLevel = LogLevel.Information)
     {
         var builder = Host.CreateApplicationBuilder();
         builder.Logging.ClearProviders();
-        builder.Logging.SetMinimumLevel(LogLevel.Information);
+        builder.Logging.SetMinimumLevel(minimumLogLevel);
         if (logProvider is not null)
         {
             builder.Logging.AddProvider(logProvider);
