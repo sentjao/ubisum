@@ -8,7 +8,7 @@ using Npgsql;
 using Ubisum.Spike.Wolverine.Capabilities.Evidence;
 using Ubisum.Spike.Wolverine.Capabilities.Incident;
 using Wolverine;
-using Wolverine.Marten;
+using Wolverine.Marten.Publishing;
 using Wolverine.Runtime;
 
 namespace Ubisum.Spike.Wolverine.Capabilities;
@@ -96,20 +96,20 @@ public sealed class StartProbes(
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        _ = Task.Run(() => ProbeAsync(Incident, services.GetRequiredService<IIncidentStore>(), databases.Incident, new IncidentStartProbe(Incident.Id), bus.ProbeQueue(Incident.Capability)));
-        _ = Task.Run(() => ProbeAsync(Evidence, services.GetRequiredService<IEvidenceStore>(), databases.Evidence, new EvidenceStartProbe(Evidence.Id), bus.ProbeQueue(Evidence.Capability)));
+        _ = Task.Run(() => ProbeAsync(Incident, SendThroughTheOutboxAsync<IIncidentStore>, databases.Incident, new IncidentStartProbe(Incident.Id), bus.ProbeQueue(Incident.Capability)));
+        _ = Task.Run(() => ProbeAsync(Evidence, SendThroughTheOutboxAsync<IEvidenceStore>, databases.Evidence, new EvidenceStartProbe(Evidence.Id), bus.ProbeQueue(Evidence.Capability)));
         return Task.CompletedTask;
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    private async Task ProbeAsync(ProbeReadiness readiness, IDocumentStore store, string database, IStartProbe probe, Uri queue)
+    private async Task ProbeAsync(ProbeReadiness readiness, Func<IStartProbe, Task> send, string database, IStartProbe probe, Uri queue)
     {
         try
         {
             await ExecuteAsync(database, Table);
             var sent = Stopwatch.StartNew();
-            await SendThroughTheOutboxAsync(store, probe);
+            await send(probe);
             if (await ReceiptSeenAsync(database, probe.Id, window))
             {
                 readiness.Ready(sent.Elapsed);
@@ -137,12 +137,18 @@ public sealed class StartProbes(
         }
     }
 
-    /// <summary>The capability's outbox: a session of its own store, Wolverine's outbox enrolled in it, the commit.</summary>
-    private async Task SendThroughTheOutboxAsync(IDocumentStore store, IStartProbe probe)
+    /// <summary>
+    /// The capability's outbox, as Wolverine opens it for an ancillary store: its <c>OutboxedSessionFactory&lt;T&gt;</c>
+    /// enrols the message context in a session of the capability's store and points the context at that store's message
+    /// tables (shown 02.12: Wolverine's <c>MartenOutbox</c> on such a session writes into the main store's schema - in
+    /// the capability's database, where it does not exist).
+    /// </summary>
+    private async Task SendThroughTheOutboxAsync<TStore>(IStartProbe probe)
+        where TStore : IDocumentStore
     {
-        await using var session = store.LightweightSession();
-        var outbox = new MartenOutbox(runtime, session);
-        await outbox.SendAsync(probe);
+        var context = new MessageContext(runtime);
+        await using var session = services.GetRequiredService<OutboxedSessionFactory<TStore>>().OpenSession(context);
+        await context.SendAsync(probe);
         await session.SaveChangesAsync();
     }
 
