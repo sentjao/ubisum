@@ -53,3 +53,13 @@ public static class EvidenceHandler
         logs.Evidence.Record(requested.Number, envelope.Attempts);
     }
 }
+
+/// <summary>Evidence's start probe (spike 59, step 2): its own type, so that its handler and outbox are bound to Evidence's store.</summary>
+public sealed record EvidenceStartProbe(Guid Id) : IStartProbe;
+
+/// <summary>The Kernel's probe handler, for Evidence.</summary>
+public static class EvidenceStartProbeHandler
+{
+    public static void Handle(EvidenceStartProbe probe, IDocumentSession session, HandledProbes handled) =>
+        StartProbeReceipt.Record(probe, session, handled);
+}

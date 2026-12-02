@@ -46,6 +46,14 @@ public static class CapabilitiesHost
 
         /// <summary>Evidence's business listener: its subscription.</summary>
         public Uri EvidenceSubscriptionQueue => AzureServiceBusEndpointUri.Subscription(EvidenceRequestedTopic, EvidenceSubscription);
+
+        /// <summary>
+        /// A capability's probe queue (spike 59, step 2): one per capability, carrying only probes - in the spike also one
+        /// per scenario (the topic's suffix), so that scenarios on one emulator take no probe of another's databases.
+        /// </summary>
+        public string ProbeQueueName(string capability) => $"probe-{capability}-{EvidenceRequestedTopic[^8..]}";
+
+        public Uri ProbeQueue(string capability) => AzureServiceBusEndpointUri.Queue(ProbeQueueName(capability));
     }
 
     /// <summary>Whether this build compiled the pre-generated handler code in (<c>-p:CodegenMode=Static</c>).</summary>
@@ -83,6 +91,10 @@ public static class CapabilitiesHost
     /// </param>
     /// <param name="evidenceRules">Evidence's code: with the poison bug (the default) or fixed (spike 58, item (3)).</param>
     /// <param name="bufferedEvidenceListener">Evidence's subscription listener buffered - only to show that the start then fails.</param>
+    /// <param name="probeWindow">
+    /// The start probe's window (spike 59, step 2): null - no start probe (spike 58's scenarios, unchanged).
+    /// </param>
+    /// <param name="withoutProbeListener">A capability whose probe queue nobody serves - only to show it is never ready.</param>
     /// <param name="conventionalLocalRouting">
     /// Wolverine's local routing convention left on - only to show that the start then fails (spike 59, step 1).
     /// </param>
@@ -95,7 +107,9 @@ public static class CapabilitiesHost
         TimeSpan? staleNodeTimeout = null,
         EvidenceRules? evidenceRules = null,
         bool conventionalLocalRouting = false,
-        bool bufferedEvidenceListener = false)
+        bool bufferedEvidenceListener = false,
+        TimeSpan? probeWindow = null,
+        string? withoutProbeListener = null)
     {
         var builder = Host.CreateApplicationBuilder();
         builder.Logging.ClearProviders();
@@ -108,6 +122,7 @@ public static class CapabilitiesHost
         var codeMode = PreGeneratedCode ? TypeLoadMode.Static : TypeLoadMode.Dynamic;
         builder.Services.AddSingleton(logs);
         builder.Services.AddSingleton(evidenceRules ?? EvidenceRules.WithTheBug);
+        builder.Services.AddSingleton<HandledProbes>();
 
         // Each capability's own store: Marten's separate store under the capability's marker, joined to Wolverine.
         builder.Services.AddMartenStore<IIncidentStore>((StoreOptions options) =>
@@ -141,7 +156,9 @@ public static class CapabilitiesHost
             options.CodeGeneration.TypeLoadMode = codeMode;
             options.Discovery.DisableConventionalDiscovery()
                 .IncludeType(typeof(IncidentHandler))
-                .IncludeType(typeof(EvidenceHandler));
+                .IncludeType(typeof(EvidenceHandler))
+                .IncludeType(typeof(IncidentStartProbeHandler))
+                .IncludeType(typeof(EvidenceStartProbeHandler));
 
             // Which store each capability's handlers use: by the capability's namespace (one assembly in the spike; the
             // Kernel's would be by the capability's assembly).
@@ -162,8 +179,16 @@ public static class CapabilitiesHost
             options.LocalQueue("incident").UseDurableInbox();
             options.PublishMessage<IncidentReported>().ToLocalQueue("incident");
             RouteXToY(options, bus, bufferedEvidenceListener);
+            if (probeWindow is not null)
+            {
+                // Only with the probe: each probe queue is one entity more on the emulator (its quota), per scenario.
+                RouteTheProbes(options, bus, withoutProbeListener);
+            }
 
-            options.Policies.AddMiddleware(typeof(GateCheck), chain => chain.MessageType.Assembly == typeof(IncidentReported).Assembly);
+            // Before every business handler - not before Wolverine's own, nor the start probe's (the allowlist's).
+            options.Policies.AddMiddleware(
+                typeof(GateCheck),
+                chain => chain.MessageType.Assembly == typeof(IncidentReported).Assembly && !chain.MessageType.IsAssignableTo(typeof(IStartProbe)));
             options.Policies.OnException<GateClosedException>()
                 .CustomActionIndefinitely(GateCheck.ReturnToTheInboxAsync, "the gate is closed: back to the inbox, unowned");
         });
@@ -180,9 +205,38 @@ public static class CapabilitiesHost
                     runtime, [bus.EvidenceSubscriptionQueue], () => runtime.Stores.FindAncillaryStore(typeof(IEvidenceStore)), logger),
             ]);
         });
-        builder.Services.AddSingleton(new ListenerAllowlist([.. ListenerAllowlist.Wolverine, .. ListenerAllowlist.AzureServiceBus(ServiceName)]));
+        builder.Services.AddSingleton(new ListenerAllowlist(
+            [.. ListenerAllowlist.Wolverine, .. ListenerAllowlist.AzureServiceBus(ServiceName), ProbeQueuePrefix]));
         builder.Services.AddHostedService<GateClosedAtStart>();
+        if (probeWindow is not null)
+        {
+            builder.Services.AddSingleton(provider => new StartProbes(
+                provider,
+                provider.GetRequiredService<IWolverineRuntime>(),
+                databases,
+                bus,
+                probeWindow.Value,
+                provider.GetRequiredService<ILogger<StartProbes>>()));
+            builder.Services.AddHostedService(provider => provider.GetRequiredService<StartProbes>());
+        }
         return builder.Build();
+    }
+
+    /// <summary>The probe queues' addresses on the allowlist: their listeners run whatever the gate says.</summary>
+    public const string ProbeQueuePrefix = "asb://queue/probe-";
+
+    /// <summary>
+    /// Each capability's probe through its outbox (durable, in its own database) to its own probe queue, served by a
+    /// buffered listener on the allowlist - paused by <see cref="StartProbes"/> once the probe is back.
+    /// </summary>
+    private static void RouteTheProbes(WolverineOptions options, ServiceBus bus, string? withoutProbeListener)
+    {
+        options.PublishMessage<IncidentStartProbe>().ToAzureServiceBusQueue(bus.ProbeQueueName("incident")).UseDurableOutbox();
+        options.PublishMessage<EvidenceStartProbe>().ToAzureServiceBusQueue(bus.ProbeQueueName("evidence")).UseDurableOutbox();
+        foreach (var capability in new[] { "incident", "evidence" }.Where(capability => capability != withoutProbeListener))
+        {
+            options.ListenToAzureServiceBusQueue(bus.ProbeQueueName(capability)).BufferedInMemory();
+        }
     }
 
     /// <summary>
