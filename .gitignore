@@ -39,3 +39,7 @@ __pycache__/
 
 # Files the Claude desktop app saves from the chat: never in git
 /Claude outputs/
+
+# Claude Code: personal settings and notes, never in git
+.claude/settings.local.json
+CLAUDE.local.md
