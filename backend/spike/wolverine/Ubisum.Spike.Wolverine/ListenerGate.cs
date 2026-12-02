@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Wolverine.Configuration;
 using Wolverine.Persistence.Durability;
 using Wolverine.Runtime;
 using Wolverine.Transports;
@@ -120,7 +121,7 @@ public sealed class Gates(IEnumerable<ListenerGate> gates)
 /// <summary>
 /// Closes every gate as the host starts - registered right after Wolverine's runtime, so it runs after the runtime has
 /// built its queues and before anything registered later (the edges) starts - then checks that every other listener is
-/// on the infrastructure allowlist (spike 59, step 1): one that is not fails the start.
+/// on the infrastructure allowlist and every gate's listener durable (spike 59, step 1): otherwise the start fails.
 /// </summary>
 public sealed class GateClosedAtStart(Gates gates, IWolverineRuntime runtime, ListenerAllowlist allowlist) : IHostedService
 {
@@ -136,6 +137,15 @@ public sealed class GateClosedAtStart(Gates gates, IWolverineRuntime runtime, Li
         if (unaccounted.Count > 0)
         {
             throw new UnaccountedListenerException(unaccounted);
+        }
+
+        var modes = runtime.Options.Transports.AllEndpoints().Where(endpoint => endpoint.IsListener)
+            .ToDictionary(endpoint => endpoint.Uri, endpoint => endpoint.Mode);
+        var notDurable = ListenerAllowlist.NotDurable(
+            gated.Select(queue => (queue, modes.TryGetValue(queue, out var mode) ? mode : EndpointMode.BufferedInMemory)));
+        if (notDurable.Count > 0)
+        {
+            throw new NonDurableBusinessListenerException(notDurable);
         }
     }
 

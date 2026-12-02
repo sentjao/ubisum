@@ -126,6 +126,23 @@ public sealed partial class ServiceBusScenarios
         Assert.Single(handled);
     }
 
+    /// <summary>
+    /// A business listener held by a gate but buffered (Evidence's subscription): the start fails, naming it - every business
+    /// listener durable, so a deferral goes back to the capability's inbox, never to the broker (the author, 02.12).
+    /// </summary>
+    [Fact]
+    public async Task ABusinessListenerThatIsNotDurableFailsTheStart()
+    {
+        var databases = await NewDatabasesAsync();
+        var bus = serviceBus.NewBus();
+        using var host = CapabilitiesHost.Build(
+            databases, new CapabilityLogs(TimeProvider.System), bus, bufferedEvidenceListener: true);
+
+        var refused = await Assert.ThrowsAsync<NonDurableBusinessListenerException>(() => host.StartAsync(CancellationToken.None));
+        output.WriteLine($"the start refused: {refused.Message}");
+        Assert.Contains(bus.EvidenceSubscriptionQueue.ToString(), refused.Message, StringComparison.Ordinal);
+    }
+
     private sealed record ListenerLine(Uri Uri, string Role, string Mode, ListeningStatus Status);
 
     private static IReadOnlyList<ListenerLine> Listeners(IWolverineRuntime runtime) =>

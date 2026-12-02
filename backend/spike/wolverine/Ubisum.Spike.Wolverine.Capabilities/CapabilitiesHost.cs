@@ -82,6 +82,7 @@ public static class CapabilitiesHost
     /// default, 1 min (spike 58, item (1)).
     /// </param>
     /// <param name="evidenceRules">Evidence's code: with the poison bug (the default) or fixed (spike 58, item (3)).</param>
+    /// <param name="bufferedEvidenceListener">Evidence's subscription listener buffered - only to show that the start then fails.</param>
     /// <param name="conventionalLocalRouting">
     /// Wolverine's local routing convention left on - only to show that the start then fails (spike 59, step 1).
     /// </param>
@@ -93,7 +94,8 @@ public static class CapabilitiesHost
         CommitHold? commitHold = null,
         TimeSpan? staleNodeTimeout = null,
         EvidenceRules? evidenceRules = null,
-        bool conventionalLocalRouting = false)
+        bool conventionalLocalRouting = false,
+        bool bufferedEvidenceListener = false)
     {
         var builder = Host.CreateApplicationBuilder();
         builder.Logging.ClearProviders();
@@ -159,7 +161,7 @@ public static class CapabilitiesHost
             // A capability's own input (its edge's, queued) - its durable local queue (HLD 8.2).
             options.LocalQueue("incident").UseDurableInbox();
             options.PublishMessage<IncidentReported>().ToLocalQueue("incident");
-            RouteXToY(options, bus);
+            RouteXToY(options, bus, bufferedEvidenceListener);
 
             options.Policies.AddMiddleware(typeof(GateCheck), chain => chain.MessageType.Assembly == typeof(IncidentReported).Assembly);
             options.Policies.OnException<GateClosedException>()
@@ -188,16 +190,23 @@ public static class CapabilitiesHost
     /// subscription, Y's durable listener storing it in Y's inbox (Y's database). Step 3's durable local queue between
     /// capabilities (one row in X's database, written by X's transaction) is gone with the decision of 30.11.
     /// </summary>
-    private static void RouteXToY(WolverineOptions options, ServiceBus bus)
+    private static void RouteXToY(WolverineOptions options, ServiceBus bus, bool bufferedEvidenceListener)
     {
         var broker = bus.IsEmulator
             ? options.UseAzureServiceBusEmulator(bus.ConnectionString, bus.ManagementConnectionString)
             : options.UseAzureServiceBus(bus.ConnectionString);
         broker.AutoProvision();
         options.PublishMessage<EvidenceRequested>().ToAzureServiceBusTopic(bus.EvidenceRequestedTopic).UseDurableOutbox();
-        options.ListenToAzureServiceBusSubscription(EvidenceSubscription)
+        var evidence = options.ListenToAzureServiceBusSubscription(EvidenceSubscription)
             .FromTopic(bus.EvidenceRequestedTopic)
-            .MaximumWaitTime(ReceiveWait)
-            .UseDurableInbox();
+            .MaximumWaitTime(ReceiveWait);
+        if (bufferedEvidenceListener)
+        {
+            evidence.BufferedInMemory();
+        }
+        else
+        {
+            evidence.UseDurableInbox();
+        }
     }
 }
