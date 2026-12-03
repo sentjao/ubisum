@@ -1,0 +1,24 @@
+<Project>
+  <!-- Package Validation against the feed's latest version (Kernel spec 1.3). CI passes that version as one property,
+       KernelBaselineVersion (empty at a first release); the rest is decided here, the same by hand and in CI:
+       - no baseline: the package is only checked against itself;
+       - the baseline's major.minor equals version.json's: the strict mode, so a patch adds no public API (CP0002);
+       - a raised minor: the ordinary check, additions allowed, a break refused until the major is raised. -->
+  <!-- Packages only: a test project (IsPackable false) has no baseline to download. -->
+  <PropertyGroup Condition="'$(IsPackable)' != 'false'">
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <PackageValidationBaselineVersion Condition="'$(KernelBaselineVersion)' != ''">$(KernelBaselineVersion)</PackageValidationBaselineVersion>
+    <RunPackageValidationDependsOn>$(RunPackageValidationDependsOn);KernelChooseStrictBaseline</RunPackageValidationDependsOn>
+  </PropertyGroup>
+
+  <!-- NB.GV's MajorMinorVersion is known only once GetBuildVersion has run, so the choice is made in a target. -->
+  <Target Name="KernelChooseStrictBaseline" DependsOnTargets="GetBuildVersion"
+          Condition="'$(PackageValidationBaselineVersion)' != ''">
+    <PropertyGroup>
+      <_KernelBaselineMajorMinor>$([System.Version]::Parse('$(PackageValidationBaselineVersion)').ToString(2))</_KernelBaselineMajorMinor>
+      <EnableStrictModeForBaselineValidation Condition="'$(_KernelBaselineMajorMinor)' == '$(MajorMinorVersion)'">true</EnableStrictModeForBaselineValidation>
+    </PropertyGroup>
+    <Message Importance="high"
+             Text="$(PackageId) $(NuGetPackageVersion): baseline $(PackageValidationBaselineVersion), strict mode '$(EnableStrictModeForBaselineValidation)'" />
+  </Target>
+</Project>

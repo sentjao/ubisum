@@ -1,6 +1,7 @@
-# The Kernel's packages (Kernel spec 1.5, 1.7): restored in locked mode (a changed package graph fails), built with
-# warnings as errors, unit-tested; each package's version computed by NB.GV and shown. Later PRs add Package
-# Validation and the publishing to GitHub Packages (ProductionPlan.md, slice 0). The same commands as by hand.
+# The Kernel's packages (Kernel spec 1.3, 1.5, 1.7). For each package: restored in locked mode (a changed package
+# graph fails), built with warnings as errors, unit-tested, packed with Package Validation against the feed's latest
+# version (backend/kernel/Directory.Build.targets decides the strict mode). On main the packages are pushed to
+# GitHub Packages; a version already there is skipped. The same commands as by hand.
 name: kernel
 
 on:
@@ -24,12 +25,24 @@ permissions:
 
 concurrency:
   group: kernel-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  FEED: https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json
 
 jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read            # the baseline from the feed
+    strategy:
+      fail-fast: false
+      matrix:
+        # One line per package: its project and its tests (Kernel spec 1.5 item 3).
+        package:
+          - Ubisum.Kernel.Annotations
     defaults:
       run:
         working-directory: backend/kernel
@@ -43,14 +56,63 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      - name: The feed as a package source
+        run: >
+          dotnet nuget add source "$FEED" --name github
+          --username "${{ github.actor }}" --password "${{ secrets.GITHUB_TOKEN }}" --store-password-in-clear-text
+
+      - name: The baseline - the feed's latest version (none at a first release)
+        id: baseline
+        run: |
+          set -euo pipefail
+          version=$(dotnet package search "${{ matrix.package }}" --source github --exact-match --format json \
+            | jq -r '[.searchResult[].packages[].version] | .[]' | sort -V | tail -n 1)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Baseline of ${{ matrix.package }}: '${version}'"
+
       - name: Restore (locked mode)
-        run: dotnet restore Ubisum.Kernel.slnx --locked-mode
+        run: >
+          dotnet restore ${{ matrix.package }}.Tests --locked-mode
+          -p:KernelBaselineVersion=${{ steps.baseline.outputs.version }}
 
       - name: Build (warnings as errors)
-        run: dotnet build Ubisum.Kernel.slnx --no-restore
+        run: dotnet build ${{ matrix.package }}.Tests --no-restore -c Release
 
       - name: Unit tests
-        run: dotnet run --no-build --project Ubisum.Kernel.Annotations.Tests
+        run: dotnet run --no-build -c Release --project ${{ matrix.package }}.Tests
 
-      - name: The packages' versions
-        run: dotnet msbuild Ubisum.Kernel.Annotations -t:GetBuildVersion -getProperty:NuGetPackageVersion
+      - name: Pack with Package Validation
+        run: >
+          dotnet pack ${{ matrix.package }} --no-build -c Release --output ../../artifacts
+          -p:KernelBaselineVersion=${{ steps.baseline.outputs.version }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-${{ matrix.package }}
+          path: artifacts/*.nupkg
+          if-no-files-found: error
+
+  publish:
+    # Only from main, after every package is green; only this job may write to the feed.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: artifacts
+
+      - name: Push to GitHub Packages (a version already there is skipped)
+        run: >
+          dotnet nuget push "artifacts/*.nupkg" --source "$FEED"
+          --api-key "${{ secrets.GITHUB_TOKEN }}" --skip-duplicate
