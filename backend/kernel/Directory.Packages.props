@@ -1,0 +1,15 @@
+<Project>
+  <!-- The Kernel's one version list, by the rules of Kernel spec 1.7 (Central Package Management): no VersionOverride,
+       transitive versions pinned here, a lock file per project. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageVersionOverrideEnabled>false</CentralPackageVersionOverrideEnabled>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The automatic patch: the package's git height since its version.json (Kernel spec 1.5 item 2). Referenced by
+         every packable project in Directory.Build.props. -->
+    <PackageVersion Include="Nerdbank.GitVersioning" Version="3.10.94" />
+    <PackageVersion Include="xunit.v3" Version="4.0.3" />
+  </ItemGroup>
+</Project>

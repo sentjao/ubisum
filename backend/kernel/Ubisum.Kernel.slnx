@@ -1,1 +1,4 @@
-<Solution />
+<Solution>
+  <Project Path="Ubisum.Kernel.Annotations.Tests/Ubisum.Kernel.Annotations.Tests.csproj" />
+  <Project Path="Ubisum.Kernel.Annotations/Ubisum.Kernel.Annotations.csproj" />
+</Solution>

@@ -1,4 +1,10 @@
 <Project>
   <!-- The Kernel's packages and their tests: the backend's common build settings (Kernel spec 1.7). -->
   <Import Project="$(MSBuildThisFileDirectory)..\build\Common.props" />
+
+  <!-- Each package's version: major.minor from the version.json beside it, the patch computed by NB.GV (Kernel spec
+       1.5 item 2). Test projects set IsPackable to false and get no version of their own. -->
+  <ItemGroup Condition="'$(IsPackable)' != 'false'">
+    <PackageReference Include="Nerdbank.GitVersioning" PrivateAssets="all" />
+  </ItemGroup>
 </Project>

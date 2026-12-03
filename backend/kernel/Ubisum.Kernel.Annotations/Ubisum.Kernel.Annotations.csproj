@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- [Code], [PersonalData] and [Deprecated] and nothing else: no dependency, never changed incompatibly
+       (Kernel spec 6.11). Every Contracts and Ubisum.Kernel reference it. -->
+  <PropertyGroup>
+    <Description>The Kernel's annotations of contracts: [Code], [PersonalData], [Deprecated].</Description>
+  </PropertyGroup>
+
+</Project>
