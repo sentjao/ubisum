@@ -1,0 +1,20 @@
+<Project>
+  <!--
+    The common build settings of the backend's production code (Kernel spec 1.7, "The common build settings").
+    Imported by the Directory.Build.props of backend/kernel, backend/contracts and backend/hosts - never by a
+    Directory.Build.props in backend/ itself, which MSBuild would also apply to the closed backend/spike.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- A lock file per project, committed; CI restores in locked mode (Kernel spec 1.7). -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+
+  <!-- Reproducible builds in CI: paths in the PDBs and packages normalised. -->
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+</Project>

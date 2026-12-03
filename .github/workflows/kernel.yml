@@ -1,0 +1,47 @@
+# The Kernel's packages (Kernel spec 1.5, 1.7): restored in locked mode (a changed package graph fails), built with
+# warnings as errors. Later PRs add the tests, the automatic patch version (NB.GV), Package Validation and the
+# publishing to GitHub Packages (ProductionPlan.md, slice 0). The same commands as by hand.
+name: kernel
+
+on:
+  pull_request:
+    paths:
+      - 'backend/kernel/**'
+      - 'backend/build/**'
+      - 'backend/.editorconfig'
+      - '.github/workflows/kernel.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'backend/kernel/**'
+      - 'backend/build/**'
+      - 'backend/.editorconfig'
+      - '.github/workflows/kernel.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kernel-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend/kernel
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore (locked mode)
+        run: dotnet restore Ubisum.Kernel.slnx --locked-mode
+
+      - name: Build (warnings as errors)
+        run: dotnet build Ubisum.Kernel.slnx --no-restore
