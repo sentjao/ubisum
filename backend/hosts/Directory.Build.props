@@ -1,0 +1,4 @@
+<Project>
+  <!-- The hosts and their capabilities: the backend's common build settings (Kernel spec 1.7). -->
+  <Import Project="$(MSBuildThisFileDirectory)..\build\Common.props" />
+</Project>
