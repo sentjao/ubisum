@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- xUnit.net v3 on Microsoft Testing Platform (Kernel spec 1.7): the tests are an executable, run with
+       dotnet run -project Ubisum.Kernel.Annotations.Tests. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ubisum.Kernel.Annotations\Ubisum.Kernel.Annotations.csproj" />
+  </ItemGroup>
+
+</Project>

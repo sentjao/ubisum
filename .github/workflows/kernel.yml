@@ -1,6 +1,6 @@
 # The Kernel's packages (Kernel spec 1.5, 1.7): restored in locked mode (a changed package graph fails), built with
-# warnings as errors. Later PRs add the tests, the automatic patch version (NB.GV), Package Validation and the
-# publishing to GitHub Packages (ProductionPlan.md, slice 0). The same commands as by hand.
+# warnings as errors, unit-tested; each package's version computed by NB.GV and shown. Later PRs add Package
+# Validation and the publishing to GitHub Packages (ProductionPlan.md, slice 0). The same commands as by hand.
 name: kernel
 
 on:
@@ -35,6 +35,9 @@ jobs:
         working-directory: backend/kernel
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The whole history: NB.GV computes each package's patch as its git height (Kernel spec 1.5 item 2).
+          fetch-depth: 0
 
       - uses: actions/setup-dotnet@v6
         with:
@@ -45,3 +48,9 @@ jobs:
 
       - name: Build (warnings as errors)
         run: dotnet build Ubisum.Kernel.slnx --no-restore
+
+      - name: Unit tests
+        run: dotnet run --no-build --project Ubisum.Kernel.Annotations.Tests
+
+      - name: The packages' versions
+        run: dotnet msbuild Ubisum.Kernel.Annotations -t:GetBuildVersion -getProperty:NuGetPackageVersion
