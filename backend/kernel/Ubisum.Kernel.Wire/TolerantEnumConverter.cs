@@ -53,7 +53,11 @@ internal sealed class TolerantEnumConverter<T> : JsonConverter<T>
                 $"{typeof(T)} has two members named \"{name}\" in JSON, which is read in any case (Kernel spec 6.2).");
         }
 
-        _namesByValue.TryAdd(value, name);
+        if (!_namesByValue.TryAdd(value, name))
+        {
+            throw new NotSupportedException(
+                $"{typeof(T)} has two members with the value {value}: only one name could be written (Kernel spec 6.2).");
+        }
     }
 
     private static bool HasUnknownAtZero() =>

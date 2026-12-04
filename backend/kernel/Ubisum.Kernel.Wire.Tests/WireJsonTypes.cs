@@ -70,3 +70,11 @@ public enum Clash
     Ok = 1,
     OK = 2,
 }
+
+/// <summary>An alias: two members with one value.</summary>
+public enum Alias
+{
+    Unknown = 0,
+    Current = 1,
+    Old = 1,
+}
