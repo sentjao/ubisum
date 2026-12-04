@@ -62,3 +62,11 @@ public sealed record WithRights
 {
     public Rights? Rights { get; init; }
 }
+
+/// <summary>Two members whose JSON names differ only in case: both are <c>"ok"</c>.</summary>
+public enum Clash
+{
+    Unknown = 0,
+    Ok = 1,
+    OK = 2,
+}

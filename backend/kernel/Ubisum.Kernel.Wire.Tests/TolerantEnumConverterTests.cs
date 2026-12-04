@@ -68,6 +68,14 @@ public class TolerantEnumConverterTests
         Assert.Contains("[Flags]", error.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Two_names_differing_only_in_case_are_refused_at_first_use()
+    {
+        var error = Assert.Throws<NotSupportedException>(() => JsonSerializer.Serialize(Clash.Ok, WireJson.Options));
+
+        Assert.Contains("\"ok\"", error.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("null", null)]
     [InlineData("\"stolen\"", Reason.Stolen)]
