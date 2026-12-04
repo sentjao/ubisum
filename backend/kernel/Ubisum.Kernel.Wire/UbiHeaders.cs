@@ -3,7 +3,7 @@ namespace Ubisum.Kernel.Wire;
 /// <summary>
 /// The names of our own headers, the same on Wolverine messages and on internal HTTP calls (Kernel spec 2.8, paths 1
 /// and 3). A name changes only expand -> contract, with a major version (1.4). The value formats are
-/// <see cref="UbiHeaderValues"/>.
+/// <see cref="UbiHeaderFormat"/>.
 /// </summary>
 public static class UbiHeaders
 {

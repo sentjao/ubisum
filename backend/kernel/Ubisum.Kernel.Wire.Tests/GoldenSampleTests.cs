@@ -13,15 +13,15 @@ public class GoldenSampleTests
 {
     private static readonly Dictionary<string, string> FixedMessage = new()
     {
-        [UbiHeaders.MessageId] = UbiHeaderValues.FormatId(Guid.Parse("11111111-1111-4111-8111-111111111111")),
-        [UbiHeaders.CorrelationId] = UbiHeaderValues.FormatId(Guid.Parse("22222222-2222-4222-8222-222222222222")),
-        [UbiHeaders.CausationId] = UbiHeaderValues.FormatId(Guid.Parse("33333333-3333-4333-8333-333333333333")),
-        [UbiHeaders.ReceivedAt] = UbiHeaderValues.FormatReceivedAt(
+        [UbiHeaders.MessageId] = UbiHeaderFormat.FormatId(Guid.Parse("11111111-1111-4111-8111-111111111111")),
+        [UbiHeaders.CorrelationId] = UbiHeaderFormat.FormatId(Guid.Parse("22222222-2222-4222-8222-222222222222")),
+        [UbiHeaders.CausationId] = UbiHeaderFormat.FormatId(Guid.Parse("33333333-3333-4333-8333-333333333333")),
+        [UbiHeaders.ReceivedAt] = UbiHeaderFormat.FormatReceivedAt(
             new DateTimeOffset(2026, 12, 3, 12, 0, 0, 123, TimeSpan.Zero)),
-        [UbiHeaders.Actor] = UbiHeaderValues.FormatActor(
+        [UbiHeaders.Actor] = UbiHeaderFormat.FormatActor(
             new Actor.Person(Guid.Parse("44444444-4444-4444-8444-444444444444"))),
-        [UbiHeaders.ContractVersion] = UbiHeaderValues.FormatContractVersion(1),
-        [UbiHeaders.RequestHash] = UbiHeaderValues.FormatRequestHash(
+        [UbiHeaders.ContractVersion] = UbiHeaderFormat.FormatContractVersion(1),
+        [UbiHeaders.RequestHash] = UbiHeaderFormat.FormatRequestHash(
             SHA256.HashData(Encoding.UTF8.GetBytes("""{"reason":"Stolen"}"""))),
     };
 
@@ -43,31 +43,31 @@ public class GoldenSampleTests
     {
         var headers = Sample("headers.v1.json");
 
-        Assert.True(UbiHeaderValues.TryParseId(headers[UbiHeaders.MessageId], out _));
-        Assert.True(UbiHeaderValues.TryParseId(headers[UbiHeaders.CorrelationId], out _));
-        Assert.True(UbiHeaderValues.TryParseId(headers[UbiHeaders.CausationId], out _));
-        Assert.True(UbiHeaderValues.TryParseReceivedAt(headers[UbiHeaders.ReceivedAt], out var receivedAt));
-        Assert.True(UbiHeaderValues.TryParseActor(headers[UbiHeaders.Actor], out var actor));
-        Assert.True(UbiHeaderValues.TryParseContractVersion(headers[UbiHeaders.ContractVersion], out var version));
-        Assert.True(UbiHeaderValues.TryParseRequestHash(headers[UbiHeaders.RequestHash], out var hash));
+        Assert.True(UbiHeaderFormat.TryParseId(headers[UbiHeaders.MessageId], out _));
+        Assert.True(UbiHeaderFormat.TryParseId(headers[UbiHeaders.CorrelationId], out _));
+        Assert.True(UbiHeaderFormat.TryParseId(headers[UbiHeaders.CausationId], out _));
+        Assert.True(UbiHeaderFormat.TryParseReceivedAt(headers[UbiHeaders.ReceivedAt], out var receivedAt));
+        Assert.True(UbiHeaderFormat.TryParseActor(headers[UbiHeaders.Actor], out var actor));
+        Assert.True(UbiHeaderFormat.TryParseContractVersion(headers[UbiHeaders.ContractVersion], out var version));
+        Assert.True(UbiHeaderFormat.TryParseRequestHash(headers[UbiHeaders.RequestHash], out var hash));
 
-        Assert.Equal(FixedMessage[UbiHeaders.ReceivedAt], UbiHeaderValues.FormatReceivedAt(receivedAt));
-        Assert.Equal(FixedMessage[UbiHeaders.Actor], UbiHeaderValues.FormatActor(actor));
+        Assert.Equal(FixedMessage[UbiHeaders.ReceivedAt], UbiHeaderFormat.FormatReceivedAt(receivedAt));
+        Assert.Equal(FixedMessage[UbiHeaders.Actor], UbiHeaderFormat.FormatActor(actor));
         Assert.Equal(1, version);
-        Assert.Equal(FixedMessage[UbiHeaders.RequestHash], UbiHeaderValues.FormatRequestHash(hash));
+        Assert.Equal(FixedMessage[UbiHeaders.RequestHash], UbiHeaderFormat.FormatRequestHash(hash));
     }
 
     [Fact]
     public void Every_actor_kind_gives_exactly_its_committed_string() =>
         Assert.Equal(
             Sample("actors.v1.json"),
-            FixedActors.ToDictionary(pair => pair.Key, pair => UbiHeaderValues.FormatActor(pair.Value)));
+            FixedActors.ToDictionary(pair => pair.Key, pair => UbiHeaderFormat.FormatActor(pair.Value)));
 
     [Fact]
     public void Every_committed_actor_string_gives_its_actor_back() =>
         Assert.All(Sample("actors.v1.json"), pair =>
         {
-            Assert.True(UbiHeaderValues.TryParseActor(pair.Value, out var actor));
+            Assert.True(UbiHeaderFormat.TryParseActor(pair.Value, out var actor));
             Assert.Equal(FixedActors[pair.Key], actor);
         });
 

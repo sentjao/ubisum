@@ -2,7 +2,7 @@ namespace Ubisum.Kernel.Wire;
 
 /// <summary>
 /// Who did it (Kernel spec 2.3). A closed hierarchy: the kind is the runtime type, so a system actor has no
-/// <c>Id</c> and every other kind has one. Its wire form is <see cref="UbiHeaderValues.FormatActor"/>.
+/// <c>Id</c> and every other kind has one. Its wire form is <see cref="UbiHeaderFormat.FormatActor"/>.
 /// </summary>
 public abstract record Actor
 {
