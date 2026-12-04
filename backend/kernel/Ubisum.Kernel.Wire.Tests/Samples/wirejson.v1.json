@@ -1,0 +1,1 @@
+{"id":"11111111-1111-4111-8111-111111111111","text":"Shalom, \u05E9\u05DC\u05D5\u05DD","missing":null,"count":42,"big":9007199254740993,"amount":12.50,"flag":true,"at":"2026-12-04T12:00:00.123+00:00","reason":"falseAlarm","renamed":"lost-and-found","noReason":null,"reasons":["stolen","falseAlarm"],"nested":{"name":"inner","reason":"stolen"},"counts":{"stolen":2}}
