@@ -20,7 +20,11 @@ public abstract record Actor
     public sealed record Device(Guid Id) : Actor;
 
     /// <summary>A first sign-in with no person yet; its <c>Id</c> is the UUIDv5 of issuer and UID (2.5).</summary>
-    public sealed record Login(Guid Id) : Actor;
+    public sealed record Login(Guid Id) : Actor
+    {
+        /// <summary>The login of a validated token's issuer and UID — never the UID itself.</summary>
+        public static Login Of(string issuer, string uid) => new(Ids.FirstSignIn(issuer, uid));
+    }
 
     /// <summary>Timer fires and periodic jobs (the runner). One instance, no <c>Id</c>.</summary>
     public sealed record System : Actor
