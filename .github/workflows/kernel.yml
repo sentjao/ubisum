@@ -43,6 +43,7 @@ jobs:
         # One line per package: its project and its tests (Kernel spec 1.5 item 3).
         package:
           - Ubisum.Kernel.Annotations
+          - Ubisum.Kernel.Wire
     defaults:
       run:
         working-directory: backend/kernel
@@ -91,6 +92,29 @@ jobs:
           name: package-${{ matrix.package }}
           path: artifacts/*.nupkg
           if-no-files-found: error
+
+  samples:
+    # The golden samples are never edited (Kernel spec 1.4 item 1, HLD 14.9): a PR may add a file under a Samples/
+    # folder, never modify, delete or rename one. A test alone passes when the code and its sample change together.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: No golden sample modified or deleted
+        run: |
+          set -euo pipefail
+          changed=$(git diff --name-status --no-renames "origin/${{ github.base_ref }}...HEAD" \
+            -- ':(glob)backend/kernel/**/Samples/**' | grep -v '^A' || true)
+          if [ -n "$changed" ]; then
+            echo "::error::A golden sample is never edited or deleted - add a new one beside it (Kernel spec 1.4):"
+            echo "$changed"
+            exit 1
+          fi
+          echo "No golden sample modified or deleted."
 
   publish:
     # Only from main, after every package is green; only this job may write to the feed.

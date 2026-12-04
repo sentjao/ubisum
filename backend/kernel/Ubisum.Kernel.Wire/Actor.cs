@@ -1,0 +1,34 @@
+namespace Ubisum.Kernel.Wire;
+
+/// <summary>
+/// Who did it (Kernel spec 2.3). A closed hierarchy: the kind is the runtime type, so a system actor has no
+/// <c>Id</c> and every other kind has one. Its wire form is <see cref="UbiHeaderValues.FormatActor"/>.
+/// </summary>
+public abstract record Actor
+{
+    private Actor()
+    {
+    }
+
+    /// <summary>An owner or a member, from the validated Firebase token (the App API).</summary>
+    public sealed record Person(Guid Id) : Actor;
+
+    /// <summary>Our staff, from Entra (the admin web).</summary>
+    public sealed record Staff(Guid Id) : Actor;
+
+    /// <summary>A tracker, from the verified batch's <c>kid</c> (the Gateway).</summary>
+    public sealed record Device(Guid Id) : Actor;
+
+    /// <summary>A first sign-in with no person yet; its <c>Id</c> is the UUIDv5 of issuer and UID (2.5).</summary>
+    public sealed record Login(Guid Id) : Actor;
+
+    /// <summary>Timer fires and periodic jobs (the runner). One instance, no <c>Id</c>.</summary>
+    public sealed record System : Actor
+    {
+        public static readonly System Instance = new();
+
+        private System()
+        {
+        }
+    }
+}

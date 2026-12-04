@@ -1,0 +1,9 @@
+{
+  "ubi-message-id": "11111111-1111-4111-8111-111111111111",
+  "ubi-correlation-id": "22222222-2222-4222-8222-222222222222",
+  "ubi-causation-id": "33333333-3333-4333-8333-333333333333",
+  "ubi-received-at": "2026-12-03T12:00:00.123Z",
+  "ubi-actor": "person:44444444-4444-4444-8444-444444444444",
+  "ubi-contract-version": "1",
+  "ubi-request-hash": "45c7b146444ff713dadf9f6c9c26bd2bd30a997c6b6ef799c7bf402b24f23849"
+}
