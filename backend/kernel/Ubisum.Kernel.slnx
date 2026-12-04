@@ -1,4 +1,6 @@
 <Solution>
   <Project Path="Ubisum.Kernel.Annotations.Tests/Ubisum.Kernel.Annotations.Tests.csproj" />
   <Project Path="Ubisum.Kernel.Annotations/Ubisum.Kernel.Annotations.csproj" />
+  <Project Path="Ubisum.Kernel.Wire.Tests/Ubisum.Kernel.Wire.Tests.csproj" />
+  <Project Path="Ubisum.Kernel.Wire/Ubisum.Kernel.Wire.csproj" />
 </Solution>
