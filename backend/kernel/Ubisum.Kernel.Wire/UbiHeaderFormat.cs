@@ -8,7 +8,7 @@ namespace Ubisum.Kernel.Wire;
 /// only the canonical form — exactly what its <c>Format</c> writes — and nothing is guessed: a malformed header is our
 /// caller's bug (2.2), answered with 400 on HTTP.
 /// </summary>
-public static class UbiHeaderValues
+public static class UbiHeaderFormat
 {
     private const string ReceivedAtFormat = "yyyy-MM-dd'T'HH:mm:ss.fff'Z'";
     private const int RequestHashLength = 32;
