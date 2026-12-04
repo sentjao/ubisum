@@ -1,0 +1,148 @@
+{
+  "namespaces": {
+    "deviceBatch": "b194750e-059b-4f0f-ac35-46eea3f4c6a9",
+    "deviceItem": "80d4bafc-1a0b-44d9-bdf2-ea37375f0e93",
+    "deviceFacts": "d28340a5-b5a2-4564-9f9b-e017799e8f8a",
+    "ownerAction": "bd8b63ad-3321-4c0a-bbb4-a55db8cfb898",
+    "firstSignIn": "51035e33-6824-4e29-9d10-318e8c039830",
+    "timerFire": "7038c038-28ba-4658-84a0-90a96664a03c",
+    "derived": "37a911a6-275b-49ec-a047-c42b09552ab5"
+  },
+  "vectors": [
+    {
+      "kind": "deviceBatch",
+      "parts": [
+        "3f2a9c1e-7b4d-4e8a-9c21-5d6f0a1b2c3d",
+        "1042"
+      ],
+      "id": "5e5affd9-7269-5c7a-88b9-fae1795b7a90"
+    },
+    {
+      "kind": "deviceBatch",
+      "parts": [
+        "3f2a9c1e-7b4d-4e8a-9c21-5d6f0a1b2c3d",
+        "4294967295"
+      ],
+      "id": "f2a4c7fe-8e5a-5f3b-a475-ccb5d818488b"
+    },
+    {
+      "kind": "deviceItem",
+      "parts": [
+        "3f2a9c1e-7b4d-4e8a-9c21-5d6f0a1b2c3d",
+        "1"
+      ],
+      "id": "35c5e368-b08f-5bd5-ba3a-e8a4fc4f3dd3"
+    },
+    {
+      "kind": "deviceItem",
+      "parts": [
+        "3f2a9c1e-7b4d-4e8a-9c21-5d6f0a1b2c3d",
+        "7781"
+      ],
+      "id": "8ca3cacb-011c-5401-a9e5-1f664188af0d"
+    },
+    {
+      "kind": "deviceFacts",
+      "parts": [
+        "3f2a9c1e-7b4d-4e8a-9c21-5d6f0a1b2c3d",
+        "1042",
+        "evidence-facts",
+        "13"
+      ],
+      "id": "633730fb-e891-5b69-811c-e5baa3909a20"
+    },
+    {
+      "kind": "deviceFacts",
+      "parts": [
+        "3f2a9c1e-7b4d-4e8a-9c21-5d6f0a1b2c3d",
+        "1042",
+        "incident-facts",
+        ""
+      ],
+      "id": "08ebe0db-fc8d-5ffb-b5d5-b623fdcaaf01"
+    },
+    {
+      "kind": "ownerAction",
+      "parts": [
+        "44444444-4444-4444-8444-444444444444",
+        "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+      ],
+      "id": "edbc7aca-ea3d-5cd7-aa44-7956a3350e92"
+    },
+    {
+      "kind": "ownerAction",
+      "parts": [
+        "44444444-4444-4444-8444-444444444444",
+        "מפתח\\|1"
+      ],
+      "id": "6d0a726d-91ad-5cc9-b3b1-0f1050d1cd32"
+    },
+    {
+      "kind": "firstSignIn",
+      "parts": [
+        "https://securetoken.google.com/ubisum",
+        "kZ3pQ9xY2bM4nR7tV1wA8cE5dF6g"
+      ],
+      "id": "3688bcc5-1a47-5a33-af49-f415e8b10e09"
+    },
+    {
+      "kind": "firstSignIn",
+      "parts": [
+        "a|b",
+        "c"
+      ],
+      "id": "fe9c34e0-c634-52cc-9bad-d82562e582b0"
+    },
+    {
+      "kind": "firstSignIn",
+      "parts": [
+        "a",
+        "b|c"
+      ],
+      "id": "adb47b00-8b4f-5827-bd3f-e028a397c54a"
+    },
+    {
+      "kind": "firstSignIn",
+      "parts": [
+        "x\\",
+        "|y"
+      ],
+      "id": "42077255-26a0-503b-aea9-8385e402723b"
+    },
+    {
+      "kind": "firstSignIn",
+      "parts": [
+        "x|\\",
+        "y"
+      ],
+      "id": "bd144c5d-3b28-53b0-acb4-8ca3118af125"
+    },
+    {
+      "kind": "timerFire",
+      "parts": [
+        "9b2e4c1a-5d3f-4a7b-8c6e-0f1d2a3b4c5d"
+      ],
+      "id": "7ee1950f-1729-5e7f-813f-1128bce7bb6c"
+    },
+    {
+      "kind": "derived",
+      "parts": [
+        "11111111-1111-4111-8111-111111111111",
+        "incident",
+        "Ubisum.Incident.Contracts.IncidentOpened",
+        "0"
+      ],
+      "id": "d4221e18-f0e4-522c-a4c6-439cb1966332"
+    },
+    {
+      "kind": "derived",
+      "parts": [
+        "11111111-1111-4111-8111-111111111111",
+        "incident",
+        "parked",
+        "1"
+      ],
+      "id": "442f0e3d-41c1-5af3-a97e-c4bbb1711bb8"
+    }
+  ]
+}
