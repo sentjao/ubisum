@@ -89,10 +89,32 @@ public class WireJsonTests
     }
 
     [Fact]
-    public void Non_ASCII_is_escaped() =>
-        Assert.Equal(
-            "{\"name\":\"\\u05E9\\u05DC\\u05D5\\u05DD\",\"reason\":null}",
-            JsonSerializer.Serialize(new SampleNested { Name = "שלום" }, WireJson.Options));
+    public void The_letters_of_every_language_are_written_as_they_are() =>
+        Assert.Equal("\"Shalom, שלום, привет\"", Write("Shalom, שלום, привет"));
+
+    [Fact]
+    public void HTML_sensitive_characters_are_escaped() =>
+        Assert.Equal("\"\\u003C/b\\u003E\\u0026\\u0027\\u002B\\u0060\"", Write("</b>&'+`"));
+
+    [Fact]
+    public void A_line_break_is_escaped() =>
+        Assert.Equal("\"a\\nb\\rc\\u2028d\\u2029\"", Write($"a\nb\rc{(char)0x2028}d{(char)0x2029}"));
+
+    [Theory]
+    [InlineData(0x061C)]
+    [InlineData(0x200E)]
+    [InlineData(0x200F)]
+    [InlineData(0x202A)]
+    [InlineData(0x202B)]
+    [InlineData(0x202C)]
+    [InlineData(0x202D)]
+    [InlineData(0x202E)]
+    [InlineData(0x2066)]
+    [InlineData(0x2067)]
+    [InlineData(0x2068)]
+    [InlineData(0x2069)]
+    public void A_bidi_control_is_escaped(int codePoint) =>
+        Assert.Equal($"\"rlo\\u{codePoint:X4}gnp.exe\"", Write($"rlo{(char)codePoint}gnp.exe"));
 
     [Fact]
     public void The_strict_options_refuse_an_unknown_field() =>
@@ -115,6 +137,8 @@ public class WireJsonTests
             JsonSerializer.Serialize(nested, WireJson.StrictForSamples));
     }
 
+    private static string Write(string value) => JsonSerializer.Serialize(value, WireJson.Options);
+
     private static void AssertWireSettings(JsonSerializerOptions options)
     {
         Assert.Same(JsonNamingPolicy.CamelCase, options.PropertyNamingPolicy);
@@ -128,7 +152,7 @@ public class WireJsonTests
         Assert.Equal(JsonCommentHandling.Disallow, options.ReadCommentHandling);
         Assert.False(options.AllowTrailingCommas);
         Assert.False(options.IncludeFields);
-        Assert.Null(options.Encoder);
+        Assert.Equal("ש\\u202E", options.Encoder?.Encode($"ש{(char)0x202E}"));
         Assert.Equal("TolerantEnumConverterFactory", options.Converters[0].GetType().Name);
     }
 }

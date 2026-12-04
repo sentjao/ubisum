@@ -37,6 +37,7 @@ public static class WireJson
         options.ReadCommentHandling = JsonCommentHandling.Disallow;
         options.AllowTrailingCommas = false;
         options.IncludeFields = false;
+        options.Encoder = WireJsonEncoder.Instance;
         PutEnumConverterFirst(options.Converters);
     }
 

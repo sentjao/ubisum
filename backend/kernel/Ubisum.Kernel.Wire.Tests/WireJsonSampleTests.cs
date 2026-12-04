@@ -12,7 +12,7 @@ public class WireJsonSampleTests
     private static readonly SampleMessage FixedMessage = new()
     {
         Id = Guid.Parse("11111111-1111-4111-8111-111111111111"),
-        Text = "Shalom, שלום",
+        Text = "Shalom, שלום, привет <&> " + (char)0x202E,
         Missing = null,
         Count = 42,
         Big = 9_007_199_254_740_993,
