@@ -76,6 +76,14 @@ public class TolerantEnumConverterTests
         Assert.Contains("\"ok\"", error.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void An_alias_is_refused_at_first_use()
+    {
+        var error = Assert.Throws<NotSupportedException>(() => JsonSerializer.Serialize(Alias.Current, WireJson.Options));
+
+        Assert.Contains("two members with the value", error.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("null", null)]
     [InlineData("\"stolen\"", Reason.Stolen)]
