@@ -7,7 +7,9 @@
   <!-- Packages only: a test project (IsPackable false) has no baseline to download. -->
   <PropertyGroup Condition="'$(IsPackable)' != 'false'">
     <EnablePackageValidation>true</EnablePackageValidation>
-    <PackageValidationBaselineVersion Condition="'$(KernelBaselineVersion)' != ''">$(KernelBaselineVersion)</PackageValidationBaselineVersion>
+    <!-- Only the package the baseline is for: a global property reaches every project restored with it, and every
+         Kernel project references the analyzer project (KernelBaselinePackage, from CI; empty by hand). -->
+    <PackageValidationBaselineVersion Condition="'$(KernelBaselineVersion)' != '' and ('$(KernelBaselinePackage)' == '' or '$(KernelBaselinePackage)' == '$(MSBuildProjectName)')">$(KernelBaselineVersion)</PackageValidationBaselineVersion>
     <RunPackageValidationDependsOn>$(RunPackageValidationDependsOn);KernelChooseStrictBaseline</RunPackageValidationDependsOn>
   </PropertyGroup>
 
