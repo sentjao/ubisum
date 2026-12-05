@@ -23,7 +23,20 @@ public class MessageIdTests
         Assert.Equal(Ids.DeviceBatch(Guid.Empty, 1), Ids.DeviceBatch(Guid.Empty, 1));
 
     [Fact]
-    public void Its_text_is_the_GUID_s_lowercase_D() =>
-        Assert.Equal("0f8fad5b-d9cb-469f-a165-70867728950e",
-            MessageId.Received(Guid.Parse("0F8FAD5B-D9CB-469F-A165-70867728950E")).ToString());
+    public void Its_text_crosses_unchanged()
+    {
+        Assert.True(MessageId.TryParse("0f8fad5b-d9cb-469f-a165-70867728950e", out var id));
+        Assert.Equal("0f8fad5b-d9cb-469f-a165-70867728950e", id.ToString());
+        Assert.Equal(Guid.Parse("0f8fad5b-d9cb-469f-a165-70867728950e"), id.Value);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("0F8FAD5B-D9CB-469F-A165-70867728950E")]
+    [InlineData("{0f8fad5b-d9cb-469f-a165-70867728950e}")]
+    [InlineData("0f8fad5bd9cb469fa16570867728950e")]
+    [InlineData(" 0f8fad5b-d9cb-469f-a165-70867728950e")]
+    public void Its_text_in_another_form_is_refused(string? value) =>
+        Assert.False(MessageId.TryParse(value, out _));
 }

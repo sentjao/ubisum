@@ -89,7 +89,7 @@ public class IdsTests
     [Fact]
     public void A_negative_ordinal_is_refused() =>
         Assert.Equal("ordinal",
-            Assert.Throws<ArgumentOutOfRangeException>(() => Ids.Derived(MessageId.Received(Guid.Empty), "incident", "T", -1)).ParamName);
+            Assert.Throws<ArgumentOutOfRangeException>(() => Ids.Derived(TestIds.Id("00000000-0000-0000-0000-000000000000"), "incident", "T", -1)).ParamName);
 
     [Fact]
     public void A_first_sign_in_s_login_is_its_computed_Id_not_the_UID()
@@ -109,7 +109,7 @@ public class IdsTests
         OriginKind.OwnerAction => Ids.OwnerAction(Guid.Parse(parts[0]), parts[1]),
         OriginKind.FirstSignIn => Ids.FirstSignIn(parts[0], parts[1]),
         OriginKind.TimerFire => Ids.TimerFire(Guid.Parse(parts[0])),
-        OriginKind.Derived => Ids.Derived(MessageId.Received(Guid.Parse(parts[0])), parts[1], parts[2], (int)Number(parts[3])),
+        OriginKind.Derived => Ids.Derived(TestIds.Id(parts[0]), parts[1], parts[2], (int)Number(parts[3])),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "No vector for this kind."),
     };
 
