@@ -22,27 +22,27 @@ public static class Ids
 
     /// <summary>A device batch, the root of its flows (4.10): device, <c>batchId</c>.</summary>
     public static Guid DeviceBatch(Guid deviceId, uint batchId) =>
-        Uuid5.Create(DeviceBatchNamespace, Name(Part(deviceId), Part(batchId)));
+        Uuid5.Create(DeviceBatchNamespace, BuildName(Canonical(deviceId), Canonical(batchId)));
 
     /// <summary>One item of a device batch: device, <c>seq</c> (never reset — HLD 6.8).</summary>
     public static Guid DeviceItem(Guid deviceId, uint seq) =>
-        Uuid5.Create(DeviceItemNamespace, Name(Part(deviceId), Part(seq)));
+        Uuid5.Create(DeviceItemNamespace, BuildName(Canonical(deviceId), Canonical(seq)));
 
     /// <summary>A batch's facts for one recipient (HLD 7.7): device, <c>batchId</c>, message type, group key (may be empty).</summary>
     public static Guid DeviceFacts(Guid deviceId, uint batchId, string type, string groupKey) =>
-        Uuid5.Create(DeviceFactsNamespace, Name(Part(deviceId), Part(batchId), Part(type), Part(groupKey)));
+        Uuid5.Create(DeviceFactsNamespace, BuildName(Canonical(deviceId), Canonical(batchId), Canonical(type), Canonical(groupKey)));
 
     /// <summary>An owner's tap: the person, the app's idempotency key — an input of the hash, never the <c>Id</c>.</summary>
     public static Guid OwnerAction(Guid personId, string key) =>
-        Uuid5.Create(OwnerActionNamespace, Name(Part(personId), Part(key)));
+        Uuid5.Create(OwnerActionNamespace, BuildName(Canonical(personId), Canonical(key)));
 
     /// <summary>A first sign-in (kernel review 1, item 16): the token's issuer and UID; two first requests get one <c>Id</c>.</summary>
     public static Guid FirstSignIn(string issuer, string uid) =>
-        Uuid5.Create(FirstSignInNamespace, Name(Part(issuer), Part(uid)));
+        Uuid5.Create(FirstSignInNamespace, BuildName(Canonical(issuer), Canonical(uid)));
 
     /// <summary>A timer's fire: the timer's <c>Id</c>, new at every setting (2.7).</summary>
     public static Guid TimerFire(Guid timerId) =>
-        Uuid5.Create(TimerFireNamespace, Name(Part(timerId)));
+        Uuid5.Create(TimerFireNamespace, BuildName(Canonical(timerId)));
 
     /// <summary>
     /// A message a decision emits (2.6): the input's <c>Id</c>, the emitting capability, the contract type's full name
@@ -50,7 +50,7 @@ public static class Ids
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="ordinal"/> is negative.</exception>
     public static Guid Derived(Guid inputId, string capability, string contractName, int ordinal) =>
-        Uuid5.Create(DerivedNamespace, Name(Part(inputId), Part(capability), Part(contractName), Part(ordinal)));
+        Uuid5.Create(DerivedNamespace, BuildName(Canonical(inputId), Canonical(capability), Canonical(contractName), Canonical(ordinal)));
 
     /// <summary>The namespace of a kind; for the tests, which pin each one by the vectors.</summary>
     internal static Guid NamespaceOf(OriginKind kind) => kind switch
@@ -65,22 +65,22 @@ public static class Ids
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "This kind has no namespace."),
     };
 
-    private static string Name(params ReadOnlySpan<string> parts) => string.Join(Separator, parts);
+    private static string BuildName(params ReadOnlySpan<string> parts) => string.Join(Separator, parts);
 
     /// <summary>A GUID: the <c>D</c> format, lower case.</summary>
-    private static string Part(Guid value) => value.ToString("D");
+    private static string Canonical(Guid value) => value.ToString("D");
 
     /// <summary>A number: decimal, without leading zeros.</summary>
-    private static string Part(uint value) => value.ToString(CultureInfo.InvariantCulture);
+    private static string Canonical(uint value) => value.ToString(CultureInfo.InvariantCulture);
 
-    private static string Part(int ordinal, [CallerArgumentExpression(nameof(ordinal))] string? parameter = null)
+    private static string Canonical(int ordinal, [CallerArgumentExpression(nameof(ordinal))] string? parameter = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(ordinal, parameter);
         return ordinal.ToString(CultureInfo.InvariantCulture);
     }
 
     /// <summary>A string: as is, first <c>\</c> → <c>\\</c>, then <c>|</c> → <c>\|</c> — every name reads back one way.</summary>
-    private static string Part(string value, [CallerArgumentExpression(nameof(value))] string? parameter = null)
+    private static string Canonical(string value, [CallerArgumentExpression(nameof(value))] string? parameter = null)
     {
         ArgumentNullException.ThrowIfNull(value, parameter);
         return value.Replace(@"\", @"\\", StringComparison.Ordinal).Replace("|", @"\|", StringComparison.Ordinal);
