@@ -58,6 +58,23 @@ public class JsonAnalyzerTests : AnalyzerTests<JsonAnalyzer>
             Error(3, "JsonSerializer.Deserialize without options"),
             Error(4, "JsonSerializer.Serialize without options"));
 
+    /// <summary>A LINQ callback (the author, 05.12: "also if it's a callback in Linq").</summary>
+    [Fact]
+    public Task A_LINQ_callback_is_refused() =>
+        Verify("""
+            using System.Collections.Generic;
+            using System.Linq;
+            using System.Text.Json;
+
+            class C
+            {
+                IEnumerable<string> Lambda(IEnumerable<int> values) => values.Select(v => {|#0:JsonSerializer.Serialize(v)|});
+                IEnumerable<string> Query(IEnumerable<int> values) => from v in values select {|#1:JsonSerializer.Serialize(v)|};
+            }
+            """,
+            Error(0, "JsonSerializer.Serialize without options"),
+            Error(1, "JsonSerializer.Serialize without options"));
+
     [Fact]
     public Task A_call_with_given_options_passes() =>
         Verify("""

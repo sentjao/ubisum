@@ -31,14 +31,15 @@ public sealed class GuidBytesAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        start.RegisterOperationAction(c => ReportToBytes(c, guid), OperationKind.Invocation);
+        start.RegisterOperationAction(
+            c => ReportToBytes(c, guid), OperationKind.Invocation, OperationKind.MethodReference);
         start.RegisterOperationAction(c => ReportFromBytes(c, guid), OperationKind.ObjectCreation);
     }
 
     /// <summary><c>ToByteArray()</c>, <c>ToByteArray(bool)</c>, <c>TryWriteBytes(Span&lt;byte&gt;)</c>, <c>TryWriteBytes(Span&lt;byte&gt;, bool, out int)</c>.</summary>
     private static void ReportToBytes(OperationAnalysisContext context, INamedTypeSymbol guid)
     {
-        var method = ((IInvocationOperation)context.Operation).TargetMethod;
+        var method = MethodOperations.MethodOf(context.Operation);
         if (Same(method.ContainingType, guid) && method.Name is "ToByteArray" or "TryWriteBytes")
         {
             Report(context, $"Guid.{method.Name}{Parameters(method)}");

@@ -24,6 +24,30 @@ public class FromStorageAnalyzerTests : AnalyzerTests<FromStorageAnalyzer>
     public Task A_contract_is_refused() =>
         VerifyIn("Ubisum.DeviceConnectivity.Contracts", Code, Error(0));
 
+    /// <summary>A LINQ callback in every form (the author, 05.12: "also if it's a callback in Linq").</summary>
+    [Fact]
+    public Task A_LINQ_callback_is_refused_in_every_form() =>
+        Verify("""
+            using System;
+            using System.Collections.Generic;
+            using System.Linq;
+            using Ubisum.Kernel.Wire;
+
+            class C
+            {
+                IEnumerable<MessageId> Group(IEnumerable<Guid> stored) => stored.Select({|#0:MessageId.FromStorage|});
+                IEnumerable<MessageId> Lambda(IEnumerable<Guid> stored) => stored.Select(g => {|#1:MessageId.FromStorage(g)|});
+                IEnumerable<MessageId> Query(IEnumerable<Guid> stored) => from g in stored select {|#2:MessageId.FromStorage(g)|};
+                IQueryable<MessageId> Expression(IQueryable<Guid> stored) => stored.Select(g => {|#3:MessageId.FromStorage(g)|});
+                Func<Guid, MessageId> Delegate() => {|#4:MessageId.FromStorage|};
+            }
+            """,
+            Error(0),
+            Error(1),
+            Error(2),
+            Error(3),
+            Error(4));
+
     [Theory]
     [InlineData("Ubisum.Kernel.Wire")]
     [InlineData("Ubisum.Kernel.Orleans")]

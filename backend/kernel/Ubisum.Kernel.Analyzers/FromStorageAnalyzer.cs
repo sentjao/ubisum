@@ -33,19 +33,20 @@ public sealed class FromStorageAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        start.RegisterOperationAction(c => ReportFromStorage(c, messageId), OperationKind.Invocation);
+        start.RegisterOperationAction(
+            c => ReportFromStorage(c, messageId), OperationKind.Invocation, OperationKind.MethodReference);
     }
 
     private static bool IsKernel(Compilation compilation) =>
         compilation.AssemblyName?.StartsWith(KernelAssemblies, StringComparison.Ordinal) == true;
 
+    /// <summary>A call <c>MessageId.FromStorage(g)</c>, or the method group in <c>guids.Select(MessageId.FromStorage)</c>.</summary>
     private static void ReportFromStorage(OperationAnalysisContext context, INamedTypeSymbol messageId)
     {
-        var method = ((IInvocationOperation)context.Operation).TargetMethod;
+        var method = MethodOperations.MethodOf(context.Operation);
         if (SymbolEqualityComparer.Default.Equals(method.ContainingType, messageId) && method.Name == "FromStorage")
         {
             context.ReportDiagnostic(
                 Diagnostic.Create(WireDiagnostics.FromStorageOutsideKernel, context.Operation.Syntax.GetLocation()));
         }
-    }
-}
+    }}
