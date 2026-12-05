@@ -14,4 +14,13 @@
   <ItemGroup Condition="'$(IsPackable)' != 'false'">
     <PackageReference Include="Nerdbank.GitVersioning" PrivateAssets="all" />
   </ItemGroup>
+
+  <!-- The Kernel's architecture rules (Kernel spec 7.4) check every Kernel project as it builds: inside backend/kernel
+       by a project reference, so that a PR checks itself without waiting for a publish; never a package dependency
+       (PrivateAssets). Ubisum.Kernel.Wire is exempt inside the analyzer (1.4 item 2), not here. Not the analyzer itself,
+       nor its tests, whose code holds the violations as text. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'Ubisum.Kernel.Analyzers' and '$(MSBuildProjectName)' != 'Ubisum.Kernel.Analyzers.Tests'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)Ubisum.Kernel.Analyzers\Ubisum.Kernel.Analyzers.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
 </Project>

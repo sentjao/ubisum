@@ -73,5 +73,5 @@ public class GoldenSampleTests
 
     private static Dictionary<string, string> Sample(string file) =>
         JsonSerializer.Deserialize<Dictionary<string, string>>(
-            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Samples", file)))!;
+            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Samples", file)), WireJson.StrictForSamples)!;
 }
