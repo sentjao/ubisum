@@ -76,6 +76,16 @@ public class IdsTests
             Assert.Throws<ArgumentNullException>(() => Ids.DeviceFacts(Guid.Empty, 1, null!, "")).ParamName);
     }
 
+    [Theory]
+    [InlineData("", "uid", "issuer")]
+    [InlineData("issuer", "", "uid")]
+    public void A_first_sign_in_with_an_empty_issuer_or_UID_is_refused(string issuer, string uid, string refused) =>
+        Assert.Equal(refused, Assert.Throws<ArgumentException>(() => Ids.FirstSignIn(issuer, uid)).ParamName);
+
+    [Fact]
+    public void A_login_with_an_empty_UID_is_refused() =>
+        Assert.Equal("uid", Assert.Throws<ArgumentException>(() => Actor.Login.Of("issuer", "")).ParamName);
+
     [Fact]
     public void A_negative_ordinal_is_refused() =>
         Assert.Equal("ordinal",
