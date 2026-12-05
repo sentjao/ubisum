@@ -52,6 +52,7 @@ public class MessageIdTests
     [InlineData("{0f8fad5b-d9cb-469f-a165-70867728950e}")]
     [InlineData("0f8fad5bd9cb469fa16570867728950e")]
     [InlineData(" 0f8fad5b-d9cb-469f-a165-70867728950e")]
+    [InlineData("00000000-0000-0000-0000-000000000000")]
     public void Its_text_in_another_form_is_refused(string? value) =>
         Assert.False(MessageId.TryParse(value, out _));
 }
