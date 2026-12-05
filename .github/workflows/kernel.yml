@@ -78,6 +78,7 @@ jobs:
         run: >
           dotnet restore ${{ matrix.package }}.Tests --locked-mode
           -p:KernelBaselineVersion=${{ steps.baseline.outputs.version }}
+          -p:KernelBaselinePackage=${{ matrix.package }}
 
       - name: Build (warnings as errors)
         run: dotnet build ${{ matrix.package }}.Tests --no-restore -c Release
@@ -89,6 +90,7 @@ jobs:
         run: >
           dotnet pack ${{ matrix.package }} --no-build -c Release --output ../../artifacts
           -p:KernelBaselineVersion=${{ steps.baseline.outputs.version }}
+          -p:KernelBaselinePackage=${{ matrix.package }}
 
       - uses: actions/upload-artifact@v7
         with:
