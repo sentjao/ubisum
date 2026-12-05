@@ -6,9 +6,9 @@ namespace Ubisum.Kernel.Wire;
 
 /// <summary>
 /// A message's <c>Id</c> (Kernel spec 2.4): always computed by the server — a UUIDv5 of <see cref="Ids"/>, or one
-/// parsed from its text, taken as is. No public way from a <see cref="Guid"/>, so a <c>Guid.NewGuid()</c> cannot
-/// become an <c>Id</c> by mistake (the compiler first, 7.4): a repeat must get the same <c>Id</c>, or it is not
-/// recognised as a duplicate.
+/// parsed from its text, taken as is. From a <see cref="Guid"/> only by <see cref="FromStorage"/>, which an analyzer
+/// allows only in the Kernel's own assemblies; so a <c>Guid.NewGuid()</c> cannot become an <c>Id</c> by mistake (the
+/// compiler first, 7.4): a repeat must get the same <c>Id</c>, or it is not recognised as a duplicate.
 /// </summary>
 public sealed record MessageId
 {
@@ -34,6 +34,16 @@ public sealed record MessageId
             : null;
         return id is not null;
     }
+
+    /// <summary>
+    /// An <c>Id</c> the Kernel itself stored as a GUID — the Orleans surrogate, a pending input's <c>parent_id</c>
+    /// (2.4). Allowed only in the Kernel's own assemblies, <c>Ubisum.Kernel.*</c>: an analyzer rule (1.4 item 2).
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="value"/> is empty — never a stored <c>Id</c>, only our bug.</exception>
+    public static MessageId FromStorage(Guid value) =>
+        value != Guid.Empty
+            ? new MessageId(value)
+            : throw new ArgumentException("A stored Id is never empty.", nameof(value));
 
     /// <summary>UUIDv5 by RFC 9562 of a namespace and a name (2.5) — only <see cref="Ids"/> calls it.</summary>
     internal static MessageId Create(Guid @namespace, string name) => new(Uuid5(@namespace, name));
