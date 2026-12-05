@@ -11,7 +11,7 @@ namespace Ubisum.Kernel.Wire.Tests;
 public class GuidBytesExtensionsTests
 {
     private static readonly KidGuidVector Vector = JsonSerializer.Deserialize<KidGuidVector>(
-        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "DeviceVectors", "kid-guid.json")))!;
+        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "DeviceVectors", "kid-guid.json")), WireJson.Options)!;
 
     [Fact]
     public void A_GUID_gives_the_wire_bytes_of_the_shared_vector() =>
@@ -21,9 +21,11 @@ public class GuidBytesExtensionsTests
     public void The_wire_bytes_of_the_shared_vector_give_the_GUID() =>
         Assert.Equal(Guid.Parse(Vector.Text), Convert.FromHexString(Vector.WireRfc9562).ToBigEndianGuid());
 
+#pragma warning disable UBI0003 // Microsoft's layout on purpose: the shared vector's wrong bytes (Kernel spec 2.9)
     [Fact]
     public void Microsoft_s_layout_is_the_vector_s_wrong_one() =>
         Assert.Equal(Vector.DotnetToByteArrayWrong, Convert.ToHexStringLower(Guid.Parse(Vector.Text).ToByteArray()));
+#pragma warning restore UBI0003
 
     [Fact]
     public void A_protobuf_like_span_gives_the_same_GUID()

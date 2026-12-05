@@ -17,7 +17,9 @@ public class WireJsonTests
     [InlineData(JsonSerializerDefaults.Web)]
     public void Apply_gives_a_library_s_options_every_setting(JsonSerializerDefaults defaults)
     {
+#pragma warning disable UBI0001 // a library's own options, as a library makes them: what Apply is tested on (Kernel spec 6.4)
         var options = new JsonSerializerOptions(defaults);
+#pragma warning restore UBI0001
 
         WireJson.Apply(options);
 
@@ -27,7 +29,9 @@ public class WireJsonTests
     [Fact]
     public void Apply_puts_the_enum_converter_before_a_library_s_own()
     {
+#pragma warning disable UBI0001 // a library's own options, as a library makes them: what Apply is tested on (Kernel spec 6.4)
         var options = new JsonSerializerOptions { Converters = { new JsonStringEnumConverter() } };
+#pragma warning restore UBI0001
 
         WireJson.Apply(options);
 
@@ -38,7 +42,9 @@ public class WireJsonTests
     [Fact]
     public void Apply_twice_keeps_one_enum_converter()
     {
+#pragma warning disable UBI0001 // a library's own options, as a library makes them: what Apply is tested on (Kernel spec 6.4)
         var options = new JsonSerializerOptions();
+#pragma warning restore UBI0001
 
         WireJson.Apply(options);
         WireJson.Apply(options);
