@@ -10,6 +10,7 @@ on:
       - 'backend/kernel/**'
       - 'backend/build/**'
       - 'backend/.editorconfig'
+      - 'contracts/device/samples/protocol/v1/vectors/kid-guid.json'
       - '.github/workflows/kernel.yml'
   push:
     branches: [main]
@@ -17,6 +18,7 @@ on:
       - 'backend/kernel/**'
       - 'backend/build/**'
       - 'backend/.editorconfig'
+      - 'contracts/device/samples/protocol/v1/vectors/kid-guid.json'
       - '.github/workflows/kernel.yml'
   workflow_dispatch:
 

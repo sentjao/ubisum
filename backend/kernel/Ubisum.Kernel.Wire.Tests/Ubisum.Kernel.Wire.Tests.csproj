@@ -21,6 +21,9 @@
 
   <ItemGroup>
     <None Include="Samples\**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The vector shared with the firmware (Kernel spec 2.9), linked, never copied: the contract holds the one file. -->
+    <None Include="..\..\..\contracts\device\samples\protocol\v1\vectors\kid-guid.json"
+          Link="DeviceVectors\kid-guid.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
