@@ -11,5 +11,14 @@
          every packable project in Directory.Build.props. -->
     <PackageVersion Include="Nerdbank.GitVersioning" Version="3.10.94" />
     <PackageVersion Include="xunit.v3" Version="4.0.3" />
+    <!-- The analyzers (Kernel spec 7.4). An analyzer loads only in a compiler at least as new as the Roslyn it was
+         built against, so the oldest that has what the rules use: 4.14 (Visual Studio 17.14, SDK 9.0.300), while
+         SDK 10.0.401 ships 5.9 - every .NET 10 SDK, Rider and Visual Studio load it. The tests use the same. -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="4.14.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Analyzer.Testing" Version="1.1.4" />
+    <!-- Pinned transitive: the testing library's NuGet.Packaging brings 9.0.6, refused by NuGet's audit (CVE-2026-84008,
+         CVE-2026-70162; fixed in 9.0.21 and 10.0.13). Only the analyzers' tests have it. -->
+    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
   </ItemGroup>
 </Project>

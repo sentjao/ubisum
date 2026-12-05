@@ -44,6 +44,7 @@ jobs:
       matrix:
         # One line per package: its project and its tests (Kernel spec 1.5 item 3).
         package:
+          - Ubisum.Kernel.Analyzers
           - Ubisum.Kernel.Annotations
           - Ubisum.Kernel.Wire
     defaults:
