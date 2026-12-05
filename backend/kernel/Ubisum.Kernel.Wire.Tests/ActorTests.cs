@@ -1,3 +1,5 @@
+using System.Reflection;
+
 namespace Ubisum.Kernel.Wire.Tests;
 
 /// <summary>
@@ -53,8 +55,24 @@ public class ActorTests
         Assert.NotEqual<Actor>(new Actor.Person(SomeId), new Actor.Staff(SomeId));
     }
 
+    [Fact]
+    public void A_login_has_no_public_constructor() =>
+        Assert.Empty(typeof(Actor.Login).GetConstructors(BindingFlags.Public | BindingFlags.Instance));
+
+    [Fact]
+    public void A_login_is_made_publicly_only_from_issuer_and_UID() =>
+        Assert.Equal(
+            [nameof(Actor.Login.Of)],
+            typeof(Actor.Login).GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .Where(method => method.ReturnType == typeof(Actor.Login))
+                .Select(method => method.Name));
+
+    [Fact]
+    public void A_login_s_Id_has_no_setter_so_with_cannot_replace_it() =>
+        Assert.Null(typeof(Actor.Login).GetProperty(nameof(Actor.Login.Id))!.SetMethod);
+
     private static Actor Sample(Type kind) =>
-        kind == typeof(Actor.System)
-            ? Actor.System.Instance
-            : (Actor)Activator.CreateInstance(kind, SomeId)!;
+        kind == typeof(Actor.System) ? Actor.System.Instance
+        : kind == typeof(Actor.Login) ? Actor.Login.Received(SomeId)
+        : (Actor)Activator.CreateInstance(kind, SomeId)!;
 }
