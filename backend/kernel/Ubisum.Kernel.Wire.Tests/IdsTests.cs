@@ -89,7 +89,7 @@ public class IdsTests
     [Fact]
     public void A_negative_ordinal_is_refused() =>
         Assert.Equal("ordinal",
-            Assert.Throws<ArgumentOutOfRangeException>(() => Ids.Derived(TestIds.Id("00000000-0000-0000-0000-000000000000"), "incident", "T", -1)).ParamName);
+            Assert.Throws<ArgumentOutOfRangeException>(() => Ids.Derived(TestIds.Id("0f8fad5b-d9cb-469f-a165-70867728950e"), "incident", "T", -1)).ParamName);
 
     [Fact]
     public void A_first_sign_in_s_login_is_its_computed_Id_not_the_UID()

@@ -25,11 +25,13 @@ public sealed record MessageId
 
     /// <summary>
     /// An <c>Id</c> from its text — only the canonical form <see cref="ToString"/> writes, nothing guessed: a
-    /// received <c>Id</c> is taken as is.
+    /// received <c>Id</c> is taken as is. The empty GUID is refused: never a message's <c>Id</c> (2.2).
     /// </summary>
     public static bool TryParse([NotNullWhen(true)] string? value, [NotNullWhen(true)] out MessageId? id)
     {
-        id = Guid.TryParseExact(value, TextFormat, out var guid) && guid.ToString(TextFormat) == value
+        id = Guid.TryParseExact(value, TextFormat, out var guid)
+             && guid != Guid.Empty
+             && guid.ToString(TextFormat) == value
             ? new MessageId(guid)
             : null;
         return id is not null;
