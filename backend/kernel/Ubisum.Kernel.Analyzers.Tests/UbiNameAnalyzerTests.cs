@@ -16,13 +16,15 @@ public class UbiNameAnalyzerTests : AnalyzerTests<UbiNameAnalyzer>
                 string Raw() => {|#2:"""ubi-actor"""|};
                 System.ReadOnlySpan<byte> Utf8() => {|#3:"ubi-actor"u8|};
                 const string Prefix = {|#4:"ubi-"|};
+                string Escaped() => {|#5:"\u0075bi-actor"|};
             }
             """",
             Error(0, "ubi-actor"),
             Error(1, "ubi-actor"),
             Error(2, "ubi-actor"),
             Error(3, "ubi-actor"),
-            Error(4, "ubi-"));
+            Error(4, "ubi-"),
+            Error(5, "ubi-actor"));
 
     [Fact]
     public Task Any_case_is_refused() =>
