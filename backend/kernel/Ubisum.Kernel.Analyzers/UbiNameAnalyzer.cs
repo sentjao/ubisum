@@ -46,7 +46,8 @@ public sealed class UbiNameAnalyzer : DiagnosticAnalyzer
     /// <summary><c>$"ubi-{…}"</c>: the text before the first hole.</summary>
     private static void ReportInterpolatedString(SyntaxNodeAnalysisContext context)
     {
-        if (((InterpolatedStringExpressionSyntax)context.Node).Contents.FirstOrDefault() is InterpolatedStringTextSyntax text)
+        var interpolated = (InterpolatedStringExpressionSyntax)context.Node;
+        if (interpolated.Contents.FirstOrDefault() is InterpolatedStringTextSyntax text)
         {
             ReportIfUbiName(context, text.TextToken.ValueText);
         }
