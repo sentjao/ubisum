@@ -14,14 +14,11 @@ public static class UbiHeaderFormat
     private const int RequestHashLength = 32;
 
     /// <summary>A message's <c>Id</c> — <c>ubi-message-id</c>, <c>ubi-correlation-id</c>, <c>ubi-causation-id</c>.</summary>
-    public static string FormatId(MessageId id) => FormatGuid(id.Value);
+    public static string FormatId(MessageId id) => id.ToString();
 
     /// <summary>A received message's <c>Id</c>, taken as is.</summary>
-    public static bool TryParseId([NotNullWhen(true)] string? value, [NotNullWhen(true)] out MessageId? id)
-    {
-        id = TryParseGuid(value, out var guid) ? MessageId.Received(guid) : null;
-        return id is not null;
-    }
+    public static bool TryParseId([NotNullWhen(true)] string? value, [NotNullWhen(true)] out MessageId? id) =>
+        MessageId.TryParse(value, out id);
 
     /// <summary>
     /// ISO 8601 UTC with milliseconds. "Now" is truncated to milliseconds where it is taken (2.8), so a finer time

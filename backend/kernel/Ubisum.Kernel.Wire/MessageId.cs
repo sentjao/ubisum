@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -5,27 +6,37 @@ namespace Ubisum.Kernel.Wire;
 
 /// <summary>
 /// A message's <c>Id</c> (Kernel spec 2.4): always computed by the server — a UUIDv5 of <see cref="Ids"/>, or one
-/// received on the wire and taken as is. No public way from a <see cref="Guid"/>, so a <c>Guid.NewGuid()</c> cannot
+/// parsed from its text, taken as is. No public way from a <see cref="Guid"/>, so a <c>Guid.NewGuid()</c> cannot
 /// become an <c>Id</c> by mistake (the compiler first, 7.4): a repeat must get the same <c>Id</c>, or it is not
 /// recognised as a duplicate.
 /// </summary>
 public sealed record MessageId
 {
     private const int GuidLength = 16;
+    private const string TextFormat = "D";
 
     private MessageId(Guid value) => Value = value;
 
     /// <summary>The <c>Id</c> as a GUID, for the libraries at the Kernel's boundary (Wolverine, Marten).</summary>
     public Guid Value { get; }
 
-    /// <summary>The <c>D</c> format, lower case.</summary>
-    public override string ToString() => Value.ToString("D");
+    /// <summary>The <c>D</c> format, lower case — the form on the wire (2.8).</summary>
+    public override string ToString() => Value.ToString(TextFormat);
+
+    /// <summary>
+    /// An <c>Id</c> from its text — only the canonical form <see cref="ToString"/> writes, nothing guessed: a
+    /// received <c>Id</c> is taken as is.
+    /// </summary>
+    public static bool TryParse([NotNullWhen(true)] string? value, [NotNullWhen(true)] out MessageId? id)
+    {
+        id = Guid.TryParseExact(value, TextFormat, out var guid) && guid.ToString(TextFormat) == value
+            ? new MessageId(guid)
+            : null;
+        return id is not null;
+    }
 
     /// <summary>UUIDv5 by RFC 9562 of a namespace and a name (2.5) — only <see cref="Ids"/> calls it.</summary>
     internal static MessageId Create(Guid @namespace, string name) => new(Uuid5(@namespace, name));
-
-    /// <summary>An <c>Id</c> received on the wire, taken as is — only the header parser calls it.</summary>
-    internal static MessageId Received(Guid value) => new(value);
 
     /// <summary>
     /// SHA-1 over the namespace's 16 bytes, big-endian, and the name's UTF-8 bytes; the hash's first 16 bytes, with

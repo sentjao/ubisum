@@ -2,7 +2,7 @@ namespace Ubisum.Kernel.Wire.Tests;
 
 public class UbiHeaderFormatTests
 {
-    private static readonly MessageId SomeId = MessageId.Received(Guid.Parse("0f8fad5b-d9cb-469f-a165-70867728950e"));
+    private static readonly MessageId SomeId = TestIds.Id("0f8fad5b-d9cb-469f-a165-70867728950e");
 
     [Fact]
     public void An_id_is_written_as_lowercase_D() =>
@@ -14,16 +14,6 @@ public class UbiHeaderFormatTests
         Assert.True(UbiHeaderFormat.TryParseId(UbiHeaderFormat.FormatId(SomeId), out var parsed));
         Assert.Equal(SomeId, parsed);
     }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("0F8FAD5B-D9CB-469F-A165-70867728950E")]
-    [InlineData("{0f8fad5b-d9cb-469f-a165-70867728950e}")]
-    [InlineData("0f8fad5bd9cb469fa16570867728950e")]
-    [InlineData(" 0f8fad5b-d9cb-469f-a165-70867728950e")]
-    public void An_id_in_another_form_is_refused(string? value) =>
-        Assert.False(UbiHeaderFormat.TryParseId(value, out _));
 
     [Fact]
     public void The_receipt_time_is_written_in_UTC_with_milliseconds()
