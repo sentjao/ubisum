@@ -30,7 +30,7 @@ public class GoldenSampleTests
         ["person"] = new Actor.Person(Guid.Parse("44444444-4444-4444-8444-444444444444")),
         ["staff"] = new Actor.Staff(Guid.Parse("55555555-5555-4555-8555-555555555555")),
         ["device"] = new Actor.Device(Guid.Parse("66666666-6666-4666-8666-666666666666")),
-        ["login"] = new Actor.Login(Guid.Parse("77777777-7777-4777-8777-777777777777")),
+        ["login"] = Actor.Login.Received(Guid.Parse("77777777-7777-4777-8777-777777777777")),
         ["system"] = Actor.System.Instance,
     };
 

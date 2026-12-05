@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The wire pieces another process sees: the ubi-* headers and their formats, Actor, WireJson, the UUIDv5 helper;
-       later GUID <-> 16 bytes, IUpStep<T> (Kernel spec 1.4). No library dependency. A change goes expand -> contract;
+  <!-- The wire pieces another process sees: the ubi-* headers and their formats, Actor, WireJson, MessageId and Ids
+       (UUIDv5), GUID <-> 16 bytes, IUpStep<T> (Kernel spec 1.4). No library dependency. A change goes expand -> contract;
        the golden samples in its tests are never edited. -->
   <PropertyGroup>
     <Description>The Kernel's wire: the ubi-* headers and their value formats, the actor, the one JSON configuration, the computed Ids.</Description>

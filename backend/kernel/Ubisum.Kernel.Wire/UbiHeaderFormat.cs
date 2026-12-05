@@ -86,7 +86,7 @@ public static class UbiHeaderFormat
             "person" => new Actor.Person(id),
             "staff" => new Actor.Staff(id),
             "device" => new Actor.Device(id),
-            "login" => new Actor.Login(id),
+            "login" => Actor.Login.Received(id),
             _ => null,
         };
     }
