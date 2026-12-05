@@ -6,15 +6,16 @@ using Microsoft.CodeAnalysis.Operations;
 namespace Ubisum.Kernel.Analyzers;
 
 /// <summary>
-/// UBI0001, JSON only through <c>WireJson</c> (rule 6, Kernel spec 1.4 item 2). Found by Roslyn's operations, not by
-/// text: <c>new JsonSerializerOptions</c> in every form, a ready instance such as <c>JsonSerializerOptions.Default</c>,
-/// and a call whose options are not given - <c>JsonSerializer</c>'s take <c>Default</c>, <c>System.Net.Http.Json</c>'s
-/// <c>Web</c> (6.4). ASP.NET Core's own JSON methods are not refused: without options they take the app's, which the
-/// host sets by <c>WireJson.Apply</c> (6.4).
+/// UBI0001, JSON only through <c>WireJson</c> (rule 6, Kernel spec 1.4 item 2, 6.4). Found by Roslyn's operations, not
+/// by text: <c>new JsonSerializerOptions</c> in every form, a ready instance such as <c>JsonSerializerOptions.Default</c>,
+/// and a call that serializes with settings other than given options. ASP.NET Core's own JSON methods without options
+/// are not refused: they take the app's, which the host sets by <c>WireJson.Apply</c> (6.4).
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class JsonAnalyzer : DiagnosticAnalyzer
 {
+    private const string AspNetCore = "Microsoft.AspNetCore.";
+
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
         [WireDiagnostics.JsonNotThroughWireJson];
 
@@ -27,70 +28,64 @@ public sealed class JsonAnalyzer : DiagnosticAnalyzer
 
     private static void OnCompilationStart(CompilationStartAnalysisContext start)
     {
-        var options = start.Compilation.GetTypeByMetadataName("System.Text.Json.JsonSerializerOptions");
-        if (WireHome.Is(start.Compilation) || options is null)
+        if (WireHome.Is(start.Compilation) || JsonTypes.Find(start.Compilation) is not { } json)
         {
             return;
         }
 
-        var defaulting = TypesDefaultingOptions(start.Compilation);
-        start.RegisterOperationAction(c => ReportNewOptions(c, options), OperationKind.ObjectCreation);
-        start.RegisterOperationAction(c => ReportReadyOptions(c, options), OperationKind.PropertyReference);
-        start.RegisterOperationAction(c => ReportCallWithoutOptions(c, defaulting, options), OperationKind.Invocation);
+        start.RegisterOperationAction(c => ReportNewOptions(c, json), OperationKind.ObjectCreation);
+        start.RegisterOperationAction(c => ReportReadyOptions(c, json), OperationKind.PropertyReference);
+        start.RegisterOperationAction(c => ReportOwnSettings(c, json), OperationKind.Invocation);
     }
 
-    /// <summary>The types whose methods take settings of their own when the options are left out.</summary>
-    private static ImmutableArray<INamedTypeSymbol> TypesDefaultingOptions(Compilation compilation) =>
-    [
-        .. new[]
-            {
-                "System.Text.Json.JsonSerializer",
-                "System.Net.Http.Json.HttpClientJsonExtensions",
-                "System.Net.Http.Json.HttpContentJsonExtensions",
-                "System.Net.Http.Json.JsonContent",
-            }
-            .Select(compilation.GetTypeByMetadataName)
-            .OfType<INamedTypeSymbol>(),
-    ];
-
     /// <summary><c>new JsonSerializerOptions()</c>, a target-typed <c>new()</c> and the copy <c>new JsonSerializerOptions(other)</c> alike.</summary>
-    private static void ReportNewOptions(OperationAnalysisContext context, INamedTypeSymbol options)
+    private static void ReportNewOptions(OperationAnalysisContext context, JsonTypes json)
     {
-        if (Same(context.Operation.Type, options))
+        if (json.IsOptions(context.Operation.Type))
         {
             Report(context, "new JsonSerializerOptions");
         }
     }
 
     /// <summary><c>JsonSerializerOptions.Default</c>, <c>.Web</c>, <c>.Strict</c> and any later ready instance.</summary>
-    private static void ReportReadyOptions(OperationAnalysisContext context, INamedTypeSymbol options)
+    private static void ReportReadyOptions(OperationAnalysisContext context, JsonTypes json)
     {
         var property = ((IPropertyReferenceOperation)context.Operation).Property;
-        if (property.IsStatic && Same(property.ContainingType, options) && Same(property.Type, options))
+        if (property.IsStatic && json.IsOptions(property.ContainingType) && json.IsOptions(property.Type))
         {
             Report(context, $"JsonSerializerOptions.{property.Name}");
         }
     }
 
-    /// <summary><c>JsonSerializer.Serialize(value)</c>, <c>client.PostAsJsonAsync(uri, value)</c>: options left out or <c>null</c>.</summary>
-    private static void ReportCallWithoutOptions(
-        OperationAnalysisContext context, ImmutableArray<INamedTypeSymbol> defaulting, INamedTypeSymbol options)
+    private static void ReportOwnSettings(OperationAnalysisContext context, JsonTypes json)
     {
         var call = (IInvocationOperation)context.Operation;
-        var type = call.TargetMethod.ContainingType;
-        if (defaulting.Any(d => Same(type, d)) && !call.Arguments.Any(a => GivesOptions(a, options)))
+        if (TakesOwnSettings(call, json))
         {
-            Report(context, $"{type.Name}.{call.TargetMethod.Name} without options");
+            Report(context, $"{call.TargetMethod.ContainingType.Name}.{call.TargetMethod.Name} without options");
         }
     }
 
-    private static bool GivesOptions(IArgumentOperation argument, INamedTypeSymbol options) =>
-        Same(argument.Parameter?.Type, options)
+    /// <summary>
+    /// Any library's method whose options are left out or <c>null</c> (ASP.NET Core's excepted), or that takes a
+    /// <c>JsonTypeInfo</c> or a context; and every overload without options of <c>JsonSerializer</c> and
+    /// <c>System.Net.Http.Json</c>.
+    /// </summary>
+    private static bool TakesOwnSettings(IInvocationOperation call, JsonTypes json)
+    {
+        var method = call.TargetMethod;
+        return method.Parameters.Any(p => json.IsOptions(p.Type))
+            ? !call.Arguments.Any(a => GivesOptions(a, json)) && !IsAspNetCore(method)
+            : method.Parameters.Any(p => json.CarriesSettings(p.Type)) || json.Defaults(method.ContainingType);
+    }
+
+    private static bool GivesOptions(IArgumentOperation argument, JsonTypes json) =>
+        json.IsOptions(argument.Parameter?.Type)
         && argument.ArgumentKind == ArgumentKind.Explicit
         && argument.Value.ConstantValue is not { HasValue: true, Value: null };
 
-    private static bool Same(ITypeSymbol? type, INamedTypeSymbol expected) =>
-        SymbolEqualityComparer.Default.Equals(type, expected);
+    private static bool IsAspNetCore(IMethodSymbol method) =>
+        $"{method.ContainingNamespace.ToDisplayString()}.".StartsWith(AspNetCore, StringComparison.Ordinal);
 
     private static void Report(OperationAnalysisContext context, string found) =>
         context.ReportDiagnostic(
