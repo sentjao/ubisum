@@ -17,7 +17,7 @@ public class IdsTests
     {
         var dns = Guid.Parse("6ba7b810-9dad-11d1-80b4-00c04fd430c8");
 
-        Assert.Equal(Guid.Parse("2ed6657d-e927-568b-95e1-2665a8aea6a2"), Uuid5.Create(dns, "www.example.com"));
+        Assert.Equal(Guid.Parse("2ed6657d-e927-568b-95e1-2665a8aea6a2"), MessageId.Create(dns, "www.example.com").Value);
     }
 
     [Fact]
@@ -89,17 +89,19 @@ public class IdsTests
     [Fact]
     public void A_negative_ordinal_is_refused() =>
         Assert.Equal("ordinal",
-            Assert.Throws<ArgumentOutOfRangeException>(() => Ids.Derived(Guid.Empty, "incident", "T", -1)).ParamName);
+            Assert.Throws<ArgumentOutOfRangeException>(() => Ids.Derived(MessageId.Received(Guid.Empty), "incident", "T", -1)).ParamName);
 
     [Fact]
     public void A_first_sign_in_s_login_is_its_computed_Id_not_the_UID()
     {
         var login = Actor.Login.Of("https://securetoken.google.com/ubisum", "kZ3pQ9xY2bM4nR7tV1wA8cE5dF6g");
 
-        Assert.Equal(Ids.FirstSignIn("https://securetoken.google.com/ubisum", "kZ3pQ9xY2bM4nR7tV1wA8cE5dF6g"), login.Id);
+        Assert.Equal(Ids.FirstSignIn("https://securetoken.google.com/ubisum", "kZ3pQ9xY2bM4nR7tV1wA8cE5dF6g").Value, login.Id);
     }
 
-    private static Guid Compute(OriginKind kind, string[] parts) => kind switch
+    private static Guid Compute(OriginKind kind, string[] parts) => ComputeId(kind, parts).Value;
+
+    private static MessageId ComputeId(OriginKind kind, string[] parts) => kind switch
     {
         OriginKind.DeviceBatch => Ids.DeviceBatch(Guid.Parse(parts[0]), Number(parts[1])),
         OriginKind.DeviceItem => Ids.DeviceItem(Guid.Parse(parts[0]), Number(parts[1])),
@@ -107,7 +109,7 @@ public class IdsTests
         OriginKind.OwnerAction => Ids.OwnerAction(Guid.Parse(parts[0]), parts[1]),
         OriginKind.FirstSignIn => Ids.FirstSignIn(parts[0], parts[1]),
         OriginKind.TimerFire => Ids.TimerFire(Guid.Parse(parts[0])),
-        OriginKind.Derived => Ids.Derived(Guid.Parse(parts[0]), parts[1], parts[2], (int)Number(parts[3])),
+        OriginKind.Derived => Ids.Derived(MessageId.Received(Guid.Parse(parts[0])), parts[1], parts[2], (int)Number(parts[3])),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "No vector for this kind."),
     };
 
