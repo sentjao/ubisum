@@ -24,6 +24,29 @@ public class GuidBytesAnalyzerTests : AnalyzerTests<GuidBytesAnalyzer>
             Error(2, "Guid.TryWriteBytes(Span<byte>)"),
             Error(3, "Guid.TryWriteBytes(Span<byte>, bool, int)"));
 
+    /// <summary>A LINQ callback in every form (the author, 05.12: "also if it's a callback in Linq").</summary>
+    [Fact]
+    public Task A_LINQ_callback_is_refused_in_every_form() =>
+        Verify("""
+            using System;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            class C
+            {
+                IEnumerable<byte[]> Lambda(IEnumerable<Guid> ids) => ids.Select(id => {|#0:id.ToByteArray()|});
+                IEnumerable<byte[]> Query(IEnumerable<Guid> ids) => from id in ids select {|#1:id.ToByteArray()|};
+                IQueryable<byte[]> Expression(IQueryable<Guid> ids) => ids.Select(id => {|#2:id.ToByteArray()|});
+                IEnumerable<Guid> FromBytes(IEnumerable<byte[]> all) => all.Select(bytes => {|#3:new Guid(bytes)|});
+                Func<byte[]> Delegate(Guid id) => {|#4:id.ToByteArray|};
+            }
+            """,
+            Error(0, "Guid.ToByteArray()"),
+            Error(1, "Guid.ToByteArray()"),
+            Error(2, "Guid.ToByteArray()"),
+            Error(3, "new Guid(byte[])"),
+            Error(4, "Guid.ToByteArray()"));
+
     [Fact]
     public Task Every_way_from_bytes_is_refused() =>
         Verify("""
