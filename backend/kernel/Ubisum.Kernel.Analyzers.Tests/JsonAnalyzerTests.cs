@@ -107,9 +107,59 @@ public class JsonAnalyzerTests : AnalyzerTests<JsonAnalyzer>
             }
             """);
 
+    /// <summary>The settings of a JsonTypeInfo or a context are their own, e.g. a source-generated context's (05.12: "2 a").</summary>
+    [Fact]
+    public Task A_JsonSerializer_call_with_a_JsonTypeInfo_or_a_context_is_refused() =>
+        Verify("""
+            using System.Text.Json;
+            using System.Text.Json.Serialization;
+            using System.Text.Json.Serialization.Metadata;
+
+            class C
+            {
+                string Typed(int value, JsonTypeInfo<int> info) => {|#0:JsonSerializer.Serialize(value, info)|};
+                string Untyped(object value, JsonTypeInfo info) => {|#1:JsonSerializer.Serialize(value, info)|};
+                string Context(object value, JsonSerializerContext context) => {|#2:JsonSerializer.Serialize(value, typeof(int), context)|};
+            }
+            """,
+            Error(0, "JsonSerializer.Serialize without options"),
+            Error(1, "JsonSerializer.Serialize without options"),
+            Error(2, "JsonSerializer.Serialize without options"));
+
+    /// <summary>
+    /// Any library's JSON method whose options are left out, or that takes a JsonTypeInfo (05.12: "let's forbid all
+    /// which is not via our WireJson"). The stand-in has the shape of Azure's BinaryData.
+    /// </summary>
+    [Fact]
+    public Task Any_library_s_call_without_options_is_refused() =>
+        Verify("""
+            using System.Text.Json;
+            using System.Text.Json.Serialization.Metadata;
+
+            namespace SomeLibrary
+            {
+                class Data
+                {
+                    public static Data FromObjectAsJson<T>(T value, JsonSerializerOptions? options = default) => new();
+                    public static Data FromObjectAsJson<T>(T value, JsonTypeInfo<T> info) => new();
+                }
+
+                class C
+                {
+                    Data Left() => {|#0:Data.FromObjectAsJson(1)|};
+                    Data Null() => {|#1:Data.FromObjectAsJson(1, (JsonSerializerOptions?)null)|};
+                    Data Typed(JsonTypeInfo<int> info) => {|#2:Data.FromObjectAsJson(1, info)|};
+                    Data Given(JsonSerializerOptions wire) => Data.FromObjectAsJson(1, wire);
+                }
+            }
+            """,
+            Error(0, "Data.FromObjectAsJson without options"),
+            Error(1, "Data.FromObjectAsJson without options"),
+            Error(2, "Data.FromObjectAsJson without options"));
+
     /// <summary>ASP.NET Core's: without options they take the app's, which the host sets by WireJson.Apply (6.4).</summary>
     [Fact]
-    public Task A_same_named_method_of_another_type_passes() =>
+    public Task An_ASP_NET_Core_call_without_options_passes() =>
         Verify("""
             using System.Text.Json;
             using System.Threading.Tasks;
