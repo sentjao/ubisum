@@ -19,11 +19,21 @@ public abstract record Actor
     /// <summary>A tracker, from the verified batch's <c>kid</c> (the Gateway).</summary>
     public sealed record Device(Guid Id) : Actor;
 
-    /// <summary>A first sign-in with no person yet; its <c>Id</c> is the UUIDv5 of issuer and UID (2.5).</summary>
-    public sealed record Login(Guid Id) : Actor
+    /// <summary>
+    /// A first sign-in with no person yet; its <c>Id</c> is the UUIDv5 of issuer and UID (2.5). No public constructor,
+    /// so no other GUID becomes a login.
+    /// </summary>
+    public sealed record Login : Actor
     {
+        private Login(Guid id) => Id = id;
+
+        public Guid Id { get; }
+
         /// <summary>The login of a validated token's issuer and UID — never the UID itself.</summary>
         public static Login Of(string issuer, string uid) => new(Ids.FirstSignIn(issuer, uid).Value);
+
+        /// <summary>A login received in <c>ubi-actor</c>, taken as is — only the header parser calls it.</summary>
+        internal static Login Received(Guid id) => new(id);
     }
 
     /// <summary>Timer fires and periodic jobs (the runner). One instance, no <c>Id</c>.</summary>
