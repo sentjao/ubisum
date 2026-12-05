@@ -13,10 +13,15 @@ public static class UbiHeaderFormat
     private const string ReceivedAtFormat = "yyyy-MM-dd'T'HH:mm:ss.fff'Z'";
     private const int RequestHashLength = 32;
 
-    public static string FormatId(Guid id) => id.ToString("D");
+    /// <summary>A message's <c>Id</c> — <c>ubi-message-id</c>, <c>ubi-correlation-id</c>, <c>ubi-causation-id</c>.</summary>
+    public static string FormatId(MessageId id) => FormatGuid(id.Value);
 
-    public static bool TryParseId([NotNullWhen(true)] string? value, out Guid id) =>
-        Guid.TryParseExact(value, "D", out id) && FormatId(id) == value;
+    /// <summary>A received message's <c>Id</c>, taken as is.</summary>
+    public static bool TryParseId([NotNullWhen(true)] string? value, [NotNullWhen(true)] out MessageId? id)
+    {
+        id = TryParseGuid(value, out var guid) ? MessageId.Received(guid) : null;
+        return id is not null;
+    }
 
     /// <summary>
     /// ISO 8601 UTC with milliseconds. "Now" is truncated to milliseconds where it is taken (2.8), so a finer time
@@ -57,10 +62,10 @@ public static class UbiHeaderFormat
 
     public static string FormatActor(Actor actor) => actor switch
     {
-        Actor.Person person => "person:" + FormatId(person.Id),
-        Actor.Staff staff => "staff:" + FormatId(staff.Id),
-        Actor.Device device => "device:" + FormatId(device.Id),
-        Actor.Login login => "login:" + FormatId(login.Id),
+        Actor.Person person => "person:" + FormatGuid(person.Id),
+        Actor.Staff staff => "staff:" + FormatGuid(staff.Id),
+        Actor.Device device => "device:" + FormatGuid(device.Id),
+        Actor.Login login => "login:" + FormatGuid(login.Id),
         Actor.System => "system",
         _ => throw new ArgumentOutOfRangeException(nameof(actor), actor, "Not an actor kind of Kernel spec 2.3."),
     };
@@ -74,7 +79,7 @@ public static class UbiHeaderFormat
     private static Actor? ParseActorWithId(string? value)
     {
         var colon = value?.IndexOf(':') ?? -1;
-        if (colon < 0 || !TryParseId(value![(colon + 1)..], out var id))
+        if (colon < 0 || !TryParseGuid(value![(colon + 1)..], out var id))
         {
             return null;
         }
@@ -88,6 +93,11 @@ public static class UbiHeaderFormat
             _ => null,
         };
     }
+
+    private static string FormatGuid(Guid id) => id.ToString("D");
+
+    private static bool TryParseGuid([NotNullWhen(true)] string? value, out Guid id) =>
+        Guid.TryParseExact(value, "D", out id) && FormatGuid(id) == value;
 
     private static bool IsLowercaseHex(string value) => value.All(c => char.IsAsciiDigit(c) || c is >= 'a' and <= 'f');
 }

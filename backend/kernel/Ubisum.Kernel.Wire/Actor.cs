@@ -23,7 +23,7 @@ public abstract record Actor
     public sealed record Login(Guid Id) : Actor
     {
         /// <summary>The login of a validated token's issuer and UID — never the UID itself.</summary>
-        public static Login Of(string issuer, string uid) => new(Ids.FirstSignIn(issuer, uid));
+        public static Login Of(string issuer, string uid) => new(Ids.FirstSignIn(issuer, uid).Value);
     }
 
     /// <summary>Timer fires and periodic jobs (the runner). One instance, no <c>Id</c>.</summary>

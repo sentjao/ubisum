@@ -1,0 +1,45 @@
+using System.Security.Cryptography;
+using System.Text;
+
+namespace Ubisum.Kernel.Wire;
+
+/// <summary>
+/// A message's <c>Id</c> (Kernel spec 2.4): always computed by the server — a UUIDv5 of <see cref="Ids"/>, or one
+/// received on the wire and taken as is. No public way from a <see cref="Guid"/>, so a <c>Guid.NewGuid()</c> cannot
+/// become an <c>Id</c> by mistake (the compiler first, 7.4): a repeat must get the same <c>Id</c>, or it is not
+/// recognised as a duplicate.
+/// </summary>
+public sealed record MessageId
+{
+    private const int GuidLength = 16;
+
+    private MessageId(Guid value) => Value = value;
+
+    /// <summary>The <c>Id</c> as a GUID, for the libraries at the Kernel's boundary (Wolverine, Marten).</summary>
+    public Guid Value { get; }
+
+    /// <summary>The <c>D</c> format, lower case.</summary>
+    public override string ToString() => Value.ToString("D");
+
+    /// <summary>UUIDv5 by RFC 9562 of a namespace and a name (2.5) — only <see cref="Ids"/> calls it.</summary>
+    internal static MessageId Create(Guid @namespace, string name) => new(Uuid5(@namespace, name));
+
+    /// <summary>An <c>Id</c> received on the wire, taken as is — only the header parser calls it.</summary>
+    internal static MessageId Received(Guid value) => new(value);
+
+    /// <summary>
+    /// SHA-1 over the namespace's 16 bytes, big-endian, and the name's UTF-8 bytes; the hash's first 16 bytes, with
+    /// version 5 and the RFC's variant. .NET has none built in.
+    /// </summary>
+    private static Guid Uuid5(Guid @namespace, string name)
+    {
+        var input = new byte[GuidLength + Encoding.UTF8.GetByteCount(name)];
+        @namespace.TryWriteBytes(input, bigEndian: true, out _);
+        Encoding.UTF8.GetBytes(name, input.AsSpan(GuidLength));
+
+        Span<byte> uuid = SHA1.HashData(input).AsSpan(0, GuidLength);
+        uuid[6] = (byte)((uuid[6] & 0x0F) | 0x50);
+        uuid[8] = (byte)((uuid[8] & 0x3F) | 0x80);
+        return new Guid(uuid, bigEndian: true);
+    }
+}
