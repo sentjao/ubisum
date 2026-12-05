@@ -37,8 +37,13 @@ public static class Ids
         Uuid5.Create(OwnerActionNamespace, BuildName(Canonical(personId), Canonical(key)));
 
     /// <summary>A first sign-in (kernel review 1, item 16): the token's issuer and UID; two first requests get one <c>Id</c>.</summary>
-    public static Guid FirstSignIn(string issuer, string uid) =>
-        Uuid5.Create(FirstSignInNamespace, BuildName(Canonical(issuer), Canonical(uid)));
+    /// <exception cref="ArgumentException">The issuer or the UID is empty — never a real login.</exception>
+    public static Guid FirstSignIn(string issuer, string uid)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(issuer);
+        ArgumentException.ThrowIfNullOrEmpty(uid);
+        return Uuid5.Create(FirstSignInNamespace, BuildName(Canonical(issuer), Canonical(uid)));
+    }
 
     /// <summary>A timer's fire: the timer's <c>Id</c>, new at every setting (2.7).</summary>
     public static Guid TimerFire(Guid timerId) =>
