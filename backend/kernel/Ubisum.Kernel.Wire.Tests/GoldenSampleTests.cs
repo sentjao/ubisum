@@ -13,9 +13,9 @@ public class GoldenSampleTests
 {
     private static readonly Dictionary<string, string> FixedMessage = new()
     {
-        [UbiHeaders.MessageId] = UbiHeaderFormat.FormatId(Guid.Parse("11111111-1111-4111-8111-111111111111")),
-        [UbiHeaders.CorrelationId] = UbiHeaderFormat.FormatId(Guid.Parse("22222222-2222-4222-8222-222222222222")),
-        [UbiHeaders.CausationId] = UbiHeaderFormat.FormatId(Guid.Parse("33333333-3333-4333-8333-333333333333")),
+        [UbiHeaders.MessageId] = UbiHeaderFormat.FormatId(MessageId.Received(Guid.Parse("11111111-1111-4111-8111-111111111111"))),
+        [UbiHeaders.CorrelationId] = UbiHeaderFormat.FormatId(MessageId.Received(Guid.Parse("22222222-2222-4222-8222-222222222222"))),
+        [UbiHeaders.CausationId] = UbiHeaderFormat.FormatId(MessageId.Received(Guid.Parse("33333333-3333-4333-8333-333333333333"))),
         [UbiHeaders.ReceivedAt] = UbiHeaderFormat.FormatReceivedAt(
             new DateTimeOffset(2026, 12, 3, 12, 0, 0, 123, TimeSpan.Zero)),
         [UbiHeaders.Actor] = UbiHeaderFormat.FormatActor(
