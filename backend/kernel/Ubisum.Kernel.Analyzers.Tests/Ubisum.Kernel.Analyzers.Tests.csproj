@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The analyzers' tests (Kernel spec 7.4): Roslyn's analyzer testing library compiles a piece of code against
+       .NET 10's reference assemblies and compares the diagnostics with the expected ones - each check's violations
+       and the code it lets through. xUnit.net v3 on Microsoft Testing Platform, like the other Kernel tests. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Analyzer.Testing" />
+    <!-- The testing library asks only for Roslyn 1.0.1 or newer: the analyzer's own Roslyn, so that the tests compile
+         with the compiler the analyzer is built for. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ubisum.Kernel.Analyzers\Ubisum.Kernel.Analyzers.csproj" />
+    <!-- UBI0004's tests compile their code against the real MessageId. -->
+    <ProjectReference Include="..\Ubisum.Kernel.Wire\Ubisum.Kernel.Wire.csproj" />
+  </ItemGroup>
+
+</Project>

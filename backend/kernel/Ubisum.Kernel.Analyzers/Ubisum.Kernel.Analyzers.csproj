@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The Kernel's architecture rules that the compiler checks while the code is written (Kernel spec 7.4): first
+       rule 6, the wire stays in Wire (1.4 item 2). netstandard2.0, so that every compiler host loads it - dotnet
+       build, Rider, Visual Studio. Inside backend/kernel the other projects reference it as a project
+       (Directory.Build.props); hosts and contracts take the package. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <!-- netstandard2.0 would mean C# 7.3: the same C# as the rest of the Kernel (net10.0's). -->
+    <LangVersion>14</LangVersion>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <!-- Roslyn's own rules for analyzers (RS1xxx), e.g. no file or network access inside a compiler. -->
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <Description>The Kernel's architecture rules as Roslyn analyzers: the wire stays in Ubisum.Kernel.Wire.</Description>
+  </PropertyGroup>
+
+  <!-- An analyzer, not a library: its DLL goes to analyzers/dotnet/cs and nothing to lib/. A consumer's reference is
+       private to it (DevelopmentDependency) and Roslyn is never a dependency: the compiler brings its own. -->
+  <PropertyGroup>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <DevelopmentDependency>true</DevelopmentDependency>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- Roslyn's release tracking (RS2000-RS2008): the ledger of the diagnostics' IDs, checked against the code. -->
+  <ItemGroup>
+    <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
+    <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="$(OutputPath)$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+  </ItemGroup>
+
+</Project>
