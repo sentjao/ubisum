@@ -1,0 +1,2 @@
+# Shell scripts run by bash on every checkout (CI's and the author's Git Bash): LF.
+*.sh text eol=lf
