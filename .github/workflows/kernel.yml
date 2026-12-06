@@ -65,14 +65,20 @@ jobs:
           dotnet nuget update source github --configfile nuget.config
           --username "${{ github.actor }}" --password "${{ secrets.GITHUB_TOKEN }}" --store-password-in-clear-text
 
-      - name: The baseline - the feed's latest version (none at a first release)
+      - name: The baseline script's tests
+        run: bash ../build/kernel-baseline.tests.sh
+
+      # A failed search never reads as "no baseline": only a package that declares <KernelFirstRelease>true</KernelFirstRelease>
+      # in its .csproj may have none, and it must stop declaring it once the feed has a version (code review 1, comment 1).
+      - name: The baseline - the feed's latest version (none only at a declared first release)
         id: baseline
         run: |
           set -euo pipefail
+          first_release=$(dotnet msbuild "${{ matrix.package }}" -getProperty:KernelFirstRelease)
           version=$(dotnet package search "${{ matrix.package }}" --source github --exact-match --format json \
-            | jq -r '[.searchResult[].packages[].version] | .[]' | sort -V | tail -n 1)
+            | bash ../build/kernel-baseline.sh "${{ matrix.package }}" "$first_release")
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "Baseline of ${{ matrix.package }}: '${version}'"
+          echo "Baseline of ${{ matrix.package }}: '${version}' (KernelFirstRelease: '${first_release}')"
 
       - name: Restore (locked mode)
         run: >
@@ -152,9 +158,8 @@ jobs:
           dotnet nuget push "artifacts/*.nupkg" --source "$FEED"
           --api-key "${{ secrets.GITHUB_TOKEN }}" --skip-duplicate
 
-      # The feed's search answers "nothing" both for a package it does not have and for a request it does not
-      # authorize, and "nothing" means "no baseline". So check that the search the check job uses finds what was
-      # just pushed (a few tries: the feed's index may lag a little).
+      # The feed's search may answer "nothing" for a request it does not authorize. So check that the search the check
+      # job uses finds what was just pushed (a few tries: the feed's index may lag a little).
       - name: The pushed packages are found by the check job's search
         working-directory: backend/kernel
         run: |
