@@ -44,6 +44,8 @@ idf_component_register(
         # The numbers that never repeat, and the start counter.
         "src/numbers/BootEpoch.cpp"
         "src/numbers/NumberBlock.cpp"
+        # The F1 outbox: a few items in RTC memory.
+        "src/outbox/F1Outbox.cpp"
         # The two layers of the core and the start order (CoreAssembly).
         "src/assembly/CoreInfrastructure.cpp"
         "src/assembly/LoopPorts.cpp"

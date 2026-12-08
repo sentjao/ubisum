@@ -5,6 +5,8 @@
 // the host tests go through it too. Here only what the host cannot do: open
 // NVS, place the memory that outlives a boot, enable light sleep, sleep.
 #include "core/StateMachine.h"
+#include "core/UtcClock.h"
+#include "core/UtcClockState.h"
 #include "core/assembly/CoreAssembly.h"
 #include "core/assembly/CoreInfrastructure.h"
 #include "core/loop/Breadcrumb.h"
@@ -12,6 +14,10 @@
 #include "core/loop/TimerTableData.h"
 #include "core/numbers/BootEpoch.h"
 #include "core/numbers/BootEpochState.h"
+#include "core/numbers/NumberBlock.h"
+#include "core/numbers/NumberBlockState.h"
+#include "core/outbox/F1Outbox.h"
+#include "core/outbox/OutboxRecordData.h"
 #include "esp_attr.h"
 #include "esp_pm.h"
 #include "nvs_flash.h"
@@ -47,7 +53,6 @@
 #include "stubs/KeySearchStub.h"
 #include "stubs/MotionSensorStub.h"
 #include "stubs/OtaStub.h"
-#include "stubs/OutboxStub.h"
 #include "stubs/PositioningStub.h"
 #include "stubs/PowerStatusStub.h"
 #include "stubs/RadioPowerStub.h"
@@ -79,10 +84,19 @@ RTC_DATA_ATTR TimerTableData  timerTable;
 RTC_DATA_ATTR ForcedSleepData forcedSleep;
 RTC_DATA_ATTR RetainedMemory  retained;
 RTC_DATA_ATTR BootEpochState  bootEpochState;
+RTC_DATA_ATTR NumberBlockState seqState;
+RTC_DATA_ATTR NumberBlockState batchIdState;
+RTC_DATA_ATTR UtcClockState    utcState;
 
 // RTC memory that no start initializes: the fault record survives a reset.
 RTC_NOINIT_ATTR UninitializedStorage<FaultRecordData> faultRecord;
 RTC_NOINIT_ATTR UninitializedStorage<Breadcrumb>      breadcrumb;
+// The F1 outbox: unsent items survive every reset but a power loss.
+RTC_NOINIT_ATTR UninitializedStorage<OutboxRecordData> outboxRecord;
+
+// The numbers' blocks.
+constexpr uint32_t kSeqBlock     = 16;
+constexpr uint32_t kBatchIdBlock = 16;
 
 // While the loop waits, the chip sleeps lightly between ticks.
 void enableAutomaticLightSleep(ILog& log)
@@ -169,7 +183,13 @@ extern "C" void app_main()
 
     static NvsSnapshotStore  snapshots{nvsStatus, log, infra.faultSink()};
     static RtcRetainedStore  retainedStore{retained};
-    static OutboxStub        outbox{log};
+    static NumberBlock seqs{NumberKind::SeqIssuedUpTo, kSeqBlock, numbers, seqState, log};
+    static NumberBlock batchIds{NumberKind::BatchIdIssuedUpTo, kBatchIdBlock, numbers, batchIdState, log};
+    seqs.start();
+    batchIds.start();
+    static UtcClock utc{clock, utcState};
+    static F1Outbox outbox{outboxRecord.object(), seqs, bootEpoch, clock, utc, log};
+    outbox.start();
     static MotionSensorStub  sensor{log};
     static KeySearchStub     keySearch{log};
     static TamperMonitorStub tamper{log};
