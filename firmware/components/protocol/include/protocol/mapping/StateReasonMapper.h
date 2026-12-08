@@ -1,7 +1,9 @@
 #pragma once
 #include "core/Types.h"
 #include "protocol.pb.h"
+#include "pb.h"
 #include <optional>
+#include <span>
 
 namespace ubisum::mapping {
 
@@ -15,6 +17,10 @@ public:
 
     static ubisum_device_protocol_v1_StateReason toWire(StateReason value);
     static std::optional<StateReason> fromWire(ubisum_device_protocol_v1_StateReason value);
+
+    // A set of reasons as the wire's list, in the enum's order; answers the
+    // number written. list must hold every reason (checked at build time).
+    static pb_size_t toWireList(StateReasons reasons, std::span<ubisum_device_protocol_v1_StateReason, 32> list);
 };
 
 } // namespace ubisum::mapping

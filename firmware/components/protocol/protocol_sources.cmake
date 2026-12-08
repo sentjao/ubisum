@@ -47,6 +47,12 @@ set(PROTOCOL_THIRD_PARTY_SOURCES
 set(PROTOCOL_SOURCES
     # The limits and budgets, proved at build time.
     ${PROTOCOL_DIR}/src/constants/ProtocolLimits.cpp
+    # One outbox item as the wire's Item.
+    ${PROTOCOL_DIR}/src/batch/FaultReportMapper.cpp
+    ${PROTOCOL_DIR}/src/batch/ItemMapper.cpp
+    ${PROTOCOL_DIR}/src/batch/LocationMapper.cpp
+    ${PROTOCOL_DIR}/src/batch/ObservationAge.cpp
+    ${PROTOCOL_DIR}/src/batch/StatusReportMapper.cpp
     # The enum mappers: internal values to the wire's and back.
     ${PROTOCOL_DIR}/src/mapping/AntennaMapper.cpp
     ${PROTOCOL_DIR}/src/mapping/CounterMapper.cpp

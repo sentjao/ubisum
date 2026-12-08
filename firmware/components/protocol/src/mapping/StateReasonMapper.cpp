@@ -1,4 +1,5 @@
 #include "protocol/mapping/StateReasonMapper.h"
+#include <cstddef>
 
 namespace ubisum::mapping {
 
@@ -92,6 +93,22 @@ std::optional<StateReason> StateReasonMapper::fromWire(ubisum_device_protocol_v1
         default:
             return std::nullopt;
     }
+}
+
+static_assert(kStateReasonCount <= 32, "every reason fits the wire's list");
+
+pb_size_t StateReasonMapper::toWireList(StateReasons reasons, std::span<ubisum_device_protocol_v1_StateReason, 32> list)
+{
+    pb_size_t count = 0;
+    for (size_t index = 0; index < kStateReasonCount; ++index)
+    {
+        const auto reason = static_cast<StateReason>(index);
+        if (!reasons.has(reason))
+            continue;
+        list[count] = toWire(reason);
+        ++count;
+    }
+    return count;
 }
 
 } // namespace ubisum::mapping
