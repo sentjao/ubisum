@@ -24,6 +24,8 @@
 #include "platform/NvsBindingStore.h"
 #include "platform/NvsCrashCounterStore.h"
 #include "platform/NvsSnapshotStore.h"
+#include "core/numbers/INumberStore.h"
+#include "platform/NvsNumberStore.h"
 #include "services/FakeLog.h"
 #include <gtest/gtest.h>
 #include <cstdint>
@@ -320,3 +322,47 @@ TEST_F(NvsStores, BindingWriteThatFailsIsLoggedAndNotKept)
     nvs.writeError = ESP_OK;
     EXPECT_FALSE(store.isBound());
 }
+
+// ---- The numbers' store ----
+
+namespace {
+
+TEST_F(NvsStores, NumbersAreAbsentOnACleanChip)
+{
+    NvsNumberStore store(ESP_OK, log);
+    uint32_t       value = 7;
+    EXPECT_EQ(store.load(NumberKind::SeqIssuedUpTo, value), LoadOutcome::Absent);
+    EXPECT_EQ(value, 7u);
+}
+
+TEST_F(NvsStores, NumbersRoundTripUnderTheirOwnKeys)
+{
+    NvsNumberStore store(ESP_OK, log);
+    EXPECT_TRUE(store.save(NumberKind::SeqIssuedUpTo, 32));
+    EXPECT_TRUE(store.save(NumberKind::BatchIdIssuedUpTo, 16));
+    EXPECT_TRUE(store.save(NumberKind::BootEpoch, 3));
+    EXPECT_EQ(nvs.records.count("seq_upto"), 1u);
+    EXPECT_EQ(nvs.records.count("batch_upto"), 1u);
+    EXPECT_EQ(nvs.records.count("boot_epoch"), 1u);
+    uint32_t value = 0;
+    EXPECT_EQ(store.load(NumberKind::BatchIdIssuedUpTo, value), LoadOutcome::Found);
+    EXPECT_EQ(value, 16u);
+}
+
+TEST_F(NvsStores, ANumberStoreThatDidNotOpenFails)
+{
+    NvsNumberStore store(ESP_FAIL, log);
+    uint32_t       value = 0;
+    EXPECT_EQ(store.load(NumberKind::BootEpoch, value), LoadOutcome::Failed);
+    EXPECT_FALSE(store.save(NumberKind::BootEpoch, 1));
+}
+
+TEST_F(NvsStores, ANumberWriteThatFailsIsReported)
+{
+    nvs.writeError = ESP_FAIL;
+    NvsNumberStore store(ESP_OK, log);
+    EXPECT_FALSE(store.save(NumberKind::SeqIssuedUpTo, 16));
+    EXPECT_EQ(logLines("seq_upto: write failed"), 1);
+}
+
+} // namespace

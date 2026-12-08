@@ -120,6 +120,9 @@ add_library(core
     ${CORE_DIR}/src/commands/CommandProcessor.cpp
     # The time of day, from the server.
     ${CORE_DIR}/src/UtcClock.cpp
+    # The numbers that never repeat, and the start counter.
+    ${CORE_DIR}/src/numbers/BootEpoch.cpp
+    ${CORE_DIR}/src/numbers/NumberBlock.cpp
     # The two layers of the core and the start order.
     ${CORE_DIR}/src/assembly/CoreInfrastructure.cpp
     ${CORE_DIR}/src/assembly/LoopPorts.cpp
@@ -155,6 +158,7 @@ target_compile_options(platform_mappers PRIVATE ${UBISUM_WARNINGS})
 add_library(platform_nvs
     ${PLATFORM_DIR}/src/NvsBindingStore.cpp
     ${PLATFORM_DIR}/src/NvsCrashCounterStore.cpp
+    ${PLATFORM_DIR}/src/NvsNumberStore.cpp
     ${PLATFORM_DIR}/src/NvsSnapshotStore.cpp
 )
 target_link_libraries(platform_nvs PUBLIC platform_mappers)
@@ -213,6 +217,7 @@ add_executable(ubisum_tests
     tests/unittests/test_eventloop.cpp
     tests/unittests/test_commandprocessor.cpp
     tests/unittests/test_utcclock.cpp
+    tests/unittests/test_numbers.cpp
     tests/unittests/test_faultrecordcompatibility.cpp
     tests/unittests/test_faultrecorder.cpp
     tests/unittests/test_faultreportcells.cpp

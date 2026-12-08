@@ -10,6 +10,8 @@
 #include "core/loop/Breadcrumb.h"
 #include "core/loop/FaultRecordData.h"
 #include "core/loop/TimerTableData.h"
+#include "core/numbers/BootEpoch.h"
+#include "core/numbers/BootEpochState.h"
 #include "esp_attr.h"
 #include "esp_pm.h"
 #include "nvs_flash.h"
@@ -30,6 +32,7 @@
 #include "platform/NvsBindingStore.h"
 #include "platform/NvsCloudKeyStore.h"
 #include "platform/NvsCrashCounterStore.h"
+#include "platform/NvsNumberStore.h"
 #include "platform/NvsRecordLifeCounter.h"
 #include "platform/NvsSnapshotStore.h"
 #include "platform/PlatformLine.h"
@@ -53,6 +56,7 @@
 #include "stubs/TamperMonitorStub.h"
 #include <array>
 #include <new>
+#include <optional>
 
 using namespace ubisum;
 
@@ -74,6 +78,7 @@ struct UninitializedStorage {
 RTC_DATA_ATTR TimerTableData  timerTable;
 RTC_DATA_ATTR ForcedSleepData forcedSleep;
 RTC_DATA_ATTR RetainedMemory  retained;
+RTC_DATA_ATTR BootEpochState  bootEpochState;
 
 // RTC memory that no start initializes: the fault record survives a reset.
 RTC_NOINIT_ATTR UninitializedStorage<FaultRecordData> faultRecord;
@@ -126,9 +131,19 @@ extern "C" void app_main()
     static NvsRecordLifeCounter recordLives{nvsStatus, log};
     static EspRandomSource      random;
     static EspChipStartReasons  chip;
+    static NvsNumberStore       numbers{nvsStatus, log};
     static NvsCrashCounterStore crashCounter{nvsStatus, log};
     static LogCoreTrace         trace{log};
     static EspWatchdog          watchdog{log};
+
+    // The start counter: counted before anything is numbered, and before the
+    // core's start can take the safe-mode branch.
+    static BootEpoch bootEpoch{numbers, bootEpochState, log};
+    bootEpoch.start(chip.resetReason());
+    if (const std::optional<uint32_t> epoch = bootEpoch.value())
+    {
+        log.info(kTag, "boot_epoch %u", static_cast<unsigned>(*epoch));
+    }
 
     static EspMutex           registryLock{"registry"};
     static EspMutex           timersLock{"timers"};
