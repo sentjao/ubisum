@@ -1,0 +1,9 @@
+# ESP-IDF's single-app layout, the offsets written out: nvs stays where it
+# was, so the device key and the records survive flashing an image. Plus
+# "trust": the cloud's public keys, written at production by
+# contracts/device/tools/provision_trust.py and only read by the firmware.
+# Name,   Type, SubType, Offset,   Size,   Flags
+nvs,      data, nvs,     0x9000,   0x6000,
+phy_init, data, phy,     0xf000,   0x1000,
+factory,  app,  factory, 0x10000,  1M,
+trust,    data, nvs,     0x110000, 0x3000, readonly

@@ -13,6 +13,7 @@
 #include "esp_attr.h"
 #include "esp_pm.h"
 #include "nvs_flash.h"
+#include "platform/DeviceIdentity.h"
 #include "platform/EspChipStartReasons.h"
 #include "platform/EspClock.h"
 #include "platform/EspCriticalSection.h"
@@ -27,11 +28,13 @@
 #include "platform/EspWatchdog.h"
 #include "platform/LogCoreTrace.h"
 #include "platform/NvsBindingStore.h"
+#include "platform/NvsCloudKeyStore.h"
 #include "platform/NvsCrashCounterStore.h"
 #include "platform/NvsRecordLifeCounter.h"
 #include "platform/NvsSnapshotStore.h"
 #include "platform/PlatformLine.h"
 #include "platform/RtcRetainedStore.h"
+#include "platform/TrustPartition.h"
 #include "sdkconfig.h"
 #include "stubs/BatteryJobOwnerStub.h"
 #include "stubs/CommPolicyStub.h"
@@ -104,6 +107,14 @@ extern "C" void app_main()
     // server already has. Every store in NVS gets this result.
     const esp_err_t nvsStatus = nvs_flash_init();
     logPlatformLine(log, nvsStatus);
+
+    // Who the device is, created at the first start while the radio is off;
+    // the kid and the public key go to the log, for the server's registry.
+    // The cloud's key, from the partition written at production.
+    static DeviceIdentity identity{nvsStatus, log};
+    identity.establish();
+    static NvsCloudKeyStore cloudKeys{TrustPartition::mount(), log};
+    cloudKeys.load();
 
     // The platform. Everything is built here, on the main task: it is the
     // loop task, and the doorbell, the gate and the timer service remember

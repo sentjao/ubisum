@@ -1,8 +1,8 @@
 """Keys that must never reach a device: the two test pairs and the two example keys
 of the protocol spec's worked examples (one of them is RFC 6979's published key).
 
-Used by check_image.py (no such key in a firmware image) and, later, by the
-provisioning step (no such cloud key written into a device).
+Used by check_image.py (no such key in a firmware image) and by
+provision_trust.py (no such cloud key written into a device).
 """
 
 from dataclasses import dataclass

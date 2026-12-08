@@ -20,9 +20,19 @@ bool takeError(std::deque<esp_err_t>& errors, esp_err_t& code)
 
 } // namespace
 
-esp_err_t nvs_open(const char* /*namespace_name*/, nvs_open_mode_t open_mode, nvs_handle_t* out_handle)
+esp_err_t nvs_open(const char* namespace_name, nvs_open_mode_t open_mode, nvs_handle_t* out_handle)
+{
+    return nvs_open_from_partition("", namespace_name, open_mode, out_handle);
+}
+
+// One store for every partition and namespace: a test reads the place of the
+// last open.
+esp_err_t nvs_open_from_partition(const char* part_name, const char* namespace_name, nvs_open_mode_t open_mode,
+                                  nvs_handle_t* out_handle)
 {
     FakeNvs& nvs = FakeNvs::instance();
+    nvs.openedPartition = part_name;
+    nvs.openedNamespace = namespace_name;
     esp_err_t code = ESP_OK;
     if (takeError(nvs.openErrors, code))
         return code;

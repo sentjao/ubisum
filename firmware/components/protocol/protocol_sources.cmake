@@ -47,10 +47,12 @@ set(PROTOCOL_THIRD_PARTY_SOURCES
 set(PROTOCOL_SOURCES
     # The limits and budgets, proved at build time.
     ${PROTOCOL_DIR}/src/constants/ProtocolLimits.cpp
-    # The envelope: the batch's COSE_Sign1 written, the reply's verified.
+    # The envelope: the batch's COSE_Sign1 written, the reply's verified; the kid's forms.
     ${PROTOCOL_DIR}/src/envelope/EnvelopeReader.cpp
     ${PROTOCOL_DIR}/src/envelope/EnvelopeWriter.cpp
+    ${PROTOCOL_DIR}/src/envelope/KidText.cpp
     ${PROTOCOL_DIR}/src/envelope/ProtectedHeader.cpp
+    ${PROTOCOL_DIR}/src/envelope/RandomKid.cpp
     ${PROTOCOL_DIR}/src/envelope/Sha256Stream.cpp
     # Reading a reply: the version probe, the frame, the header and the binding, the counter.
     ${PROTOCOL_DIR}/src/version/VersionReader.cpp

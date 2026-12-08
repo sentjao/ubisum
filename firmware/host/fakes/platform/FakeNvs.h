@@ -36,6 +36,10 @@ public:
     // Every write fails with this code; ESP_OK: writes succeed.
     esp_err_t writeError = ESP_OK;
 
+    // Where the last open went: the partition (empty: the main one) and the namespace.
+    std::string openedPartition;
+    std::string openedNamespace;
+
     int opens = 0;
     int closes = 0;
     int reads = 0;
