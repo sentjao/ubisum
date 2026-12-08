@@ -54,10 +54,13 @@ set(PROTOCOL_SOURCES
     ${PROTOCOL_DIR}/src/envelope/ProtectedHeader.cpp
     ${PROTOCOL_DIR}/src/envelope/RandomKid.cpp
     ${PROTOCOL_DIR}/src/envelope/Sha256Stream.cpp
-    # Reading a reply: the version probe, the frame, the header and the binding, the counter.
+    # Reading a reply: the version probe, the frame, the header and the binding, the counter;
+    # applying it on the loop, and its hand-over from the session.
     ${PROTOCOL_DIR}/src/version/VersionReader.cpp
     ${PROTOCOL_DIR}/src/reply/FaultAckDecoder.cpp
     ${PROTOCOL_DIR}/src/reply/PayloadWindow.cpp
+    ${PROTOCOL_DIR}/src/reply/ReplyApplier.cpp
+    ${PROTOCOL_DIR}/src/reply/ReplyDelivery.cpp
     ${PROTOCOL_DIR}/src/reply/ReplyFaultCounter.cpp
     ${PROTOCOL_DIR}/src/reply/ReplyFrameReader.cpp
     ${PROTOCOL_DIR}/src/reply/ReplyHeaderCheck.cpp
