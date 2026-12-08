@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)  # 3.25: CMAKE_CXX_STANDARD 26.
-project(ubisum_host CXX)
+project(ubisum_host C CXX)  # C: the protocol's third-party code.
 
 # The same language standard as the target: ESP-IDF 6.1 compiles C++ with
 # -std=gnu++26. Otherwise code that passes the host tests may not build
@@ -7,7 +7,8 @@ project(ubisum_host CXX)
 # CMake does not know a C++26 flag for MSVC, so there /std:c++latest is set
 # by hand: the newest standard MSVC has. The code itself needs only C++20.
 if(MSVC)
-    add_compile_options(/std:c++latest /Zc:__cplusplus)
+    # C++ files only: the protocol's third-party code is C.
+    add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/std:c++latest> $<$<COMPILE_LANGUAGE:CXX>:/Zc:__cplusplus>)
 else()
     if(NOT DEFINED CMAKE_CXX_STANDARD)  # Overridable for an older local compiler.
         set(CMAKE_CXX_STANDARD 26)
@@ -36,6 +37,7 @@ if(UBISUM_SANITIZE)
         add_compile_options(/fsanitize=address /Zi)
         # /RTC1 (CMake's Debug default) cannot be combined with ASan.
         string(REPLACE "/RTC1" "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
+        string(REPLACE "/RTC1" "" CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}")
     else()
         add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all)
         add_link_options(-fsanitize=address,undefined)
@@ -53,6 +55,21 @@ FetchContent_Declare(
 # Keep GoogleTest on the same C runtime as our code under MSVC.
 set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
+
+# PSA Crypto for the protocol on the PC: TF-PSA-Crypto, the same release as
+# the one ESP-IDF v6.1.1 compiles into the firmware, so the host tests run the
+# board's crypto code. Its own tests, programs and warnings-as-errors are off:
+# it is not our code.
+set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
+set(ENABLE_PROGRAMS OFF CACHE BOOL "" FORCE)
+set(TF_PSA_CRYPTO_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(
+    tfpsacrypto
+    URL      https://github.com/Mbed-TLS/TF-PSA-Crypto/releases/download/tf-psa-crypto-1.1.1/tf-psa-crypto-1.1.1.tar.bz2
+    URL_HASH SHA256=3236f70e827fa693ae9e97499957a80c6dba25395d4617b7d21ecb60c82a480e
+    SYSTEM   # Its headers do not carry our warning flags into our files.
+)
+FetchContent_MakeAvailable(tfpsacrypto)
 
 # Warnings of our own code are errors. A switch that misses an enumerator is
 # an error too: that is how keyOf() and the other exhaustive switches prove nothing is forgotten
@@ -141,6 +158,18 @@ add_library(platform_nvs
 target_link_libraries(platform_nvs PUBLIC platform_mappers)
 target_compile_options(platform_nvs PRIVATE ${UBISUM_WARNINGS})
 
+# The protocol: the same files as the firmware's component, listed once in
+# protocol_sources.cmake. Its third-party code builds without our warning
+# flags; the include folders are SYSTEM, so our own files that include them
+# keep theirs.
+set(PROTOCOL_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../components/protocol)
+include(${PROTOCOL_DIR}/protocol_sources.cmake)
+add_library(protocol ${PROTOCOL_THIRD_PARTY_SOURCES})
+target_include_directories(protocol SYSTEM PUBLIC ${PROTOCOL_PUBLIC_INCLUDE_DIRS})
+target_include_directories(protocol PRIVATE ${PROTOCOL_PRIVATE_INCLUDE_DIRS})
+target_compile_definitions(protocol PUBLIC ${PROTOCOL_PUBLIC_DEFINITIONS})
+target_link_libraries(protocol PUBLIC core tfpsacrypto)
+
 # The loop stress tests use std::thread.
 find_package(Threads REQUIRED)
 
@@ -191,11 +220,13 @@ add_executable(ubisum_tests
     # The platform's NVS stores over a fake NVS.
     tests/platformtests/test_nvsstores.cpp
     fakes/platform/FakeNvsApi.cpp
+    # The protocol's unit tests.
+    tests/protocoltests/test_plumbing.cpp
 )
 target_include_directories(ubisum_tests PRIVATE fakes tests/unittests)
 # White-box tests of the dispatch (test_dispatch.cpp) see the core's private headers.
 target_include_directories(ubisum_tests PRIVATE ${CORE_DIR}/src)
-target_link_libraries(ubisum_tests PRIVATE core platform_mappers platform_nvs GTest::gtest_main Threads::Threads)
+target_link_libraries(ubisum_tests PRIVATE core platform_mappers platform_nvs protocol GTest::gtest_main Threads::Threads)
 target_compile_options(ubisum_tests PRIVATE ${UBISUM_WARNINGS})
 
 include(GoogleTest)

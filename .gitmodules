@@ -6,3 +6,11 @@
 	path = firmware/third_party/nanopb
 	url = https://github.com/nanopb/nanopb.git
 	shallow = true
+[submodule "firmware/third_party/qcbor"]
+	path = firmware/third_party/qcbor
+	url = https://github.com/laurencelundblade/QCBOR.git
+	shallow = true
+[submodule "firmware/third_party/t_cose"]
+	path = firmware/third_party/t_cose
+	url = https://github.com/laurencelundblade/t_cose.git
+	shallow = true
