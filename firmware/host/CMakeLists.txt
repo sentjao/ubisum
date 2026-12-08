@@ -159,16 +159,20 @@ target_link_libraries(platform_nvs PUBLIC platform_mappers)
 target_compile_options(platform_nvs PRIVATE ${UBISUM_WARNINGS})
 
 # The protocol: the same files as the firmware's component, listed once in
-# protocol_sources.cmake. Its third-party code builds without our warning
-# flags; the include folders are SYSTEM, so our own files that include them
-# keep theirs.
+# protocol_sources.cmake. Two libraries: the third-party code, built without
+# our warning flags and with SYSTEM include folders, so our files that include
+# its headers keep their flags; and the protocol's own code, built with them.
 set(PROTOCOL_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../components/protocol)
 include(${PROTOCOL_DIR}/protocol_sources.cmake)
-add_library(protocol ${PROTOCOL_THIRD_PARTY_SOURCES})
-target_include_directories(protocol SYSTEM PUBLIC ${PROTOCOL_PUBLIC_INCLUDE_DIRS})
-target_include_directories(protocol PRIVATE ${PROTOCOL_PRIVATE_INCLUDE_DIRS})
-target_compile_definitions(protocol PUBLIC ${PROTOCOL_PUBLIC_DEFINITIONS})
-target_link_libraries(protocol PUBLIC core tfpsacrypto)
+add_library(protocol_third_party ${PROTOCOL_THIRD_PARTY_SOURCES})
+target_include_directories(protocol_third_party SYSTEM PUBLIC ${PROTOCOL_PUBLIC_INCLUDE_DIRS})
+target_include_directories(protocol_third_party PRIVATE ${PROTOCOL_PRIVATE_INCLUDE_DIRS})
+target_compile_definitions(protocol_third_party PUBLIC ${PROTOCOL_PUBLIC_DEFINITIONS})
+target_link_libraries(protocol_third_party PUBLIC tfpsacrypto)
+add_library(protocol ${PROTOCOL_SOURCES})
+target_include_directories(protocol PUBLIC ${PROTOCOL_INCLUDE_DIRS})
+target_link_libraries(protocol PUBLIC core protocol_third_party)
+target_compile_options(protocol PRIVATE ${UBISUM_WARNINGS})
 
 # The loop stress tests use std::thread.
 find_package(Threads REQUIRED)
@@ -222,6 +226,7 @@ add_executable(ubisum_tests
     fakes/platform/FakeNvsApi.cpp
     # The protocol's unit tests.
     tests/protocoltests/test_plumbing.cpp
+    tests/protocoltests/test_enummappers.cpp
 )
 target_include_directories(ubisum_tests PRIVATE fakes tests/unittests)
 # White-box tests of the dispatch (test_dispatch.cpp) see the core's private headers.
