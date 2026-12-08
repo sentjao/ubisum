@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
+#include <initializer_list>
 #include <iterator>
 #include <regex>
 #include <sstream>
@@ -17,6 +18,17 @@
 namespace ubisum::tests {
 
 using Bytes = std::vector<uint8_t>;
+
+// The parts one after another.
+inline Bytes concat(std::initializer_list<Bytes> parts)
+{
+    Bytes all;
+    for (const Bytes& part : parts)
+    {
+        all.insert(all.end(), part.begin(), part.end());
+    }
+    return all;
+}
 
 inline std::string samplePath(const std::string& relative)
 {

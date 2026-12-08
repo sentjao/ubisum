@@ -24,16 +24,6 @@ inline Bytes byteString(const Bytes& content)
     return encoded;
 }
 
-inline Bytes concat(std::initializer_list<Bytes> parts)
-{
-    Bytes all;
-    for (const Bytes& part : parts)
-    {
-        all.insert(all.end(), part.begin(), part.end());
-    }
-    return all;
-}
-
 // The ES256 signature of Sig_structure1 = ["Signature1", protected, h'', payload].
 inline Bytes signatureOf(const Bytes& protectedMap, const Bytes& payload, psa_key_id_t key)
 {

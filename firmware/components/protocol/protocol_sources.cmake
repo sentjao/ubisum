@@ -52,6 +52,14 @@ set(PROTOCOL_SOURCES
     ${PROTOCOL_DIR}/src/envelope/EnvelopeWriter.cpp
     ${PROTOCOL_DIR}/src/envelope/ProtectedHeader.cpp
     ${PROTOCOL_DIR}/src/envelope/Sha256Stream.cpp
+    # Reading a reply: the version probe, the frame, the header and the binding, the counter.
+    ${PROTOCOL_DIR}/src/version/VersionReader.cpp
+    ${PROTOCOL_DIR}/src/reply/FaultAckDecoder.cpp
+    ${PROTOCOL_DIR}/src/reply/PayloadWindow.cpp
+    ${PROTOCOL_DIR}/src/reply/ReplyFaultCounter.cpp
+    ${PROTOCOL_DIR}/src/reply/ReplyFrameReader.cpp
+    ${PROTOCOL_DIR}/src/reply/ReplyHeaderCheck.cpp
+    ${PROTOCOL_DIR}/src/reply/ReplyReader.cpp
     # The batch payload, and one outbox item as the wire's Item.
     ${PROTOCOL_DIR}/src/batch/BatchWriter.cpp
     ${PROTOCOL_DIR}/src/batch/FaultReportMapper.cpp
