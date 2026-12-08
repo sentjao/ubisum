@@ -1,5 +1,8 @@
 # The contract's samples are compared byte for byte: never convert their line endings.
 contracts/device/samples/** -text
+# The contract's sources: their comments reach the generated code, so a CRLF
+# checkout would make it differ from the committed one.
+contracts/device/**/*.proto text eol=lf
 # Generated files are compared with a fresh regeneration, which writes LF.
 contracts/device/nanopb/** text eol=lf
 firmware/components/protocol/generated/** text eol=lf
