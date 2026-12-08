@@ -225,7 +225,6 @@ add_executable(ubisum_tests
     tests/platformtests/test_nvsstores.cpp
     fakes/platform/FakeNvsApi.cpp
     # The protocol's unit tests.
-    tests/protocoltests/test_plumbing.cpp
     tests/protocoltests/test_enummappers.cpp
     tests/protocoltests/test_faultdetailmapper.cpp
     tests/protocoltests/test_protocollimits.cpp
@@ -233,12 +232,17 @@ add_executable(ubisum_tests
     tests/protocoltests/test_batchwriter.cpp
     tests/protocoltests/test_requiredfields.cpp
     tests/protocoltests/test_observationage.cpp
+    tests/protocoltests/test_envelopewriter.cpp
+    tests/protocoltests/test_envelopereader.cpp
 )
 target_include_directories(ubisum_tests PRIVATE fakes tests/unittests)
 # White-box tests of the dispatch (test_dispatch.cpp) see the core's private headers.
 target_include_directories(ubisum_tests PRIVATE ${CORE_DIR}/src)
 target_link_libraries(ubisum_tests PRIVATE core platform_mappers platform_nvs protocol GTest::gtest_main Threads::Threads)
 target_compile_options(ubisum_tests PRIVATE ${UBISUM_WARNINGS})
+# The contract's samples: the protocol's tests read the vectors and the test keys from there.
+target_compile_definitions(ubisum_tests PRIVATE
+    UBISUM_PROTOCOL_SAMPLES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../contracts/device/samples/protocol/v1")
 
 include(GoogleTest)
 gtest_discover_tests(ubisum_tests)
