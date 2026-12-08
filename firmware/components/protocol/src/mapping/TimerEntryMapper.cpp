@@ -45,6 +45,8 @@ ubisum_device_protocol_v1_TimerEntry TimerEntryMapper::toWire(ServiceTimer value
     switch (value) {
         case ServiceTimer::BatteryCheck:
             return ubisum_device_protocol_v1_TimerEntry_TIMER_ENTRY_BATTERY_CHECK;
+        case ServiceTimer::SessionRetry:
+            return ubisum_device_protocol_v1_TimerEntry_TIMER_ENTRY_SESSION_RETRY;
     }
     return ubisum_device_protocol_v1_TimerEntry_TIMER_ENTRY_UNSPECIFIED;
 }
@@ -76,6 +78,8 @@ std::optional<TimerEntryId> TimerEntryMapper::fromWire(ubisum_device_protocol_v1
             return entryId(TimerType::FaultReport);
         case ubisum_device_protocol_v1_TimerEntry_TIMER_ENTRY_BATTERY_CHECK:
             return entryId(ServiceTimer::BatteryCheck);
+        case ubisum_device_protocol_v1_TimerEntry_TIMER_ENTRY_SESSION_RETRY:
+            return entryId(ServiceTimer::SessionRetry);
         case ubisum_device_protocol_v1_TimerEntry_TIMER_ENTRY_UNSPECIFIED:
         default:
             return std::nullopt;

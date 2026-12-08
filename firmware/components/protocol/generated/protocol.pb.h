@@ -224,7 +224,8 @@ typedef enum _ubisum_device_protocol_v1_TimerEntry {
     ubisum_device_protocol_v1_TimerEntry_TIMER_ENTRY_MOVEMENT_CONFIRM = 9,
     ubisum_device_protocol_v1_TimerEntry_TIMER_ENTRY_OTA_TIMEOUT = 10,
     ubisum_device_protocol_v1_TimerEntry_TIMER_ENTRY_FAULT_REPORT = 11,
-    ubisum_device_protocol_v1_TimerEntry_TIMER_ENTRY_BATTERY_CHECK = 12 /* ServiceTimer::BatteryCheck */
+    ubisum_device_protocol_v1_TimerEntry_TIMER_ENTRY_BATTERY_CHECK = 12, /* ServiceTimer::BatteryCheck */
+    ubisum_device_protocol_v1_TimerEntry_TIMER_ENTRY_SESSION_RETRY = 13 /* ServiceTimer::SessionRetry: the sending side's next attempt */
 } ubisum_device_protocol_v1_TimerEntry;
 
 /* Which inter-component contract was broken; mirrors the firmware's ContractViolationKind.
@@ -930,8 +931,8 @@ extern "C" {
 #define _ubisum_device_protocol_v1_AwakeLimitCause_ARRAYSIZE ((ubisum_device_protocol_v1_AwakeLimitCause)(ubisum_device_protocol_v1_AwakeLimitCause_AWAKE_LIMIT_CAUSE_STATE_DURATION+1))
 
 #define _ubisum_device_protocol_v1_TimerEntry_MIN ubisum_device_protocol_v1_TimerEntry_TIMER_ENTRY_UNSPECIFIED
-#define _ubisum_device_protocol_v1_TimerEntry_MAX ubisum_device_protocol_v1_TimerEntry_TIMER_ENTRY_BATTERY_CHECK
-#define _ubisum_device_protocol_v1_TimerEntry_ARRAYSIZE ((ubisum_device_protocol_v1_TimerEntry)(ubisum_device_protocol_v1_TimerEntry_TIMER_ENTRY_BATTERY_CHECK+1))
+#define _ubisum_device_protocol_v1_TimerEntry_MAX ubisum_device_protocol_v1_TimerEntry_TIMER_ENTRY_SESSION_RETRY
+#define _ubisum_device_protocol_v1_TimerEntry_ARRAYSIZE ((ubisum_device_protocol_v1_TimerEntry)(ubisum_device_protocol_v1_TimerEntry_TIMER_ENTRY_SESSION_RETRY+1))
 
 #define _ubisum_device_protocol_v1_ContractId_MIN ubisum_device_protocol_v1_ContractId_CONTRACT_ID_UNSPECIFIED
 #define _ubisum_device_protocol_v1_ContractId_MAX ubisum_device_protocol_v1_ContractId_CONTRACT_ID_BEGIN_WHILE_BUSY

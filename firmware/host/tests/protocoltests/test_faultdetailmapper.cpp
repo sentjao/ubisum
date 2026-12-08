@@ -89,7 +89,7 @@ TEST(DetailMappers, AwakeLimitCause) {
 
 // Every entry of the timer table by its index: the machine's timers, then the services' jobs.
 TEST(DetailMappers, TimerEntry) {
-    constexpr std::array<std::pair<TimerEntryId, ubisum_device_protocol_v1_TimerEntry>, 12> table{{
+    constexpr std::array<std::pair<TimerEntryId, ubisum_device_protocol_v1_TimerEntry>, 13> table{{
         {entryId(TimerType::CheckLimit), ubisum_device_protocol_v1_TimerEntry_TIMER_ENTRY_CHECK_LIMIT},
         {entryId(TimerType::TripRecheck), ubisum_device_protocol_v1_TimerEntry_TIMER_ENTRY_TRIP_RECHECK},
         {entryId(TimerType::Autosleep), ubisum_device_protocol_v1_TimerEntry_TIMER_ENTRY_AUTOSLEEP},
@@ -101,7 +101,8 @@ TEST(DetailMappers, TimerEntry) {
         {entryId(TimerType::MovementConfirm), ubisum_device_protocol_v1_TimerEntry_TIMER_ENTRY_MOVEMENT_CONFIRM},
         {entryId(TimerType::OtaTimeout), ubisum_device_protocol_v1_TimerEntry_TIMER_ENTRY_OTA_TIMEOUT},
         {entryId(TimerType::FaultReport), ubisum_device_protocol_v1_TimerEntry_TIMER_ENTRY_FAULT_REPORT},
-        {entryId(ServiceTimer::BatteryCheck), ubisum_device_protocol_v1_TimerEntry_TIMER_ENTRY_BATTERY_CHECK}
+        {entryId(ServiceTimer::BatteryCheck), ubisum_device_protocol_v1_TimerEntry_TIMER_ENTRY_BATTERY_CHECK},
+        {entryId(ServiceTimer::SessionRetry), ubisum_device_protocol_v1_TimerEntry_TIMER_ENTRY_SESSION_RETRY}
     }};
     static_assert(table.size() == kTimerEntryCount, "every entry of the table is in the test");
     for (const auto& [id, onWire] : table)

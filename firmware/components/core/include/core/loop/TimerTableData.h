@@ -30,7 +30,8 @@ struct TimerTableData {
 
 // The format version (I7): 2 -- service entries added (I4); 3 -- the machine's
 // TimerType::FaultReport (A2b): the service entries moved one place up, so a
-// table written before reads as empty, not shifted.
-inline constexpr uint16_t kTimerTableFormat = 3;
+// table written before reads as empty, not shifted; 4 -- ServiceTimer::SessionRetry,
+// the table one entry longer.
+inline constexpr uint16_t kTimerTableFormat = 4;
 
 } // namespace ubisum

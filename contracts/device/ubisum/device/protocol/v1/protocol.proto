@@ -516,6 +516,7 @@ enum TimerEntry {
   TIMER_ENTRY_OTA_TIMEOUT = 10;
   TIMER_ENTRY_FAULT_REPORT = 11;
   TIMER_ENTRY_BATTERY_CHECK = 12;              // ServiceTimer::BatteryCheck
+  TIMER_ENTRY_SESSION_RETRY = 13;              // ServiceTimer::SessionRetry: the sending side's next attempt
 }
 
 // Which inter-component contract was broken; mirrors the firmware's ContractViolationKind.

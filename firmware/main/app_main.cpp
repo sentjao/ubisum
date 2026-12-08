@@ -61,6 +61,7 @@
 #include "stubs/PowerStatusStub.h"
 #include "stubs/RadioPowerStub.h"
 #include "stubs/SelfBindingStub.h"
+#include "stubs/SessionRetryOwnerStub.h"
 #include "stubs/TamperMonitorStub.h"
 #include <array>
 #include <new>
@@ -177,13 +178,15 @@ extern "C" void app_main()
                   portLocks[4], portLocks[5], portLocks[6], portLocks[7], faultRecordSection}};
 
     // The services, built on it. For now all of them are stubs but the stores.
-    static NvsBindingStore     bindingStore{nvsStatus, log};
-    static EspMutex            bindingLock{"binding"};
-    static SelfBindingStub     binding{infra.activityDeps(), bindingLock, infra.bindingPort(), bindingStore, log};
-    static EspMutex            batteryJobLock{"battery job"};
-    static BatteryJobOwnerStub batteryJob{infra.activityDeps(), batteryJobLock};
-    static PowerStatusStub     power;
-    static RadioPowerStub      radio{watchdog};
+    static NvsBindingStore       bindingStore{nvsStatus, log};
+    static EspMutex              bindingLock{"binding"};
+    static SelfBindingStub       binding{infra.activityDeps(), bindingLock, infra.bindingPort(), bindingStore, log};
+    static EspMutex              batteryJobLock{"battery job"};
+    static BatteryJobOwnerStub   batteryJob{infra.activityDeps(), batteryJobLock};
+    static EspMutex              sessionRetryLock{"session retry"};
+    static SessionRetryOwnerStub sessionRetry{infra.activityDeps(), sessionRetryLock};
+    static PowerStatusStub       power;
+    static RadioPowerStub        radio{watchdog};
 
     static NvsSnapshotStore  snapshots{nvsStatus, log, infra.faultSink()};
     static RtcRetainedStore  retainedStore{retained};
@@ -211,6 +214,7 @@ extern "C" void app_main()
     static reply::ReplyDelivery     delivery{replyReader, replyApplier, wake};
 
     infra.timers().bindOwner(ServiceTimer::BatteryCheck, batteryJob, batteryJob);
+    infra.timers().bindOwner(ServiceTimer::SessionRetry, sessionRetry, sessionRetry);
 
     static const Services services{clock,  log,         infra.timers(), snapshots,   retainedStore, outbox,
                                    sensor, keySearch,   tamper,         positioning, reply,         ota,
@@ -219,7 +223,7 @@ extern "C" void app_main()
 
     // The upper layer: the machine and the loop. The services start in this
     // order.
-    static std::array<ActivitySource*, 2> startOrder{&batteryJob, &binding};
+    static std::array<ActivitySource*, 3> startOrder{&batteryJob, &sessionRetry, &binding};
     static CoreAssembly core{infra, services, LoopSeams{power, watchdog, radio, delivery, config, ota}, binding,
                              startOrder};
     static EspDeepSleep sleep{core.lastSleepCheck(), clock, log};

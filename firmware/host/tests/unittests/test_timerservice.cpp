@@ -67,6 +67,7 @@ struct Fix {
 
     Fix() {
         ts.bindOwner(ServiceTimer::BatteryCheck, owner, owner);
+        ts.bindOwner(ServiceTimer::SessionRetry, owner, owner);
         owner.start({});
         ts.clearOnResetPath();
         ts.start();
@@ -362,6 +363,7 @@ TEST(TimerService, StartLaysOutWhatExpiredDuringSleep) {
     HostLock ownerLock;
     JobOwner owner{r.deps, ownerLock, ts};
     ts.bindOwner(ServiceTimer::BatteryCheck, owner, owner);
+    ts.bindOwner(ServiceTimer::SessionRetry, owner, owner);
     owner.start({});
     ts.start();                                      // last among the services (J10)
     EXPECT_TRUE(port.contains(TimerType::Heartbeat));
@@ -379,6 +381,7 @@ TEST(TimerService, ForeignFormatReadsAsEmpty) {
     HostLock ownerLock;
     JobOwner owner{r.deps, ownerLock, ts};
     ts.bindOwner(ServiceTimer::BatteryCheck, owner, owner);
+    ts.bindOwner(ServiceTimer::SessionRetry, owner, owner);
     ts.start();
     EXPECT_FALSE(ts.isArmed(TimerType::Heartbeat));
     EXPECT_EQ(f.data.formatVersion, kTimerTableFormat);
@@ -399,6 +402,7 @@ TEST(TimerService, FormatTwoBeforeTheFaultReportTimerReadsAsEmpty)
     HostLock ownerLock;
     JobOwner owner{r.deps, ownerLock, ts};
     ts.bindOwner(ServiceTimer::BatteryCheck, owner, owner);
+    ts.bindOwner(ServiceTimer::SessionRetry, owner, owner);
     ts.start();
     EXPECT_FALSE(ts.isArmed(TimerType::FaultReport));
     EXPECT_EQ(f.data.formatVersion, kTimerTableFormat);
@@ -562,6 +566,7 @@ struct ThreadedFix {
     ThreadedFix()
     {
         ts.bindOwner(ServiceTimer::BatteryCheck, owner, owner);
+        ts.bindOwner(ServiceTimer::SessionRetry, owner, owner);
         owner.start({});
         ts.clearOnResetPath();
         ts.start();
