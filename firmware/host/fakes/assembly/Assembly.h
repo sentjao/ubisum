@@ -148,6 +148,8 @@ public:
         battery.armOnRecovery = o.armBatteryOnRecovery;
 
         ts.bindOwner(ServiceTimer::BatteryCheck, battery, battery);
+        // The session's retry: never armed until the session lands.
+        ts.bindOwner(ServiceTimer::SessionRetry, battery, battery);
 
         // The steps of the start, in the order they happened. The hooks on
         // the World's fakes are taken off again: the World outlives this life.
