@@ -1,7 +1,10 @@
 #pragma once
 #include "core/loop/StartFacts.h"
 #include "protocol.pb.h"
+#include "pb.h"
+#include <cstdint>
 #include <optional>
+#include <span>
 
 namespace ubisum::mapping {
 
@@ -15,6 +18,10 @@ public:
 
     static ubisum_device_protocol_v1_WakeReason toWire(WakeReason value);
     static std::optional<WakeReason> fromWire(ubisum_device_protocol_v1_WakeReason value);
+
+    // The start's wake mask as the wire's list, lowest bit first; a bit that
+    // names no WakeReason is left out. Answers the number written.
+    static pb_size_t toWireList(uint32_t mask, std::span<ubisum_device_protocol_v1_WakeReason, 32> list);
 };
 
 } // namespace ubisum::mapping
