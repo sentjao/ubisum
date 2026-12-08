@@ -25,8 +25,14 @@ idf_component_register(
         "src/NvsRecordLifeCounter.cpp"
         "src/NvsSnapshotStore.cpp"
         "src/PlatformLine.cpp"
+        # The device's identity and the keys: the protocol's seams over PSA.
+        "src/DeviceIdentity.cpp"
+        "src/NvsCloudKeyStore.cpp"
+        "src/PsaSigner.cpp"
+        "src/TrustPartition.cpp"
     INCLUDE_DIRS "include"
-    REQUIRES core esp_system esp_hw_support nvs_flash app_update esp_app_format freertos log
+    REQUIRES core protocol mbedtls bootloader_support esp_system esp_hw_support nvs_flash app_update esp_app_format
+             freertos log
 )
 
 # A value of an ESP-IDF enum that a mapper does not handle must not compile:

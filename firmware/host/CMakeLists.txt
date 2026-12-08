@@ -118,6 +118,8 @@ add_library(core
     ${CORE_DIR}/src/loop/TimerTable.cpp
     # The command processor: the loop's command port.
     ${CORE_DIR}/src/commands/CommandProcessor.cpp
+    # The time of day, from the server.
+    ${CORE_DIR}/src/UtcClock.cpp
     # The two layers of the core and the start order.
     ${CORE_DIR}/src/assembly/CoreInfrastructure.cpp
     ${CORE_DIR}/src/assembly/LoopPorts.cpp
@@ -174,6 +176,16 @@ target_include_directories(protocol PUBLIC ${PROTOCOL_INCLUDE_DIRS})
 target_link_libraries(protocol PUBLIC core protocol_third_party)
 target_compile_options(protocol PRIVATE ${UBISUM_WARNINGS})
 
+# The platform's seams of the envelope: the device key's signer and the cloud
+# key store, over PSA and the fake NVS. The device identity needs the chip and
+# is not built here.
+add_library(platform_keys
+    ${PLATFORM_DIR}/src/NvsCloudKeyStore.cpp
+    ${PLATFORM_DIR}/src/PsaSigner.cpp
+)
+target_link_libraries(platform_keys PUBLIC platform_mappers protocol)
+target_compile_options(platform_keys PRIVATE ${UBISUM_WARNINGS})
+
 # The loop stress tests use std::thread.
 find_package(Threads REQUIRED)
 
@@ -200,6 +212,7 @@ add_executable(ubisum_tests
     tests/unittests/test_regularplanner.cpp
     tests/unittests/test_eventloop.cpp
     tests/unittests/test_commandprocessor.cpp
+    tests/unittests/test_utcclock.cpp
     tests/unittests/test_faultrecordcompatibility.cpp
     tests/unittests/test_faultrecorder.cpp
     tests/unittests/test_faultreportcells.cpp
@@ -223,6 +236,8 @@ add_executable(ubisum_tests
     tests/platformtests/test_mappers.cpp
     # The platform's NVS stores over a fake NVS.
     tests/platformtests/test_nvsstores.cpp
+    # The device key's signer and the cloud key store, over PSA and the fake NVS.
+    tests/platformtests/test_keys.cpp
     fakes/platform/FakeNvsApi.cpp
     # The protocol's unit tests.
     tests/protocoltests/test_enummappers.cpp
@@ -242,7 +257,7 @@ add_executable(ubisum_tests
 target_include_directories(ubisum_tests PRIVATE fakes tests/unittests)
 # White-box tests of the dispatch (test_dispatch.cpp) see the core's private headers.
 target_include_directories(ubisum_tests PRIVATE ${CORE_DIR}/src)
-target_link_libraries(ubisum_tests PRIVATE core platform_mappers platform_nvs protocol GTest::gtest_main Threads::Threads)
+target_link_libraries(ubisum_tests PRIVATE core platform_mappers platform_nvs platform_keys protocol GTest::gtest_main Threads::Threads)
 target_compile_options(ubisum_tests PRIVATE ${UBISUM_WARNINGS})
 # The contract's samples: the protocol's tests read the vectors and the test keys from there.
 target_compile_definitions(ubisum_tests PRIVATE

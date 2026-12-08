@@ -15,9 +15,9 @@ inline constexpr int kReadAttempts = 3;
 
 // One attempt to read one record of a fixed layout.
 template <typename T>
-LoadOutcome readRecordOnce(esp_err_t nvsStatus, const char* key, T& out, esp_err_t& code)
+LoadOutcome readRecordOnce(esp_err_t nvsStatus, const char* key, T& out, esp_err_t& code, const NvsPlace& place)
 {
-    NvsHandle h(nvsStatus, NVS_READONLY);
+    NvsHandle h(nvsStatus, NVS_READONLY, place);
     code = h.status();
     // The namespace is created by the first write: before it, a clean chip.
     if (code == ESP_ERR_NVS_NOT_FOUND)
@@ -32,7 +32,8 @@ LoadOutcome readRecordOnce(esp_err_t nvsStatus, const char* key, T& out, esp_err
 // Reads one record of a fixed layout, up to kReadAttempts times while it
 // cannot be read; every failed attempt is logged.
 template <typename T>
-LoadOutcome readRecord(esp_err_t nvsStatus, const char* key, T& out, esp_err_t& code, ILog& log)
+LoadOutcome readRecord(esp_err_t nvsStatus, const char* key, T& out, esp_err_t& code, ILog& log,
+                       const NvsPlace& place = {})
 {
     code = nvsStatus;
     // NVS did not open at boot: every attempt would fail with the same code.
@@ -41,7 +42,7 @@ LoadOutcome readRecord(esp_err_t nvsStatus, const char* key, T& out, esp_err_t& 
     LoadOutcome outcome = LoadOutcome::Failed;
     for (int attempt = 1; attempt <= kReadAttempts; ++attempt)
     {
-        outcome = readRecordOnce(nvsStatus, key, out, code);
+        outcome = readRecordOnce(nvsStatus, key, out, code, place);
         if (outcome != LoadOutcome::Failed)
             return outcome;
         log.warn("nvs", "%s: read failed (attempt %d of %d): %s", key, attempt, kReadAttempts, esp_err_to_name(code));

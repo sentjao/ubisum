@@ -39,6 +39,8 @@ idf_component_register(
         "src/loop/TimerTable.cpp"
         # The command processor: the loop's command port.
         "src/commands/CommandProcessor.cpp"
+        # The time of day, from the server.
+        "src/UtcClock.cpp"
         # The two layers of the core and the start order (CoreAssembly).
         "src/assembly/CoreInfrastructure.cpp"
         "src/assembly/LoopPorts.cpp"
