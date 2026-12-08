@@ -44,6 +44,10 @@
 #include "platform/PlatformLine.h"
 #include "platform/RtcRetainedStore.h"
 #include "platform/TrustPartition.h"
+#include "protocol/reply/ReplyApplier.h"
+#include "protocol/reply/ReplyDelivery.h"
+#include "protocol/reply/ReplyFaultCounter.h"
+#include "protocol/reply/ReplyReader.h"
 #include "sdkconfig.h"
 #include "stubs/BatteryJobOwnerStub.h"
 #include "stubs/CommPolicyStub.h"
@@ -56,7 +60,6 @@
 #include "stubs/PositioningStub.h"
 #include "stubs/PowerStatusStub.h"
 #include "stubs/RadioPowerStub.h"
-#include "stubs/ReplyDeliveryStub.h"
 #include "stubs/SelfBindingStub.h"
 #include "stubs/TamperMonitorStub.h"
 #include <array>
@@ -87,6 +90,7 @@ RTC_DATA_ATTR BootEpochState  bootEpochState;
 RTC_DATA_ATTR NumberBlockState seqState;
 RTC_DATA_ATTR NumberBlockState batchIdState;
 RTC_DATA_ATTR UtcClockState    utcState;
+RTC_DATA_ATTR reply::ReplyFaultState replyFaults;
 
 // RTC memory that no start initializes: the fault record survives a reset.
 RTC_NOINIT_ATTR UninitializedStorage<FaultRecordData> faultRecord;
@@ -199,7 +203,12 @@ extern "C" void app_main()
     static ConfigStoreStub   config;
     static DiagnosticsStub   diagnostics{log};
     static CommPolicyStub    policy;
-    static ReplyDeliveryStub delivery;
+
+    // The server's reply: read and applied by a line of the loop's pass.
+    static reply::ReplyFaultCounter replyFaultCounter{replyFaults};
+    static reply::ReplyReader       replyReader{cloudKeys};
+    static reply::ReplyApplier      replyApplier{utc, outbox, infra.faultRecord(), replyFaultCounter, log};
+    static reply::ReplyDelivery     delivery{replyReader, replyApplier, wake};
 
     infra.timers().bindOwner(ServiceTimer::BatteryCheck, batteryJob, batteryJob);
 

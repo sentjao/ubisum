@@ -104,7 +104,7 @@ public:
     // mask if it names its latest id. An ack for another life and ids it does
     // not know are ignored, so repeats and partial acks are harmless (Ch3
     // 11.4; 4.14; R6-1).
-    void markReported(uint32_t recordId, std::span<const uint32_t> faultIds);
+    void markReported(uint32_t recordId, std::span<const uint32_t> faultIds) override;
 
     // There is something to report: any row, frozen ones included, an
     // overflow count, live or frozen and unacknowledged, or a degraded bit,

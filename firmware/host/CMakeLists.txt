@@ -261,6 +261,8 @@ add_executable(ubisum_tests
     tests/protocoltests/test_replyreader.cpp
     tests/protocoltests/test_replyfaultcounter.cpp
     tests/protocoltests/test_replycommands.cpp
+    tests/protocoltests/test_replyapplier.cpp
+    tests/protocoltests/test_replydelivery.cpp
 )
 target_include_directories(ubisum_tests PRIVATE fakes tests/unittests)
 # White-box tests of the dispatch (test_dispatch.cpp) see the core's private headers.
