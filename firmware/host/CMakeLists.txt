@@ -125,6 +125,8 @@ add_library(core
     ${CORE_DIR}/src/numbers/NumberBlock.cpp
     # The F1 outbox: a few items in RTC memory.
     ${CORE_DIR}/src/outbox/F1Outbox.cpp
+    # The session: the failed exchanges in a row, the retry ladder.
+    ${CORE_DIR}/src/session/SessionCounters.cpp
     # The two layers of the core and the start order.
     ${CORE_DIR}/src/assembly/CoreInfrastructure.cpp
     ${CORE_DIR}/src/assembly/LoopPorts.cpp
@@ -221,6 +223,7 @@ add_executable(ubisum_tests
     tests/unittests/test_utcclock.cpp
     tests/unittests/test_numbers.cpp
     tests/unittests/test_f1outbox.cpp
+    tests/unittests/test_sessioncounters.cpp
     tests/unittests/test_faultrecordcompatibility.cpp
     tests/unittests/test_faultrecorder.cpp
     tests/unittests/test_faultreportcells.cpp

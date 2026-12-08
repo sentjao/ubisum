@@ -46,6 +46,8 @@ idf_component_register(
         "src/numbers/NumberBlock.cpp"
         # The F1 outbox: a few items in RTC memory.
         "src/outbox/F1Outbox.cpp"
+        # The session: the failed exchanges in a row, the retry ladder.
+        "src/session/SessionCounters.cpp"
         # The two layers of the core and the start order (CoreAssembly).
         "src/assembly/CoreInfrastructure.cpp"
         "src/assembly/LoopPorts.cpp"

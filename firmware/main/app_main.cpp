@@ -18,6 +18,8 @@
 #include "core/numbers/NumberBlockState.h"
 #include "core/outbox/F1Outbox.h"
 #include "core/outbox/OutboxRecordData.h"
+#include "core/session/SessionCounterData.h"
+#include "core/session/SessionCounters.h"
 #include "esp_attr.h"
 #include "esp_pm.h"
 #include "nvs_flash.h"
@@ -98,6 +100,8 @@ RTC_NOINIT_ATTR UninitializedStorage<FaultRecordData> faultRecord;
 RTC_NOINIT_ATTR UninitializedStorage<Breadcrumb>      breadcrumb;
 // The F1 outbox: unsent items survive every reset but a power loss.
 RTC_NOINIT_ATTR UninitializedStorage<OutboxRecordData> outboxRecord;
+// The session's failed exchanges in a row: the retry keeps its step through a reset.
+RTC_NOINIT_ATTR UninitializedStorage<SessionCounterData> sessionCounterRecord;
 
 // The numbers' blocks.
 constexpr uint32_t kSeqBlock     = 16;
@@ -197,6 +201,8 @@ extern "C" void app_main()
     static UtcClock utc{clock, utcState};
     static F1Outbox outbox{outboxRecord.object(), seqs, bootEpoch, clock, utc, log};
     outbox.start();
+    static SessionCounters sessionCounters{sessionCounterRecord.object(), log};
+    sessionCounters.start();
     static MotionSensorStub  sensor{log};
     static KeySearchStub     keySearch{log};
     static TamperMonitorStub tamper{log};
