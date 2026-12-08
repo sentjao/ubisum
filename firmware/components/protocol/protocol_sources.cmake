@@ -43,6 +43,32 @@ set(PROTOCOL_THIRD_PARTY_SOURCES
     ${PROTOCOL_T_COSE_DIR}/crypto_adapters/t_cose_psa_crypto.c
 )
 
+# The protocol's own code: our warning flags apply to it.
+set(PROTOCOL_SOURCES
+    # The enum mappers: internal values to the wire's and back.
+    ${PROTOCOL_DIR}/src/mapping/AntennaMapper.cpp
+    ${PROTOCOL_DIR}/src/mapping/CounterMapper.cpp
+    ${PROTOCOL_DIR}/src/mapping/DepletedCauseMapper.cpp
+    ${PROTOCOL_DIR}/src/mapping/EventTypeMapper.cpp
+    ${PROTOCOL_DIR}/src/mapping/FaultKindMapper.cpp
+    ${PROTOCOL_DIR}/src/mapping/HelloReasonMapper.cpp
+    ${PROTOCOL_DIR}/src/mapping/InvalidReasonMapper.cpp
+    ${PROTOCOL_DIR}/src/mapping/MachineStateMapper.cpp
+    ${PROTOCOL_DIR}/src/mapping/MovementMapper.cpp
+    ${PROTOCOL_DIR}/src/mapping/NackReasonMapper.cpp
+    ${PROTOCOL_DIR}/src/mapping/OperationKindMapper.cpp
+    ${PROTOCOL_DIR}/src/mapping/OtaOutcomeMapper.cpp
+    ${PROTOCOL_DIR}/src/mapping/PowerModeMapper.cpp
+    ${PROTOCOL_DIR}/src/mapping/ResetReasonMapper.cpp
+    ${PROTOCOL_DIR}/src/mapping/StateReasonMapper.cpp
+    ${PROTOCOL_DIR}/src/mapping/WakeReasonMapper.cpp
+)
+
+set(PROTOCOL_INCLUDE_DIRS
+    ${PROTOCOL_DIR}/include
+)
+
+# The third-party code's headers (and the generated code's).
 set(PROTOCOL_PUBLIC_INCLUDE_DIRS
     ${PROTOCOL_DIR}/generated
     ${PROTOCOL_NANOPB_DIR}
