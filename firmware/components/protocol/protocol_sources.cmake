@@ -65,6 +65,9 @@ set(PROTOCOL_SOURCES
     ${PROTOCOL_DIR}/src/reply/ReplyFrameReader.cpp
     ${PROTOCOL_DIR}/src/reply/ReplyHeaderCheck.cpp
     ${PROTOCOL_DIR}/src/reply/ReplyReader.cpp
+    # The session's batches, built on the loop: the outbox's items in send order.
+    ${PROTOCOL_DIR}/src/session/BatchDesk.cpp
+    ${PROTOCOL_DIR}/src/session/OutboxBatchItems.cpp
     # The commands of a reply: their numbers, each body decoded and judged in its turn.
     ${PROTOCOL_DIR}/src/commands/CommandDecoder.cpp
     ${PROTOCOL_DIR}/src/commands/CommandValidator.cpp

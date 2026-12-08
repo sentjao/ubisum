@@ -20,6 +20,7 @@
 #include "core/outbox/OutboxRecordData.h"
 #include "core/session/SessionCounterData.h"
 #include "core/session/SessionCounters.h"
+#include "esp_app_desc.h"
 #include "esp_attr.h"
 #include "esp_pm.h"
 #include "nvs_flash.h"
@@ -44,12 +45,15 @@
 #include "platform/NvsRecordLifeCounter.h"
 #include "platform/NvsSnapshotStore.h"
 #include "platform/PlatformLine.h"
+#include "platform/PsaSigner.h"
 #include "platform/RtcRetainedStore.h"
 #include "platform/TrustPartition.h"
 #include "protocol/reply/ReplyApplier.h"
 #include "protocol/reply/ReplyDelivery.h"
 #include "protocol/reply/ReplyFaultCounter.h"
 #include "protocol/reply/ReplyReader.h"
+#include "protocol/session/BatchDesk.h"
+#include "protocol/session/ExchangeDesk.h"
 #include "sdkconfig.h"
 #include "stubs/BatteryJobOwnerStub.h"
 #include "stubs/CommPolicyStub.h"
@@ -102,6 +106,10 @@ RTC_NOINIT_ATTR UninitializedStorage<Breadcrumb>      breadcrumb;
 RTC_NOINIT_ATTR UninitializedStorage<OutboxRecordData> outboxRecord;
 // The session's failed exchanges in a row: the retry keeps its step through a reset.
 RTC_NOINIT_ATTR UninitializedStorage<SessionCounterData> sessionCounterRecord;
+
+// The image's identity in its status reports.
+constexpr const char* kModel = "UB-BIKE-1";
+constexpr const char* kHwRev = "lilygo-t-sim7080g";
 
 // The numbers' blocks.
 constexpr uint32_t kSeqBlock     = 16;
@@ -217,7 +225,17 @@ extern "C" void app_main()
     static reply::ReplyFaultCounter replyFaultCounter{replyFaults};
     static reply::ReplyReader       replyReader{cloudKeys};
     static reply::ReplyApplier      replyApplier{utc, outbox, infra.faultRecord(), replyFaultCounter, log};
-    static reply::ReplyDelivery     delivery{replyReader, replyApplier, wake};
+    static reply::ReplyDelivery     replies{replyReader, replyApplier, wake};
+
+    // The session's batches: built on the loop, signed with the device key.
+    static PsaSigner                     signer{DeviceIdentity::kDeviceKeyId};
+    static const batch::DeviceIdentity   image{kModel, kHwRev, esp_app_get_description()->version, std::nullopt};
+    static const session::BatchDeskDeps  batchDeps{outbox, infra.faultRecord(), batchIds, bootEpoch, clock, utc,
+                                                   replyFaultCounter, signer, wake, log};
+    static session::BatchDesk            batches{batchDeps,
+                                                 identity.isReady() ? std::optional(identity.deviceId()) : std::nullopt,
+                                                 image};
+    static session::ExchangeDesk         delivery{batches, replies};
 
     infra.timers().bindOwner(ServiceTimer::BatteryCheck, batteryJob, batteryJob);
     infra.timers().bindOwner(ServiceTimer::SessionRetry, sessionRetry, sessionRetry);
@@ -233,6 +251,7 @@ extern "C" void app_main()
     static CoreAssembly core{infra, services, LoopSeams{power, watchdog, radio, delivery, config, ota}, binding,
                              startOrder};
     static EspDeepSleep sleep{core.lastSleepCheck(), clock, log};
+    batches.bindCommandSeq(core.machine());
 
     // A plan back from the start is safe mode: sleep at once. A safe-mode
     // sleep never returns.
