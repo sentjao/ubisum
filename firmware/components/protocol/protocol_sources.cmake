@@ -60,6 +60,11 @@ set(PROTOCOL_SOURCES
     ${PROTOCOL_DIR}/src/reply/ReplyFrameReader.cpp
     ${PROTOCOL_DIR}/src/reply/ReplyHeaderCheck.cpp
     ${PROTOCOL_DIR}/src/reply/ReplyReader.cpp
+    # The commands of a reply: their numbers, each body decoded and judged in its turn.
+    ${PROTOCOL_DIR}/src/commands/CommandDecoder.cpp
+    ${PROTOCOL_DIR}/src/commands/CommandValidator.cpp
+    ${PROTOCOL_DIR}/src/commands/ImagePath.cpp
+    ${PROTOCOL_DIR}/src/commands/ReplyCommands.cpp
     # The batch payload, and one outbox item as the wire's Item.
     ${PROTOCOL_DIR}/src/batch/BatchWriter.cpp
     ${PROTOCOL_DIR}/src/batch/FaultReportMapper.cpp
