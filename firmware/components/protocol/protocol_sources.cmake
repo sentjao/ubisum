@@ -62,6 +62,13 @@ set(PROTOCOL_SOURCES
     ${PROTOCOL_DIR}/src/mapping/ResetReasonMapper.cpp
     ${PROTOCOL_DIR}/src/mapping/StateReasonMapper.cpp
     ${PROTOCOL_DIR}/src/mapping/WakeReasonMapper.cpp
+    # A fault row's detail: its mappers, and the 16-bit detail as the wire's typed branch.
+    ${PROTOCOL_DIR}/src/mapping/AwakeLimitCauseMapper.cpp
+    ${PROTOCOL_DIR}/src/mapping/ContractIdMapper.cpp
+    ${PROTOCOL_DIR}/src/mapping/FaultDetailMapper.cpp
+    ${PROTOCOL_DIR}/src/mapping/SnapshotFieldMapper.cpp
+    ${PROTOCOL_DIR}/src/mapping/StateMachineErrorKindMapper.cpp
+    ${PROTOCOL_DIR}/src/mapping/TimerEntryMapper.cpp
 )
 
 set(PROTOCOL_INCLUDE_DIRS

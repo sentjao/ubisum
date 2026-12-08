@@ -1,23 +1,24 @@
 // The protocol's enum mappers, both ways: every internal value to its wire
 // value and back; 0 (UNSPECIFIED) and a number this firmware does not know
 // read as unknown, and the writer side never produces UNSPECIFIED.
-#include "protocol/mapping/MachineStateMapper.h"
-#include "protocol/mapping/MovementMapper.h"
-#include "protocol/mapping/PowerModeMapper.h"
-#include "protocol/mapping/StateReasonMapper.h"
-#include "protocol/mapping/ResetReasonMapper.h"
-#include "protocol/mapping/HelloReasonMapper.h"
-#include "protocol/mapping/OtaOutcomeMapper.h"
+#include "MapperChecks.h"
+#include "core/loop/FaultDetail.h"
 #include "protocol/mapping/AntennaMapper.h"
 #include "protocol/mapping/CounterMapper.h"
 #include "protocol/mapping/DepletedCauseMapper.h"
-#include "protocol/mapping/NackReasonMapper.h"
-#include "protocol/mapping/InvalidReasonMapper.h"
 #include "protocol/mapping/EventTypeMapper.h"
 #include "protocol/mapping/FaultKindMapper.h"
+#include "protocol/mapping/HelloReasonMapper.h"
+#include "protocol/mapping/InvalidReasonMapper.h"
+#include "protocol/mapping/MachineStateMapper.h"
+#include "protocol/mapping/MovementMapper.h"
+#include "protocol/mapping/NackReasonMapper.h"
 #include "protocol/mapping/OperationKindMapper.h"
+#include "protocol/mapping/OtaOutcomeMapper.h"
+#include "protocol/mapping/PowerModeMapper.h"
+#include "protocol/mapping/ResetReasonMapper.h"
+#include "protocol/mapping/StateReasonMapper.h"
 #include "protocol/mapping/WakeReasonMapper.h"
-#include "core/loop/FaultDetail.h"
 #include <gtest/gtest.h>
 #include <array>
 #include <cstddef>
@@ -25,28 +26,7 @@
 
 using namespace ubisum;
 using namespace ubisum::mapping;
-
-namespace {
-
-template <typename Mapper, typename Table>
-void expectBothWays(const Table& table)
-{
-    for (const auto& [internal, onWire] : table)
-    {
-        EXPECT_EQ(Mapper::toWire(internal), onWire) << "internal " << static_cast<int>(internal);
-        EXPECT_NE(static_cast<int>(Mapper::toWire(internal)), 0) << "UNSPECIFIED written";
-        EXPECT_EQ(Mapper::fromWire(onWire), internal) << "wire " << static_cast<int>(onWire);
-    }
-}
-
-template <typename Mapper, typename Wire>
-void expectUnknownReadAsNothing()
-{
-    EXPECT_EQ(Mapper::fromWire(static_cast<Wire>(0)), std::nullopt) << "UNSPECIFIED";
-    EXPECT_EQ(Mapper::fromWire(static_cast<Wire>(999)), std::nullopt) << "a number this firmware does not know";
-}
-
-} // namespace
+using namespace ubisum::tests;
 
 // The machine's state on the wire.
 TEST(EnumMappers, MachineState) {
