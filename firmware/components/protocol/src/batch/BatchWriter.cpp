@@ -103,9 +103,12 @@ bool BatchWriter::encodeItem(pb_ostream_t* stream, const pb_field_t* field, Writ
     return true;
 }
 
+// Cleared byte by byte: nanopb's init_zero sets only the first member of the
+// body union, and every other body's bytes would keep the previous item's
+// values -- a list count among them.
 ubisum_device_protocol_v1_Item& BatchWriter::freshItem()
 {
-    item_ = ubisum_device_protocol_v1_Item_init_zero;
+    std::memset(&item_, 0, sizeof(item_));
     return item_;
 }
 

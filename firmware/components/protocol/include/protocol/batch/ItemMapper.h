@@ -13,7 +13,9 @@ class ItemMapper {
 public:
     ItemMapper() = delete;
 
-    // item must be fresh (zeroed). now is the moment the batch is written.
+    // item must be fresh: all zero, byte by byte (nanopb's init_zero clears
+    // only the first member of the body union). now is the moment the batch
+    // is written.
     // Answers false when the source lacks what the type needs (the status
     // facts of a status report, the content of a fault report): the item is
     // then not written.

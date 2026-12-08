@@ -43,7 +43,7 @@ protected:
 
     bool write()
     {
-        item = ubisum_device_protocol_v1_Item_init_zero;
+        std::memset(&item, 0, sizeof(item));
         return ItemMapper::fill(source, now, item);
     }
 

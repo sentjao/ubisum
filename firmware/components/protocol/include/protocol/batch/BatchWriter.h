@@ -53,7 +53,7 @@ private:
     static void fillHeader(const BatchHeader& header, ubisum_device_protocol_v1_Batch& batch);
     static bool encodeItems(pb_ostream_t* stream, const pb_field_t* field, void* const* arg);
     bool encodeItem(pb_ostream_t* stream, const pb_field_t* field, Writing& writing);
-    // The one Item, cleared: a field set for the previous item is never left in the next.
+    // The one Item, all zero: a field set for the previous item is never left in the next.
     ubisum_device_protocol_v1_Item& freshItem();
 
     std::array<uint8_t, constants::kRequestLimit> buffer_ = {};

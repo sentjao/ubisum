@@ -254,3 +254,26 @@ TEST_F(BatchWriterTest, ThePayloadLiesAtItsOffset)
     ASSERT_TRUE(payload);
     EXPECT_EQ(payload->bytes.data(), writer->requestBuffer().data() + BatchWriter::kPayloadOffset);
 }
+
+// The one Item is cleared byte by byte between items: a list of another body
+// (the union's later members) never keeps the previous item's count.
+TEST_F(BatchWriterTest, NoCountLeftFromThePreviousItem)
+{
+    OutboxItem start;
+    start.type = MessageType::IncidentStart;
+    start.seq = 1;
+    start.reasons = StateReasons::of(StateReason::NoKey);
+    OutboxItem heartbeat;
+    heartbeat.type = MessageType::Heartbeat;
+    heartbeat.seq = 2;
+    items.items = {start, heartbeat};
+    const auto payload = writer->write(header, items, now);
+    ASSERT_TRUE(payload);
+    const Decoded decoded = decode(payload->bytes);
+    ASSERT_EQ(decoded.items.size(), 2u);
+    const auto& report = decoded.items[1].body.heartbeat;
+    EXPECT_EQ(report.identity.capabilities_count, 0u);
+    EXPECT_EQ(report.health_marks_count, 0u);
+    EXPECT_EQ(report.tamper_loops_count, 0u);
+    EXPECT_EQ(report.counters_count, 0u);
+}
