@@ -45,6 +45,8 @@ set(PROTOCOL_THIRD_PARTY_SOURCES
 
 # The protocol's own code: our warning flags apply to it.
 set(PROTOCOL_SOURCES
+    # The limits and budgets, proved at build time.
+    ${PROTOCOL_DIR}/src/constants/ProtocolLimits.cpp
     # The enum mappers: internal values to the wire's and back.
     ${PROTOCOL_DIR}/src/mapping/AntennaMapper.cpp
     ${PROTOCOL_DIR}/src/mapping/CounterMapper.cpp
