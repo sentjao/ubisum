@@ -230,6 +230,7 @@ add_executable(ubisum_tests
     tests/protocoltests/test_faultdetailmapper.cpp
     tests/protocoltests/test_protocollimits.cpp
     tests/protocoltests/test_itemmapper.cpp
+    tests/protocoltests/test_batchwriter.cpp
     tests/protocoltests/test_observationage.cpp
 )
 target_include_directories(ubisum_tests PRIVATE fakes tests/unittests)

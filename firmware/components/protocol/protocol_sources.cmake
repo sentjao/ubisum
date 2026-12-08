@@ -47,7 +47,8 @@ set(PROTOCOL_THIRD_PARTY_SOURCES
 set(PROTOCOL_SOURCES
     # The limits and budgets, proved at build time.
     ${PROTOCOL_DIR}/src/constants/ProtocolLimits.cpp
-    # One outbox item as the wire's Item.
+    # The batch payload, and one outbox item as the wire's Item.
+    ${PROTOCOL_DIR}/src/batch/BatchWriter.cpp
     ${PROTOCOL_DIR}/src/batch/FaultReportMapper.cpp
     ${PROTOCOL_DIR}/src/batch/ItemMapper.cpp
     ${PROTOCOL_DIR}/src/batch/LocationMapper.cpp
