@@ -22,6 +22,7 @@ idf_component_register(
         "src/LogCoreTrace.cpp"
         "src/NvsBindingStore.cpp"
         "src/NvsCrashCounterStore.cpp"
+        "src/NvsNumberStore.cpp"
         "src/NvsRecordLifeCounter.cpp"
         "src/NvsSnapshotStore.cpp"
         "src/PlatformLine.cpp"

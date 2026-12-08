@@ -41,6 +41,9 @@ idf_component_register(
         "src/commands/CommandProcessor.cpp"
         # The time of day, from the server.
         "src/UtcClock.cpp"
+        # The numbers that never repeat, and the start counter.
+        "src/numbers/BootEpoch.cpp"
+        "src/numbers/NumberBlock.cpp"
         # The two layers of the core and the start order (CoreAssembly).
         "src/assembly/CoreInfrastructure.cpp"
         "src/assembly/LoopPorts.cpp"
