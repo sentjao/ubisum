@@ -54,6 +54,8 @@ set(PROTOCOL_SOURCES
     ${PROTOCOL_DIR}/src/batch/LocationMapper.cpp
     ${PROTOCOL_DIR}/src/batch/ObservationAge.cpp
     ${PROTOCOL_DIR}/src/batch/StatusReportMapper.cpp
+    # The v1 required-field table, as data.
+    ${PROTOCOL_DIR}/src/rules/RequiredFieldsV1.cpp
     # The enum mappers: internal values to the wire's and back.
     ${PROTOCOL_DIR}/src/mapping/AntennaMapper.cpp
     ${PROTOCOL_DIR}/src/mapping/CounterMapper.cpp
