@@ -54,12 +54,12 @@ private:
 };
 
 // The key search: one KeySearch operation per order, on the service's own
-// thread. A key in range answers at once, or when it comes; none within the
-// search's time answers "unverifiable".
+// thread [K-130]. A key in range answers at once, or when it comes; with none
+// the search goes on until the machine cancels it at its own limit (NO_KEY).
+// "Unverifiable" means the service cannot search: only while the control port
+// says the search is broken.
 class PcKeySearch : public ActivitySource, public IMovementAuthorization {
 public:
-    static constexpr std::chrono::seconds kSearch{10};
-
     PcKeySearch(const ActivityDeps& deps, IOpLock& lock, IKeySearchEvents& port, PcWorld& world, IWakeSignal& bell)
         : ActivitySource(deps, lock), port_(port), world_(world), bell_(bell)
     {
@@ -92,23 +92,24 @@ protected:
     void onCancelPendingOrder() override { order_.store(0); }
 
 private:
-    static constexpr uint64_t kLimitUs = 15'000'000;   // The guard: longer than the search.
+    // The guard: the machine's keyCheckLimit (30 s) and a margin, as the
+    // event loop spec's table of operations gives it (35 s).
+    static constexpr uint64_t kLimitUs = 35'000'000;
 
     void search(OpToken t, AuthOp op)
     {
-        const auto end = std::chrono::steady_clock::now() + kSearch;
         for (;;)
         {
             if (cancelRequested(t))
                 return;
+            if (world_.keySearchBroken())
+            {
+                port_.movementUnverifiable(op);
+                return;
+            }
             if (const std::optional<PcKey> key = world_.key())
             {
                 port_.movementAllowed(op, key->kind, key->id);
-                return;
-            }
-            if (std::chrono::steady_clock::now() >= end)
-            {
-                port_.movementUnverifiable(op);
                 return;
             }
             world_.waitForKeyChange(std::chrono::milliseconds(100));

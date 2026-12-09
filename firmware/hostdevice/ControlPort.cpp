@@ -162,6 +162,14 @@ ControlPort::Answer ControlPort::handle(const std::string& method, const std::st
     }
     if (path == "/key")
     {
+        // The search's health [K-130]: broken = the service cannot search.
+        if (const auto search = query.find("search"); search != query.end())
+        {
+            if (search->second != "broken" && search->second != "ok")
+                return bad;
+            world_.setKeySearchBroken(search->second == "broken");
+            return ok;
+        }
         if (!flag(query, "present", on))
             return bad;
         if (!on)

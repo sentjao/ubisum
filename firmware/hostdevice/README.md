@@ -23,6 +23,7 @@ the sensors put their events into the loop's ports as the board's drivers do.
 
     curl -X POST "http://127.0.0.1:8090/motion?moving=1"          # or 0
     curl -X POST "http://127.0.0.1:8090/key?present=1&kind=token&id=7"   # kind token|phone; present=0
+    curl -X POST "http://127.0.0.1:8090/key?search=broken"        # or ok: the key service cannot search
     curl -X POST "http://127.0.0.1:8090/loop?antenna=a&cut=1"     # a|b, cut 1|0
     curl -X POST "http://127.0.0.1:8090/battery?level=reserve"    # reserve|recovered
     curl -X POST "http://127.0.0.1:8090/external-power?on=1"      # or 0
@@ -30,4 +31,6 @@ the sensors put their events into the loop's ports as the board's drivers do.
     curl -X POST "http://127.0.0.1:8090/power-off"
     curl http://127.0.0.1:8090/state
 
-A key search with no key in range answers "unverifiable" after 10 s.
+A key search with no key in range goes on until the machine's own limit
+(30 s) ends the check: the reason is NO_KEY. While the search is broken it
+answers "unverifiable" at once: the reason is UNVERIFIABLE (K-130).

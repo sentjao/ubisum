@@ -165,10 +165,25 @@ void PcWorld::setKey(std::optional<PcKey> key)
     keyChanged_.notify_all();
 }
 
+void PcWorld::setKeySearchBroken(bool broken)
+{
+    {
+        std::lock_guard<std::mutex> g(m_);
+        keySearchBroken_ = broken;
+    }
+    keyChanged_.notify_all();
+}
+
 std::optional<PcKey> PcWorld::key() const
 {
     std::lock_guard<std::mutex> g(m_);
     return key_;
+}
+
+bool PcWorld::keySearchBroken() const
+{
+    std::lock_guard<std::mutex> g(m_);
+    return keySearchBroken_;
 }
 
 void PcWorld::waitForKeyChange(std::chrono::milliseconds bound)
