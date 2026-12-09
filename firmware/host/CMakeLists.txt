@@ -56,20 +56,22 @@ FetchContent_Declare(
 set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
-# PSA Crypto for the protocol on the PC: TF-PSA-Crypto, the same release as
-# the one ESP-IDF v6.1.1 compiles into the firmware, so the host tests run the
-# board's crypto code. Its own tests, programs and warnings-as-errors are off:
-# it is not our code.
+# Mbed TLS for the PC: the same release as the one ESP-IDF v6.1 compiles into
+# the firmware (Mbed TLS 4.1.0, with its TF-PSA-Crypto 1.1.0), so the host
+# tests run the board's crypto code, and the host device (FW-55, K-123) gets
+# its TLS from the same library. Its own tests, programs and warnings-as-errors
+# are off: it is not our code. It provides the target tfpsacrypto as before.
 set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
 set(ENABLE_PROGRAMS OFF CACHE BOOL "" FORCE)
+set(MBEDTLS_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
 set(TF_PSA_CRYPTO_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(
-    tfpsacrypto
-    URL      https://github.com/Mbed-TLS/TF-PSA-Crypto/releases/download/tf-psa-crypto-1.1.1/tf-psa-crypto-1.1.1.tar.bz2
-    URL_HASH SHA256=3236f70e827fa693ae9e97499957a80c6dba25395d4617b7d21ecb60c82a480e
+    mbedtls
+    URL      https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-4.1.0/mbedtls-4.1.0.tar.bz2
+    URL_HASH SHA256=377a09cf8eb81b5fb2707045e5522d5489d3309fed5006c9874e60558fc81d10
     SYSTEM   # Its headers do not carry our warning flags into our files.
 )
-FetchContent_MakeAvailable(tfpsacrypto)
+FetchContent_MakeAvailable(mbedtls)
 
 # Warnings of our own code are errors. A switch that misses an enumerator is
 # an error too: that is how keyOf() and the other exhaustive switches prove nothing is forgotten
