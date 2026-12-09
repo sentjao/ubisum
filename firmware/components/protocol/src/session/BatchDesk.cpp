@@ -69,6 +69,13 @@ std::optional<BuiltBatch> BatchDesk::build()
         deps_.log.error(kTag, "no device identity: nothing is sent");
         return std::nullopt;
     }
+    // K-118: no readable boot_epoch, no batch - before a number is spent.
+    const std::optional<uint32_t> bootEpoch = deps_.bootEpoch.value();
+    if (!bootEpoch)
+    {
+        deps_.log.error(kTag, "boot_epoch unknown: nothing is sent");
+        return std::nullopt;
+    }
     deps_.outbox.renumberMarker();
     items_.begin(status_, status_.identity.fwVersion);
     if (items_.queued() == 0)
@@ -81,10 +88,10 @@ std::optional<BuiltBatch> BatchDesk::build()
         return std::nullopt;
     }
     batch::Moment now;
-    now.bootEpoch   = deps_.bootEpoch.value().value_or(0);
+    now.bootEpoch   = *bootEpoch;
     now.monotonicUs = deps_.clock.nowMonotonicUs();
     now.utc         = deps_.utc.now();
-    const auto payload = writer_.write(header(*batchId), items_, now);
+    const auto payload = writer_.write(header(*batchId, *bootEpoch), items_, now);
     if (!payload)
         return std::nullopt;
     const auto signedBatch = envelope_.write(writer_.requestBuffer(), batch::BatchWriter::kPayloadOffset, payload->bytes.size());
@@ -98,11 +105,11 @@ std::optional<BuiltBatch> BatchDesk::build()
     return BuiltBatch{signedBatch->message, reply::SentBatch{*deviceId_, *batchId, signedBatch->digest}, items_.takenSeqs()};
 }
 
-batch::BatchHeader BatchDesk::header(uint32_t batchId) const
+batch::BatchHeader BatchDesk::header(uint32_t batchId, uint32_t bootEpoch) const
 {
     batch::BatchHeader header;
     header.deviceId        = *deviceId_;
-    header.bootEpoch       = deps_.bootEpoch.value().value_or(0);
+    header.bootEpoch       = bootEpoch;
     header.batchId         = batchId;
     header.lastCmdSeq      = commandSeq_ != nullptr ? commandSeq_->lastCmdSeq() : 0;
     header.replyFaultCount = deps_.replyFaults.count();

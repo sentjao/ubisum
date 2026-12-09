@@ -35,6 +35,8 @@ class MemoryNumberStore : public INumberStore {
 public:
     LoadOutcome load(NumberKind kind, uint32_t& value) override
     {
+        if (kind == unreadable)
+            return LoadOutcome::Failed;
         const auto it = values.find(kind);
         if (it == values.end())
             return LoadOutcome::Absent;
@@ -47,6 +49,7 @@ public:
         return true;
     }
     std::map<NumberKind, uint32_t> values;
+    std::optional<NumberKind>      unreadable;
 };
 
 class FixedUtcClock : public IUtcClock {
@@ -191,6 +194,20 @@ TEST_F(BatchDeskTest, AnEmptyMarkerIsPassedOver) {
     const auto batch = buildOnce();
     ASSERT_TRUE(batch);
     EXPECT_EQ(std::vector<ItemSeq>(batch->seqs.begin(), batch->seqs.end()), (std::vector<ItemSeq>{heartbeat}));
+}
+
+// FC1-2, K-118: boot_epoch unreadable at a chip reset, the other numbers
+// healthy - no batch, and no batch number or marker number spent.
+TEST_F(BatchDeskTest, NoBootEpochNoBatch) {
+    queue(item(MessageType::Hello));
+    const ItemSeq marker = queue(item(MessageType::FaultReport));
+    store_.unreadable = NumberKind::BootEpoch;
+    epoch_.start(ResetReason::Panic);
+    ASSERT_FALSE(epoch_.value());
+    EXPECT_FALSE(buildOnce());
+    EXPECT_FALSE(log_.lines.empty());
+    EXPECT_EQ(batchIds_.take(), 1u);
+    EXPECT_EQ(seqs_.take(), marker + 1);   // The marker not renumbered.
 }
 
 // No identity: nothing is built, logged.

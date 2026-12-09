@@ -2,8 +2,11 @@
 #include <mbedtls/net_sockets.h>
 #include <mbedtls/ssl.h>
 #include <mbedtls/x509_crt.h>
+#include "protocol/session/Session.h"
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 
 namespace ubisum::hostdevice {
@@ -45,6 +48,25 @@ struct Tls {
     }
 };
 
+// The time left until `end`, in milliseconds for Mbed TLS's read timeout; at
+// least 1, since 0 there means "wait for ever".
+uint32_t millisecondsLeft(std::chrono::steady_clock::time_point end)
+{
+    const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(end - std::chrono::steady_clock::now());
+    return left.count() <= 0 ? 1 : static_cast<uint32_t>(left.count());
+}
+
+// The body's length the head announces, if it does.
+std::optional<size_t> contentLength(const std::string& head)
+{
+    std::string lower = head;
+    std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    const size_t at = lower.find("\r\ncontent-length:");
+    if (at == std::string::npos)
+        return std::nullopt;
+    return static_cast<size_t>(std::strtoul(head.c_str() + at + 17, nullptr, 10));
+}
+
 } // namespace
 
 TlsTransport::TlsTransport(std::string host, uint16_t port, std::vector<uint8_t> rootDer, uint32_t timeoutS)
@@ -62,6 +84,10 @@ std::optional<size_t> TlsTransport::exchange(OpToken, std::span<const uint8_t> r
 {
     if (request.size() > kModemLimit)
         return fail("the request is over the modem's limit");
+    // One deadline for the whole exchange - the handshake, the send and the
+    // reply - as the session counts it in its worst case [FC1-3].
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::microseconds(session::Session::kExchangeWorstUs);
+    const auto expired = [&] { return std::chrono::steady_clock::now() >= deadline; };
 
     Tls tls;
     int ret = mbedtls_x509_crt_parse_der(&tls.root, rootDer_.data(), rootDer_.size());
@@ -77,7 +103,7 @@ std::optional<size_t> TlsTransport::exchange(OpToken, std::span<const uint8_t> r
     mbedtls_ssl_conf_groups(&tls.conf, kGroups);
     mbedtls_ssl_conf_authmode(&tls.conf, MBEDTLS_SSL_VERIFY_REQUIRED);
     mbedtls_ssl_conf_ca_chain(&tls.conf, &tls.root, nullptr);
-    mbedtls_ssl_conf_read_timeout(&tls.conf, timeoutS_ * 1000);
+    mbedtls_ssl_conf_read_timeout(&tls.conf, std::min(timeoutS_ * 1000, millisecondsLeft(deadline)));
     if ((ret = mbedtls_ssl_setup(&tls.ssl, &tls.conf)) != 0)
         return fail("TLS setup: " + code(ret));
     if ((ret = mbedtls_ssl_set_hostname(&tls.ssl, host_.c_str())) != 0)
@@ -88,6 +114,8 @@ std::optional<size_t> TlsTransport::exchange(OpToken, std::span<const uint8_t> r
     mbedtls_ssl_set_bio(&tls.ssl, &tls.net, mbedtls_net_send, nullptr, mbedtls_net_recv_timeout);
     while ((ret = mbedtls_ssl_handshake(&tls.ssl)) != 0)
     {
+        if (expired())
+            return fail("the exchange's time ran out in the handshake");
         if (ret != MBEDTLS_ERR_SSL_WANT_READ && ret != MBEDTLS_ERR_SSL_WANT_WRITE)
             return fail("TLS handshake: " + code(ret) + ", verify flags 0x" +
                         std::to_string(mbedtls_ssl_get_verify_result(&tls.ssl)));
@@ -98,6 +126,8 @@ std::optional<size_t> TlsTransport::exchange(OpToken, std::span<const uint8_t> r
     out.append(reinterpret_cast<const char*>(request.data()), request.size());
     for (size_t sent = 0; sent < out.size();)
     {
+        if (expired())
+            return fail("the exchange's time ran out in the send");
         ret = mbedtls_ssl_write(&tls.ssl, reinterpret_cast<const unsigned char*>(out.data()) + sent, out.size() - sent);
         if (ret == MBEDTLS_ERR_SSL_WANT_READ || ret == MBEDTLS_ERR_SSL_WANT_WRITE)
             continue;
@@ -106,12 +136,25 @@ std::optional<size_t> TlsTransport::exchange(OpToken, std::span<const uint8_t> r
         sent += static_cast<size_t>(ret);
     }
 
-    // The whole answer: a head and at most the modem's limit of body.
+    // The whole answer: a head and at most the modem's limit of body; complete
+    // at its Content-Length, or at the close when the head names none.
     std::string   in;
     const size_t  limit = kModemLimit + 1024;
     unsigned char chunk[2048];
     for (;;)
     {
+        if (const size_t headEnd = in.find("\r\n\r\n"); headEnd != std::string::npos)
+        {
+            const std::optional<size_t> length = contentLength(in.substr(0, headEnd + 2));
+            if (length && in.size() - (headEnd + 4) >= *length)
+            {
+                in.resize(headEnd + 4 + *length);
+                break;
+            }
+        }
+        if (expired())
+            return fail("the reply timed out");
+        mbedtls_ssl_conf_read_timeout(&tls.conf, std::min(timeoutS_ * 1000, millisecondsLeft(deadline)));
         ret = mbedtls_ssl_read(&tls.ssl, chunk, sizeof chunk);
         if (ret == MBEDTLS_ERR_SSL_WANT_READ || ret == MBEDTLS_ERR_SSL_WANT_WRITE)
             continue;
