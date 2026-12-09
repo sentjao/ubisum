@@ -8,9 +8,11 @@
 # TLS as the modem's (D2) and the TEST keys.
 add_executable(ubisum_host_device
     main.cpp
+    ControlPort.cpp
     FileNvsApi.cpp
     HostKeys.cpp
     MappedFile.cpp
+    PcWorld.cpp
     TlsTransport.cpp
     ${PLATFORM_DIR}/src/LogCoreTrace.cpp
     ${PLATFORM_DIR}/src/NvsRecordLifeCounter.cpp
