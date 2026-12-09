@@ -41,8 +41,9 @@ idf_component_register(
         "src/commands/CommandProcessor.cpp"
         # The time of day, from the server.
         "src/UtcClock.cpp"
-        # The numbers that never repeat, and the start counter.
+        # The numbers that never repeat, the start counter, and their copy in RTC memory.
         "src/numbers/BootEpoch.cpp"
+        "src/numbers/MirroredNumberStore.cpp"
         "src/numbers/NumberBlock.cpp"
         # The F1 outbox: a few items in RTC memory.
         "src/outbox/F1Outbox.cpp"

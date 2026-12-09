@@ -120,8 +120,9 @@ add_library(core
     ${CORE_DIR}/src/commands/CommandProcessor.cpp
     # The time of day, from the server.
     ${CORE_DIR}/src/UtcClock.cpp
-    # The numbers that never repeat, and the start counter.
+    # The numbers that never repeat, the start counter, and their copy in RTC memory.
     ${CORE_DIR}/src/numbers/BootEpoch.cpp
+    ${CORE_DIR}/src/numbers/MirroredNumberStore.cpp
     ${CORE_DIR}/src/numbers/NumberBlock.cpp
     # The F1 outbox: a few items in RTC memory.
     ${CORE_DIR}/src/outbox/F1Outbox.cpp
@@ -222,6 +223,7 @@ add_executable(ubisum_tests
     tests/unittests/test_commandprocessor.cpp
     tests/unittests/test_utcclock.cpp
     tests/unittests/test_numbers.cpp
+    tests/unittests/test_mirrorednumbers.cpp
     tests/unittests/test_f1outbox.cpp
     tests/unittests/test_sessioncounters.cpp
     tests/unittests/test_faultrecordcompatibility.cpp
