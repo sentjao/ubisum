@@ -9,6 +9,7 @@
 #include "core/numbers/NumberBlockState.h"
 #include "core/outbox/F1Outbox.h"
 #include "core/outbox/OutboxRecordData.h"
+#include "core/loop/IServiceTimers.h"
 #include "services/FakeClock.h"
 #include "services/FakeLog.h"
 #include <gtest/gtest.h>
@@ -18,6 +19,7 @@
 #include <cstring>
 #include <map>
 #include <optional>
+#include <utility>
 #include <vector>
 
 using namespace ubisum;
@@ -323,6 +325,28 @@ TEST(F1Outbox, SessionRequestsMerge)
     f.outbox.requestSession();
     EXPECT_TRUE(f.outbox.takeSessionRequest());
     EXPECT_FALSE(f.outbox.takeSessionRequest());
+}
+
+// C-25: a request arms the session's timer due now, so that its deadline keeps
+// the device awake until the session's task has started its operation.
+class ArmedTimers : public IServiceTimers {
+public:
+    void arm(ServiceTimer t, uint64_t delayUs) override { armed.push_back({t, delayUs}); }
+    void cancel(ServiceTimer) override {}
+    bool consume(ServiceTimer) override { return false; }
+    std::vector<std::pair<ServiceTimer, uint64_t>> armed;
+};
+
+TEST(F1Outbox, ARequestArmsTheSessionTimerDueNow)
+{
+    Fix          f;
+    ArmedTimers  timers;
+    f.outbox.requestSession();   // Not bound yet: nothing to arm.
+    f.outbox.bindSessionTimer(timers);
+    f.outbox.requestSession();
+    ASSERT_EQ(timers.armed.size(), 1u);
+    EXPECT_EQ(timers.armed[0].first, ServiceTimer::SessionRetry);
+    EXPECT_EQ(timers.armed[0].second, 0u);
 }
 
 } // namespace

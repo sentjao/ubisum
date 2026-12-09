@@ -3,19 +3,21 @@
 # from the host build (firmware/host), with its libraries. Test keys only;
 # nothing of it is in the board's build.
 #
-# Step (a) of K-126: the link (TLS as the modem, D2), NVS and RTC memory as
-# files, the test-key signer, the real clock, the F1 session. The loop's
-# registry and the session's doorbell are still the host tests' fakes; the
-# control port and the real assembly come with step (b).
+# The core assembled as app_main assembles it (D1), with the board's NVS
+# stores over files (FileNvsApi), its stubs, the PC's seams (PcPlatform.h),
+# TLS as the modem's (D2) and the TEST keys.
 add_executable(ubisum_host_device
     main.cpp
-    FileNumberStore.cpp
+    FileNvsApi.cpp
     HostKeys.cpp
     MappedFile.cpp
     TlsTransport.cpp
+    ${PLATFORM_DIR}/src/LogCoreTrace.cpp
+    ${PLATFORM_DIR}/src/NvsRecordLifeCounter.cpp
 )
-target_include_directories(ubisum_host_device PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../host/fakes)
-target_link_libraries(ubisum_host_device PRIVATE core protocol platform_keys mbedtls mbedx509 Threads::Threads)
+# ../main: the board's service stubs (main/stubs), the same files as app_main's.
+target_include_directories(ubisum_host_device PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../main)
+target_link_libraries(ubisum_host_device PRIVATE core protocol platform_nvs platform_keys mbedtls mbedx509 Threads::Threads)
 if(WIN32)
     target_link_libraries(ubisum_host_device PRIVATE ws2_32)
 endif()

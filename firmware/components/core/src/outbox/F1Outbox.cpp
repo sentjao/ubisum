@@ -175,9 +175,14 @@ void F1Outbox::append(const OutboxEntry& entry)
     seal();
 }
 
+// On the loop's task, from the machine: the timer may be armed here (I6).
 void F1Outbox::requestSession()
 {
     sessionRequested_.store(true);
+    if (sessionTimers_ != nullptr)
+    {
+        sessionTimers_->arm(ServiceTimer::SessionRetry, 0);
+    }
     if (sessionBell_ != nullptr)
     {
         sessionBell_->ring();
