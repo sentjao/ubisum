@@ -308,6 +308,7 @@ extern "C" void app_main()
     batches.bindSessionBell(sessionBell);
     replies.bindSessionBell(sessionBell);
     outbox.bindSessionBell(sessionBell);
+    outbox.bindSessionTimer(infra.timers());
     servedBell.store(&sessionBell);
     servedSession.store(&session);
 

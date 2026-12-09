@@ -3,6 +3,7 @@
 #include "core/ILog.h"
 #include "core/IOutbox.h"
 #include "core/IUtcClock.h"
+#include "core/loop/IServiceTimers.h"
 #include "core/loop/IWakeSignal.h"
 #include "core/numbers/BootEpoch.h"
 #include "core/numbers/NumberBlock.h"
@@ -48,6 +49,12 @@ public:
     // The session's task, rung by every request. Before the machine runs.
     void bindSessionBell(IWakeSignal& bell) { sessionBell_ = &bell; }
 
+    // The session's timer, armed due now by every request [C-25]: until the
+    // session takes it, its deadline keeps the device from a deep sleep - the
+    // session's task may not have started its operation yet when the loop's
+    // pass reaches the last check. Before the machine runs.
+    void bindSessionTimer(IServiceTimers& timers) { sessionTimers_ = &timers; }
+
     uint32_t evictedHeartbeats() const { return record_.evictedHeartbeats; }
     uint32_t replacedHellos() const { return record_.replacedHellos; }
 
@@ -70,6 +77,7 @@ private:
     ILog&             log_;
     std::atomic<bool> sessionRequested_{false};
     IWakeSignal*      sessionBell_ = nullptr;
+    IServiceTimers*   sessionTimers_ = nullptr;
 };
 
 } // namespace ubisum
