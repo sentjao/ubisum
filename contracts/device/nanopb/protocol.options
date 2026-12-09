@@ -28,11 +28,15 @@ ubisum.device.protocol.v1.FaultReport.fw_version max_size:33
 ubisum.device.protocol.v1.SnapshotFields.fields max_count:32
 ubisum.device.protocol.v1.DegradedServices.services max_count:32
 ubisum.device.protocol.v1.CommandNack.config_violations max_count:2
-ubisum.device.protocol.v1.ConfigViolation.fields max_count:4
+ubisum.device.protocol.v1.ConfigViolation.fields max_count:2
 ubisum.device.protocol.v1.FieldPath.numbers max_count:4
 ubisum.device.protocol.v1.SetConfig.config max_size:1024
 ubisum.device.protocol.v1.SetConfig.config_hash max_size:16
 ubisum.device.protocol.v1.Ota.image_path max_size:129
+ubisum.device.protocol.v1.ConfigViolation.value int_size:IS_32
+ubisum.device.protocol.v1.ConfigViolation.min int_size:IS_32
+ubisum.device.protocol.v1.ConfigViolation.max int_size:IS_32
+ubisum.device.protocol.v1.FieldPath.numbers int_size:IS_16
 ubisum.device.protocol.v1.Batch.items type:FT_CALLBACK
 ubisum.device.protocol.v1.Reply.commands type:FT_CALLBACK
 ubisum.device.protocol.v1.Reply.fault_ack type:FT_CALLBACK

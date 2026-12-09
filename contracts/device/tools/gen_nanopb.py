@@ -3,7 +3,8 @@
 1. buf build - the descriptor set of the module with its imports;
 2. the options from the size bounds: string.max_bytes -> max_size n + 1,
    bytes.len / bytes.max_len -> max_size, repeated.max_items -> max_count,
-   every field FT_STATIC, the device-only callback fields FT_CALLBACK,
+   every field FT_STATIC, an integer range (gte / lte) that fits a smaller
+   integer -> int_size, the device-only callback fields FT_CALLBACK,
    then the fixed device-only options (FIXED_OPTIONS);
    a string, bytes or repeated field without a bound fails;
 3. nanopb's generator over the contract's own files with those options.
@@ -83,6 +84,7 @@ def options_text(schema: Schema) -> str:
                 lines.append(_option_line(bound))
     if missing:
         raise GenerationError("fields without a size bound: " + ", ".join(missing))
+    lines += [line for line in map(_int_size_line, schema.int_ranges()) if line]
     lines += [f"{path} type:FT_CALLBACK" for path in CALLBACK_FIELDS]
     lines += list(FIXED_OPTIONS)
     return "\n".join(lines) + "\n"
@@ -96,6 +98,23 @@ def _option_line(bound) -> str:
     if bound.kind == "repeated" and bound.rule == "max_items":
         return f"{bound.path} max_count:{bound.value}"
     raise GenerationError(f"{bound.path}: the bound {bound.kind}.{bound.rule} has no nanopb option")
+
+
+# The integer sizes nanopb can store, smallest first: bits, then its option's name.
+INT_SIZES = ((8, "IS_8"), (16, "IS_16"), (32, "IS_32"))
+
+
+def _int_size_line(int_range) -> str | None:
+    """The smallest nanopb integer that holds the range; nothing when only the full size does.
+    The wire does not change: only the device's struct and the _size macros shrink."""
+    if int_range.low is None or int_range.high is None:
+        return None
+    for bits, name in INT_SIZES:
+        signed_fits = -(1 << (bits - 1)) <= int_range.low and int_range.high < (1 << (bits - 1))
+        unsigned_fits = int_range.low >= 0 and int_range.high < (1 << bits)
+        if signed_fits or unsigned_fits:
+            return f"{int_range.path} int_size:{name}"
+    return None
 
 
 def check_nanopb_version() -> None:

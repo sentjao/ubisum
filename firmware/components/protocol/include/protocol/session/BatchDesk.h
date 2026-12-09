@@ -56,7 +56,7 @@ struct DeskAnswer {
 //   Free      -- the session took it; the batch's bytes are the session's
 //                until it asks again.
 //
-// A session whose time ran out abandons its request [FC1-1]: an answer not
+// A session whose time ran out abandons its request: an answer not
 // taken is dropped; a request the loop still holds becomes Abandoned, and the
 // loop's next pass drops what it built and frees the desk.
 //

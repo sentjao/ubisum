@@ -27,6 +27,35 @@ class Bound:
         return f"{self.message}.{self.field}"
 
 
+@dataclass(frozen=True)
+class IntRange:
+    """An integer field's buf.validate range (gte / lte), on the field or on a repeated field's items."""
+    message: str
+    field: str
+    low: int | None
+    high: int | None
+
+    @property
+    def path(self) -> str:
+        return f"{self.message}.{self.field}"
+
+
+INTEGER_KINDS = ("int32", "int64", "uint32", "uint64", "sint32", "sint64",
+                 "fixed32", "fixed64", "sfixed32", "sfixed64")
+
+
+def _range(rules):
+    """The gte / lte of the integer rules set in `rules`, if any."""
+    for kind in INTEGER_KINDS:
+        if rules.HasField(kind):
+            kind_rules = getattr(rules, kind)
+            unsigned = kind.startswith(("uint", "fixed"))
+            low = kind_rules.gte if kind_rules.HasField("gte") else (0 if unsigned else None)
+            high = kind_rules.lte if kind_rules.HasField("lte") else None
+            return (low, high)
+    return None
+
+
 class Schema:
     def __init__(self, descriptor_set: descriptor_pb2.FileDescriptorSet):
         self.descriptor_set = descriptor_set
@@ -58,8 +87,29 @@ class Schema:
                         if not rules.HasField(kind):
                             continue
                         for rule_field, value in getattr(rules, kind).ListFields():
+                            if rule_field.name == "items":
+                                continue    # the items' own rules: int_ranges()
                             found.append(Bound(file.name, f"{prefix}.{message.name}", field.name,
                                                kind, rule_field.name, int(value)))
+        return found
+
+    def int_ranges(self) -> list[IntRange]:
+        """Every buf.validate integer range of the contract's own files, in file order."""
+        options_class = self.classes["google.protobuf.FieldOptions"]
+        extension = self.pool.FindExtensionByName(VALIDATE_EXTENSION)
+        found = []
+        for file in self.own_files():
+            for message, prefix in messages(file):
+                for field in message.field:
+                    options = options_class.FromString(field.options.SerializeToString())
+                    if not options.HasExtension(extension):
+                        continue
+                    rules = options.Extensions[extension]
+                    if rules.HasField("repeated") and rules.repeated.HasField("items"):
+                        rules = rules.repeated.items
+                    found_range = _range(rules)
+                    if found_range is not None:
+                        found.append(IntRange(f"{prefix}.{message.name}", field.name, *found_range))
         return found
 
 

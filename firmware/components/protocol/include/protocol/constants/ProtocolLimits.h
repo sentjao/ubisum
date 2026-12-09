@@ -41,6 +41,8 @@ inline constexpr size_t kBatchHeaderMax = 76;
 // The acknowledgement's header with fault_ack at its maximum; a refusal and a
 // deferral carry no fault_ack and are smaller.
 inline constexpr size_t kReplyHeaderMax = 272;
+// An item's own fields without its body, every one at its maximum.
+inline constexpr size_t kItemHeaderMax = 40;
 
 // A submessage inside its parent: the tag (one byte below field 16) and the
 // length as a varint, two bytes up to 16 383.
@@ -48,5 +50,17 @@ inline constexpr size_t kSubmessageFrame = 3;
 inline constexpr size_t kItemInBatchMax = ubisum_device_protocol_v1_Item_size + kSubmessageFrame;
 inline constexpr size_t kCommandInReplyMax = ubisum_device_protocol_v1_Command_size + kSubmessageFrame;
 inline constexpr size_t kFaultAckInReplyMax = ubisum_device_protocol_v1_FaultAck_size + kSubmessageFrame;
+
+// An item in a batch whose body is the given branch at its maximum.
+inline constexpr size_t itemInBatchMax(size_t bodySize)
+{
+    return kItemHeaderMax + bodySize + kSubmessageFrame + kSubmessageFrame;
+}
+
+// A command's outcome as an item: an ACK or a NACK, the larger.
+inline constexpr size_t kOutcomeItemMax =
+    itemInBatchMax(ubisum_device_protocol_v1_CommandNack_size > ubisum_device_protocol_v1_CommandAck_size
+                       ? ubisum_device_protocol_v1_CommandNack_size
+                       : ubisum_device_protocol_v1_CommandAck_size);
 
 } // namespace ubisum::constants

@@ -7,6 +7,17 @@ namespace ubisum::constants {
 // Splitting always progresses: the largest item fits a batch with the largest header.
 static_assert(kBatchHeaderMax + kItemInBatchMax <= kBatchPayloadBudget);
 
+// All outcomes of one reply leave in one batch: one per command of the reply,
+// each at its largest, with the batch's header at its maximum.
+static_assert(kBatchHeaderMax + kMaxCommandsPerReply * kOutcomeItemMax <= kBatchPayloadBudget);
+
+// With them, an incident's INCIDENT_START and INCIDENT_CLOSED, which never go
+// in different batches: the first batch after a reply holds all of it.
+static_assert(kBatchHeaderMax + kMaxCommandsPerReply * kOutcomeItemMax +
+                  itemInBatchMax(ubisum_device_protocol_v1_IncidentStart_size) +
+                  itemInBatchMax(ubisum_device_protocol_v1_IncidentClosed_size) <=
+              kBatchPayloadBudget);
+
 // Every command fits a reply alone, with the reply's header at its maximum.
 static_assert(kReplyHeaderMax + kCommandInReplyMax <= kReplyPayloadBudget);
 

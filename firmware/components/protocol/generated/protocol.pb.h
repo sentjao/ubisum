@@ -736,7 +736,7 @@ typedef struct _ubisum_device_protocol_v1_CommandAck {
 /* A configuration field by its numbers from the configuration's root; its name comes from the descriptor. */
 typedef struct _ubisum_device_protocol_v1_FieldPath {
     pb_size_t numbers_count;
-    uint32_t numbers[4];
+    uint16_t numbers[4];
 } ubisum_device_protocol_v1_FieldPath;
 
 /* Why the device refused a configuration at acceptance: its own rule and its own limits. */
@@ -744,13 +744,14 @@ typedef struct _ubisum_device_protocol_v1_ConfigViolation {
     bool has_rule;
     ubisum_device_protocol_v1_ConfigRule rule;
     pb_size_t fields_count;
-    ubisum_device_protocol_v1_FieldPath fields[4];
+    ubisum_device_protocol_v1_FieldPath fields[2];
+    /* A configuration's integer settings fit 32 bits; a value read outside them is not set. */
     bool has_value;
-    int64_t value; /* the value as the device read it (one-field rules) */
+    int32_t value;
     bool has_min;
-    int64_t min; /* the device's own limits (OUT_OF_RANGE) */
+    int32_t min;
     bool has_max;
-    int64_t max;
+    int32_t max;
 } ubisum_device_protocol_v1_ConfigViolation;
 
 typedef struct _ubisum_device_protocol_v1_CommandNack {
@@ -1094,7 +1095,7 @@ extern "C" {
 #define ubisum_device_protocol_v1_Breadcrumb_init_default {false, _ubisum_device_protocol_v1_EventType_MIN, false, _ubisum_device_protocol_v1_MachineState_MIN, false, _ubisum_device_protocol_v1_Movement_MIN, false, _ubisum_device_protocol_v1_PowerMode_MIN}
 #define ubisum_device_protocol_v1_CommandAck_init_default {false, 0}
 #define ubisum_device_protocol_v1_CommandNack_init_default {false, 0, false, _ubisum_device_protocol_v1_NackReason_MIN, false, _ubisum_device_protocol_v1_InvalidReason_MIN, false, 0, 0, {ubisum_device_protocol_v1_ConfigViolation_init_default, ubisum_device_protocol_v1_ConfigViolation_init_default}}
-#define ubisum_device_protocol_v1_ConfigViolation_init_default {false, _ubisum_device_protocol_v1_ConfigRule_MIN, 0, {ubisum_device_protocol_v1_FieldPath_init_default, ubisum_device_protocol_v1_FieldPath_init_default, ubisum_device_protocol_v1_FieldPath_init_default, ubisum_device_protocol_v1_FieldPath_init_default}, false, 0, false, 0, false, 0}
+#define ubisum_device_protocol_v1_ConfigViolation_init_default {false, _ubisum_device_protocol_v1_ConfigRule_MIN, 0, {ubisum_device_protocol_v1_FieldPath_init_default, ubisum_device_protocol_v1_FieldPath_init_default}, false, 0, false, 0, false, 0}
 #define ubisum_device_protocol_v1_FieldPath_init_default {0, {0, 0, 0, 0}}
 #define ubisum_device_protocol_v1_Stolen_init_default {0}
 #define ubisum_device_protocol_v1_CloseIncident_init_default {false, 0}
@@ -1136,7 +1137,7 @@ extern "C" {
 #define ubisum_device_protocol_v1_Breadcrumb_init_zero {false, _ubisum_device_protocol_v1_EventType_MIN, false, _ubisum_device_protocol_v1_MachineState_MIN, false, _ubisum_device_protocol_v1_Movement_MIN, false, _ubisum_device_protocol_v1_PowerMode_MIN}
 #define ubisum_device_protocol_v1_CommandAck_init_zero {false, 0}
 #define ubisum_device_protocol_v1_CommandNack_init_zero {false, 0, false, _ubisum_device_protocol_v1_NackReason_MIN, false, _ubisum_device_protocol_v1_InvalidReason_MIN, false, 0, 0, {ubisum_device_protocol_v1_ConfigViolation_init_zero, ubisum_device_protocol_v1_ConfigViolation_init_zero}}
-#define ubisum_device_protocol_v1_ConfigViolation_init_zero {false, _ubisum_device_protocol_v1_ConfigRule_MIN, 0, {ubisum_device_protocol_v1_FieldPath_init_zero, ubisum_device_protocol_v1_FieldPath_init_zero, ubisum_device_protocol_v1_FieldPath_init_zero, ubisum_device_protocol_v1_FieldPath_init_zero}, false, 0, false, 0, false, 0}
+#define ubisum_device_protocol_v1_ConfigViolation_init_zero {false, _ubisum_device_protocol_v1_ConfigRule_MIN, 0, {ubisum_device_protocol_v1_FieldPath_init_zero, ubisum_device_protocol_v1_FieldPath_init_zero}, false, 0, false, 0, false, 0}
 #define ubisum_device_protocol_v1_FieldPath_init_zero {0, {0, 0, 0, 0}}
 #define ubisum_device_protocol_v1_Stolen_init_zero {0}
 #define ubisum_device_protocol_v1_CloseIncident_init_zero {false, 0}
@@ -1818,16 +1819,16 @@ extern const pb_msgdesc_t ubisum_device_protocol_v1_Ota_msg;
 #define ubisum_device_protocol_v1_CloseIncident_size 6
 #define ubisum_device_protocol_v1_CloseStolen_size 6
 #define ubisum_device_protocol_v1_CommandAck_size 6
-#define ubisum_device_protocol_v1_CommandNack_size 300
+#define ubisum_device_protocol_v1_CommandNack_size 132
 #define ubisum_device_protocol_v1_Command_size   1054
-#define ubisum_device_protocol_v1_ConfigViolation_size 139
+#define ubisum_device_protocol_v1_ConfigViolation_size 56
 #define ubisum_device_protocol_v1_CounterValue_size 8
 #define ubisum_device_protocol_v1_DegradedServices_size 72
 #define ubisum_device_protocol_v1_FaultAccumulators_size 18
 #define ubisum_device_protocol_v1_FaultAck_size  210
 #define ubisum_device_protocol_v1_FaultReport_size 2774
 #define ubisum_device_protocol_v1_FaultRow_size  80
-#define ubisum_device_protocol_v1_FieldPath_size 24
+#define ubisum_device_protocol_v1_FieldPath_size 16
 #define ubisum_device_protocol_v1_GnssFix_size   24
 #define ubisum_device_protocol_v1_Hello_size     1738
 #define ubisum_device_protocol_v1_Identity_size  156

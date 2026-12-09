@@ -108,7 +108,7 @@ PB_BIND(ubisum_device_protocol_v1_Breadcrumb, ubisum_device_protocol_v1_Breadcru
 PB_BIND(ubisum_device_protocol_v1_CommandAck, ubisum_device_protocol_v1_CommandAck, AUTO)
 
 
-PB_BIND(ubisum_device_protocol_v1_CommandNack, ubisum_device_protocol_v1_CommandNack, 2)
+PB_BIND(ubisum_device_protocol_v1_CommandNack, ubisum_device_protocol_v1_CommandNack, AUTO)
 
 
 PB_BIND(ubisum_device_protocol_v1_ConfigViolation, ubisum_device_protocol_v1_ConfigViolation, AUTO)

@@ -48,6 +48,31 @@ TEST(ProtocolLimits, BatchHeaderMax)
     EXPECT_EQ(encodedSize(ubisum_device_protocol_v1_Batch_fields, &batch), kBatchHeaderMax);
 }
 
+TEST(ProtocolLimits, ItemHeaderMax)
+{
+    ubisum_device_protocol_v1_Item item = ubisum_device_protocol_v1_Item_init_zero;
+    item.has_seq = true;
+    item.seq = UINT32_MAX;
+    item.has_ts_unix_s = true;
+    item.ts_unix_s = -1;  // A negative int64 takes the longest varint, ten bytes.
+    item.has_sync_age_s = true;
+    item.sync_age_s = UINT32_MAX;
+    item.has_age_ms = true;
+    item.age_ms = UINT64_MAX;
+    item.has_incident_id = true;
+    item.incident_id = UINT32_MAX;
+
+    EXPECT_EQ(encodedSize(ubisum_device_protocol_v1_Item_fields, &item), kItemHeaderMax);
+}
+
+// The outcomes of one reply as the spec counts them: 178 bytes
+// an outcome, 2 924 the batch.
+TEST(ProtocolLimits, OutcomesOfOneReply)
+{
+    EXPECT_EQ(kOutcomeItemMax, 178u);
+    EXPECT_EQ(kBatchHeaderMax + kMaxCommandsPerReply * kOutcomeItemMax, 2924u);
+}
+
 // The acknowledgement's fixed fields encoded at their maximum, plus fault_ack
 // by nanopb's conservative size (a callback field: counted, not encoded).
 TEST(ProtocolLimits, ReplyHeaderMax)

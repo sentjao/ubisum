@@ -85,7 +85,7 @@ std::optional<size_t> TlsTransport::exchange(OpToken, std::span<const uint8_t> r
     if (request.size() > kModemLimit)
         return fail("the request is over the modem's limit");
     // One deadline for the whole exchange - the handshake, the send and the
-    // reply - as the session counts it in its worst case [FC1-3].
+    // reply - as the session counts it in its worst case.
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::microseconds(session::Session::kExchangeWorstUs);
     const auto expired = [&] { return std::chrono::steady_clock::now() >= deadline; };
 
