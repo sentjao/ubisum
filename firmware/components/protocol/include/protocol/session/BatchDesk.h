@@ -37,12 +37,20 @@ struct BatchDeskDeps {
     ILog&                           log;
 };
 
+// The loop's answer: a batch, or none; and whether an item of priority high
+// or above still waits (after a probe, or when no batch was built).
+struct DeskAnswer {
+    std::optional<BuiltBatch> batch;
+    bool                      highPriorityLeft = false;
+};
+
 // Builds the session's batches on the loop task, where the outbox and the
 // machine's state are the loop's own, and never while the processor holds a
 // reply. The session asks; a pass of the loop builds:
 //
 //   Free      -- the session may ask;
 //   Requested -- the loop's: built by step() once the processor is idle;
+//   Probing   -- the loop's: only whether a high item waits;
 //   Answered  -- a batch, or none (an empty outbox, no batch number, no
 //                identity), waits for the session;
 //   Free      -- the session took it; the batch's bytes are the session's
@@ -57,17 +65,24 @@ public:
     // Before the loop runs: the machine's last command number, for the header.
     void bindCommandSeq(const ICommandSeqView& commandSeq) { commandSeq_ = &commandSeq; }
 
+    // Before the loop runs: the session's task, rung when an answer is ready.
+    void bindSessionBell(IWakeSignal& bell) { sessionBell_ = &bell; }
+
     // The session's task.
     bool request();
+    // Asks only whether an item of priority high or above waits; builds nothing.
+    bool requestProbe();
     bool isAnswered() const;
-    // The answer, once: a batch, or none. Nothing when not answered.
-    std::optional<BuiltBatch> take();
+    // The answer, once. Nothing when not answered.
+    std::optional<DeskAnswer> take();
 
     // The loop task.
     void step(ICommandIntake& commands);
 
 private:
-    enum class State : uint8_t { Free, Requested, Answered };
+    enum class State : uint8_t { Free, Requested, Probing, Answered };
+
+    bool ask(State asked);
 
     std::optional<BuiltBatch> build();
     batch::BatchHeader        header(uint32_t batchId) const;
@@ -79,8 +94,9 @@ private:
     OutboxBatchItems              items_;
     batch::BatchWriter            writer_;
     envelope::EnvelopeWriter      envelope_;
+    IWakeSignal*                  sessionBell_ = nullptr;
     std::atomic<State>            state_{State::Free};
-    std::optional<BuiltBatch>     built_;
+    DeskAnswer                    answer_;
 };
 
 } // namespace ubisum::session

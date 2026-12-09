@@ -3,6 +3,7 @@
 #include "core/ILog.h"
 #include "core/IOutbox.h"
 #include "core/IUtcClock.h"
+#include "core/loop/IWakeSignal.h"
 #include "core/numbers/BootEpoch.h"
 #include "core/numbers/NumberBlock.h"
 #include "core/outbox/IOutboxQueue.h"
@@ -41,7 +42,11 @@ public:
     const OutboxEntry& entry(size_t index) const override { return record_.entries[index]; }
     ItemSeq renumberMarker() override;
     void acknowledge(std::span<const ItemSeq> seqs) override;
+    bool hasHighPriority() const override;
     bool takeSessionRequest() override;
+
+    // The session's task, rung by every request. Before the machine runs.
+    void setSessionBell(IWakeSignal& bell) { sessionBell_ = &bell; }
 
     uint32_t evictedHeartbeats() const { return record_.evictedHeartbeats; }
     uint32_t replacedHellos() const { return record_.replacedHellos; }
@@ -64,6 +69,7 @@ private:
     const IUtcClock&  utc_;
     ILog&             log_;
     std::atomic<bool> sessionRequested_{false};
+    IWakeSignal*      sessionBell_ = nullptr;
 };
 
 } // namespace ubisum

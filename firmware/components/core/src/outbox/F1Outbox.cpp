@@ -175,7 +175,24 @@ void F1Outbox::append(const OutboxEntry& entry)
     seal();
 }
 
-void F1Outbox::requestSession() { sessionRequested_.store(true); }
+void F1Outbox::requestSession()
+{
+    sessionRequested_.store(true);
+    if (sessionBell_ != nullptr)
+    {
+        sessionBell_->ring();
+    }
+}
+
+bool F1Outbox::hasHighPriority() const
+{
+    for (uint32_t i = 0; i < record_.count; ++i)
+    {
+        if (priorityOf(record_.entries[i].item.type) == Priority::High)
+            return true;
+    }
+    return false;
+}
 
 bool F1Outbox::takeSessionRequest() { return sessionRequested_.exchange(false); }
 

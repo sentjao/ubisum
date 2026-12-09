@@ -28,7 +28,10 @@ public:
     // Deletes exactly the entries with these numbers.
     virtual void acknowledge(std::span<const ItemSeq> seqs) = 0;
 
-    // Whether the machine asked for a session since the last call.
+    // An item of priority high or above is waiting.
+    virtual bool hasHighPriority() const = 0;
+
+    // Whether the machine asked for a session since the last call. Any task.
     virtual bool takeSessionRequest() = 0;
 };
 

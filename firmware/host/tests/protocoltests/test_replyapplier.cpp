@@ -54,6 +54,7 @@ public:
         journal_.push_back("acknowledge");
         acknowledged.assign(seqs.begin(), seqs.end());
     }
+    bool hasHighPriority() const override { return false; }
     bool takeSessionRequest() override { return false; }
     std::vector<ItemSeq> acknowledged;
 

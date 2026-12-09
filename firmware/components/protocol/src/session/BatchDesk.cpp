@@ -15,12 +15,16 @@ BatchDesk::BatchDesk(const BatchDeskDeps& deps, std::optional<envelope::Kid> dev
     status_.identity = image;
 }
 
-bool BatchDesk::request()
+bool BatchDesk::request() { return ask(State::Requested); }
+
+bool BatchDesk::requestProbe() { return ask(State::Probing); }
+
+bool BatchDesk::ask(State asked)
 {
     if (state_.load(std::memory_order_acquire) != State::Free)
         return false;
-    built_.reset();
-    state_.store(State::Requested, std::memory_order_release);
+    answer_ = DeskAnswer{};
+    state_.store(asked, std::memory_order_release);
     deps_.loopWake.ring();
     return true;
 }
@@ -30,21 +34,32 @@ bool BatchDesk::isAnswered() const
     return state_.load(std::memory_order_acquire) == State::Answered;
 }
 
-std::optional<BuiltBatch> BatchDesk::take()
+std::optional<DeskAnswer> BatchDesk::take()
 {
     if (!isAnswered())
         return std::nullopt;
-    std::optional<BuiltBatch> answer = built_;
+    const DeskAnswer answer = answer_;
     state_.store(State::Free, std::memory_order_release);
     return answer;
 }
 
 void BatchDesk::step(ICommandIntake& commands)
 {
-    if (state_.load(std::memory_order_acquire) != State::Requested || !commands.isIdle())
+    const State state = state_.load(std::memory_order_acquire);
+    if (state != State::Requested && state != State::Probing)
         return;
-    built_ = build();
+    if (state == State::Requested)
+    {
+        if (!commands.isIdle())
+            return;
+        answer_.batch = build();
+    }
+    answer_.highPriorityLeft = !answer_.batch && deps_.outbox.hasHighPriority();
     state_.store(State::Answered, std::memory_order_release);
+    if (sessionBell_ != nullptr)
+    {
+        sessionBell_->ring();
+    }
 }
 
 std::optional<BuiltBatch> BatchDesk::build()
