@@ -377,6 +377,49 @@ TEST_F(SessionTest, ARequestDuringAFailedSessionWaitsForTheRetry) {
     EXPECT_FALSE(session_.busy());
 }
 
+// FC1-1: the loop never builds within the session's time: the request is
+// abandoned, the session counts a failure and arms the ladder; the next
+// session finds the desk free and sends.
+TEST_F(SessionTest, TheLoopSilentWhileItShouldBuild) {
+    queue(item(MessageType::Heartbeat));
+    bell_.onWait = [this] { rig_.clock.now += secondsToUs(10); };   // The loop never runs.
+    requestAndServe();
+    EXPECT_EQ(transport_.exchanges, 0);
+    EXPECT_EQ(counters_.failedOnNetworkInARow(), 1u);
+    EXPECT_EQ(timers_.armed, (std::vector<uint64_t>{kMin}));
+    EXPECT_FALSE(session_.busy());
+
+    bell_.onWait = [this] { desk_.step(0, intake_); };
+    transport_.answer = acknowledging();
+    requestAndServe();
+    EXPECT_EQ(transport_.exchanges, 1);
+    EXPECT_TRUE(outbox_.isEmpty());
+    EXPECT_EQ(counters_.failedOnNetworkInARow(), 0u);
+}
+
+// FC1-1: the loop builds but never applies the reply within the session's
+// time: the reply is dropped unread (its items stay), a failure, the ladder;
+// the next session sends the items again.
+TEST_F(SessionTest, TheLoopSilentWhileItShouldApply) {
+    queue(item(MessageType::Heartbeat));
+    bell_.onWait = [this] {
+        batches_.step(intake_);
+        rig_.clock.now += secondsToUs(10);
+    };
+    transport_.answer = acknowledging();
+    requestAndServe();
+    EXPECT_EQ(transport_.exchanges, 1);
+    EXPECT_FALSE(outbox_.isEmpty());
+    EXPECT_EQ(counters_.failedOnNetworkInARow(), 1u);
+    EXPECT_EQ(timers_.armed, (std::vector<uint64_t>{kMin}));
+
+    bell_.onWait = [this] { desk_.step(0, intake_); };
+    requestAndServe();
+    EXPECT_EQ(transport_.exchanges, 2);
+    EXPECT_TRUE(outbox_.isEmpty());
+    EXPECT_EQ(counters_.failedOnNetworkInARow(), 0u);
+}
+
 // A request made during an acknowledged session opens another one after it,
 // which ends at once with nothing to send.
 TEST_F(SessionTest, ARequestDuringAnAcknowledgedSessionOpensAnother) {

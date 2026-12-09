@@ -42,19 +42,23 @@ void Session::run(OpToken t, uint64_t endUs)
     for (;;)
     {
         const std::optional<DeskAnswer> answer = ask(t, false, endUs);
-        if (!answer || !answer->batch)
+        if (!answer)
+        {
+            endedByTime();
+            return;
+        }
+        if (!answer->batch)
             return;
         const std::optional<reply::ReplyOutcome> outcome = exchange(t, *answer->batch, endUs);
         if (!outcome)
+        {
+            endedByTime();
             return;
+        }
         count(*outcome);
         if (*outcome != reply::ReplyOutcome::Acknowledged)
         {
-            const auto delay = RetryLadder::delayAfter(deps_.counters.failedOnNetworkInARow());
-            if (delay)
-            {
-                armRetry(*delay);
-            }
+            armLadder();
             deps_.log.warn(kTag, "session ended: outcome %d, %u failed in a row", static_cast<int>(*outcome),
                            static_cast<unsigned>(deps_.counters.failedOnNetworkInARow()));
             return;
@@ -73,8 +77,32 @@ void Session::run(OpToken t, uint64_t endUs)
     }
 }
 
+// The session's time ran out, or it was cancelled, while the loop held its
+// batch or its reply: a failed exchange (§6.7.3) - +1 and the ladder [FC1-1].
+// The desks were abandoned, so the next session finds them free.
+void Session::endedByTime()
+{
+    deps_.counters.failure();
+    armLadder();
+    deps_.log.warn(kTag, "session ended by its time, %u failed in a row",
+                   static_cast<unsigned>(deps_.counters.failedOnNetworkInARow()));
+}
+
+void Session::armLadder()
+{
+    if (const auto delay = RetryLadder::delayAfter(deps_.counters.failedOnNetworkInARow()))
+    {
+        armRetry(*delay);
+    }
+}
+
+// Nothing when the time ran out. A desk a session before this one abandoned
+// is freed by the loop's next pass; a reply still on its desk first, since a
+// new batch would reuse the numbers it borrows.
 std::optional<DeskAnswer> Session::ask(OpToken t, bool probe, uint64_t endUs)
 {
+    if (!waitFor(t, endUs, [&] { return deps_.batches.isFree() && deps_.replies.isFree(); }))
+        return std::nullopt;
     const bool asked = probe ? deps_.batches.requestProbe() : deps_.batches.request();
     if (!asked)
     {
@@ -82,7 +110,10 @@ std::optional<DeskAnswer> Session::ask(OpToken t, bool probe, uint64_t endUs)
         return std::nullopt;
     }
     if (!waitFor(t, endUs, [&] { return deps_.batches.isAnswered(); }))
+    {
+        deps_.batches.abandon();
         return std::nullopt;
+    }
     return deps_.batches.take();
 }
 
@@ -99,7 +130,10 @@ std::optional<reply::ReplyOutcome> Session::exchange(OpToken t, const BuiltBatch
         return reply::ReplyOutcome::Unverified;
     std::optional<reply::ReplyOutcome> outcome;
     if (!waitFor(t, endUs, [&] { return (outcome = deps_.replies.takeOutcome()).has_value(); }))
+    {
+        deps_.replies.abandon();
         return std::nullopt;
+    }
     return outcome;
 }
 

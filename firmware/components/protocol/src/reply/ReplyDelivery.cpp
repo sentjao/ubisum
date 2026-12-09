@@ -34,15 +34,42 @@ std::optional<ReplyOutcome> ReplyDelivery::takeOutcome()
     return outcome;
 }
 
+// The session's task; the race with the loop's apply decided by the exchange.
+void ReplyDelivery::abandon()
+{
+    State state = State::Posted;
+    if (state_.compare_exchange_strong(state, State::Abandoned, std::memory_order_acq_rel))
+    {
+        loopWake_.ring();
+        return;
+    }
+    if (state == State::Answered)
+    {
+        state_.store(State::Settling, std::memory_order_release);
+        loopWake_.ring();
+    }
+}
+
 void ReplyDelivery::step(uint64_t, ICommandIntake& commands)
 {
-    switch (state_.load(std::memory_order_acquire)) {
+    State state = state_.load(std::memory_order_acquire);
+    switch (state) {
         case State::Posted:
             if (!commands.isIdle())
                 return;
             outcome_   = applier_.apply(reader_.read(std::span(buffer_.data(), length_), sent_), batchSeqs_, commands);
             batchSeqs_ = {};
-            state_.store(State::Answered, std::memory_order_release);
+            // Abandoned while applied: the commands may hold the buffer, so it
+            // settles before it is free.
+            if (!state_.compare_exchange_strong(state, State::Answered, std::memory_order_acq_rel))
+            {
+                state_.store(State::Settling, std::memory_order_release);
+            }
+            ringSession();
+            return;
+        case State::Abandoned:
+            batchSeqs_ = {};
+            state_.store(State::Free, std::memory_order_release);
             ringSession();
             return;
         case State::Settling:

@@ -26,6 +26,10 @@ namespace ubisum::reply {
 //               which point into the buffer;
 //   Free     -- step() saw the processor idle again.
 //
+// A session whose time ran out abandons its reply [FC1-1]: one not applied yet
+// is dropped unread - a failed exchange, its items stay (§6.7.3); one already
+// applied settles as if taken.
+//
 // The writes before each change are published by it. The batch's numbers
 // stay the session's own memory, borrowed from post() until takeOutcome().
 //
@@ -54,11 +58,14 @@ public:
     // The outcome of the reply posted, once; nothing before the loop applied it.
     std::optional<ReplyOutcome> takeOutcome();
 
+    // The session's time ran out: the reply posted is dropped, or settles.
+    void abandon();
+
     // The loop task.
     void step(uint64_t nowUs, ICommandIntake& commands) override;
 
 private:
-    enum class State : uint8_t { Free, Posted, Answered, Settling };
+    enum class State : uint8_t { Free, Posted, Answered, Settling, Abandoned };
 
     void ringSession();
 
