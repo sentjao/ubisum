@@ -6,7 +6,7 @@
 //
 //   ubisum_host_device --server localhost:8443 --root test-tls-root.der
 //                      [--keys <folder of test keys>] [--data <folder>]
-//                      [--control 8090] [--lives N]
+//                      [--control 8090] [--control-bind 127.0.0.1] [--lives N]
 //
 // One life is one run of the board's app_main, from a start to a deep sleep.
 // A deep sleep is a wait inside the process (K-124): the RTC_DATA memory is
@@ -220,6 +220,9 @@ struct Options {
     std::string keys = UBISUM_TEST_KEYS_DIR;
     std::string data = "hostdevice-data";
     uint16_t    control = 8090;
+    // The control port's address: 127.0.0.1, or 0.0.0.0 in a container, where
+    // only the published port reaches it [Claude, FW-55 c — не обсуждено: C-30].
+    std::string controlBind = "127.0.0.1";
     unsigned    lives = 0;   // 0: no end.
 };
 
@@ -240,6 +243,8 @@ Options parse(int argc, char** argv)
             o.data = value;
         else if (name == "--control")
             o.control = static_cast<uint16_t>(std::stoul(value));
+        else if (name == "--control-bind")
+            o.controlBind = value;
         else if (name == "--lives")
             o.lives = static_cast<unsigned>(std::stoul(value));
         else
@@ -468,7 +473,8 @@ char** programArgs = nullptr;
 #ifdef _WIN32
     _execv(programArgs[0], programArgs);
 #else
-    execv(programArgs[0], programArgs);
+    // The running program itself, whatever argv[0] says (a name found on PATH).
+    execv("/proc/self/exe", programArgs);
 #endif
     std::fprintf(stderr, "E main: the restart failed\n");
     std::_Exit(3);
@@ -530,10 +536,11 @@ int run(const Options& o)
                                 HostKey::cloudPublic(o.keys + "/test-cloud.public.der"));
     TlsTransport      transport(host, port, readBytes(o.root), kReplyTimeoutS);
     PcWorld           world;
-    ControlPort       control(o.control, world, [&](const std::string& why) { restart(o.data, why); });
+    ControlPort       control(o.controlBind, o.control, world, [&](const std::string& why) { restart(o.data, why); });
 
     Board b{{}, {}, {}, {}, {}, {}, *static_cast<RtcNoInit*>(rtcFile.data()), RtcData{}, transport,
-            kidFromFile(o.keys + "/test-device.kid"), signer, cloudKeys, world};
+            kidFromFile(o.keys + "/test-device.kid"), signer, cloudKeys, world, 0,
+            std::make_unique<RtcNoInit>(), RtcData{}};
     b.chip.reset = reason;
     b.chip.wake  = 0;
 

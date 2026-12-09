@@ -7,7 +7,8 @@ keys only. Built by the host build (`firmware/host`), target
 `ubisum_host_device`.
 
     ubisum_host_device --server localhost:8443 --root <server's TLS root, DER>
-                       [--keys <folder>] [--data <folder>] [--control 8090] [--lives N]
+                       [--keys <folder>] [--data <folder>] [--control 8090]
+                       [--control-bind 127.0.0.1] [--lives N]
 
 - `--data`: NVS (`nvs/`, a file per record) and the RTC_NOINIT memory
   (`rtc.bin`). A process start is a chip reset; without `rtc.bin`, a power on.
@@ -34,3 +35,17 @@ the sensors put their events into the loop's ports as the board's drivers do.
 A key search with no key in range goes on until the machine's own limit
 (30 s) ends the check: the reason is NO_KEY. While the search is broken it
 answers "unverifiable" at once: the reason is UNVERIFIABLE (K-130).
+
+## In a container (Linux)
+
+`firmware/Dockerfile` builds the host device with GCC 15 and runs it on Debian;
+the build context is the repository's root (the contract's TEST keys):
+
+    docker build -f firmware/Dockerfile -t ubisum-host-device .
+    docker run --rm -p 127.0.0.1:8090:8090 -v ubisum-device:/data         -v <folder with the server's root>:/trust:ro ubisum-host-device         --server <host>:<port> --root /trust/<root>.der
+
+The image passes `--keys`, `--data /data` and `--control-bind 0.0.0.0`: inside
+the container the control port must listen on every address, and only the port
+published to the host's 127.0.0.1 reaches it. Reset and power off restart the
+program by `exec` in the same process, so the container lives on (K-131).
+The server's certificate must name the host in `--server`.

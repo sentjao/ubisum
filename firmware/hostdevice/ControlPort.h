@@ -16,7 +16,7 @@ class ControlPort {
 public:
     // `restart(reason)`: "software", "panic", "watchdog", "brownout" or
     // "power-off"; called after the answer is sent and the port is closed.
-    ControlPort(uint16_t port, PcWorld& world, std::function<void(const std::string&)> restart);
+    ControlPort(const std::string& bind, uint16_t port, PcWorld& world, std::function<void(const std::string&)> restart);
     ~ControlPort();
 
     ControlPort(const ControlPort&) = delete;

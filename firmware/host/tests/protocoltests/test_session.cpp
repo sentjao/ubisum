@@ -126,8 +126,8 @@ class SessionTest : public ::testing::Test {
 protected:
     SessionTest()
     {
-        std::memset(&record_, 0, sizeof record_);
-        std::memset(&counterRecord_, 0, sizeof counterRecord_);
+        std::memset(static_cast<void*>(&record_), 0, sizeof record_);   // Raw RTC memory.
+        std::memset(static_cast<void*>(&counterRecord_), 0, sizeof counterRecord_);
         epoch_.start(ResetReason::PowerOn);
         seqs_.start();
         batchIds_.start();

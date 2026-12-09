@@ -65,7 +65,7 @@ struct Device {
         return first;
     }
 
-    void losePower() { std::memset(&mirror, 0xA5, sizeof(mirror)); }
+    void losePower() { std::memset(static_cast<void*>(&mirror), 0xA5, sizeof(mirror)); }
 };
 
 } // namespace

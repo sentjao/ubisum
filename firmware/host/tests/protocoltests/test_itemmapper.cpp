@@ -149,7 +149,9 @@ TEST_F(ItemMapperTest, IncidentIdByType)
         ASSERT_TRUE(write()) << messageName(c.type);
         EXPECT_EQ(item.has_incident_id, c.expected) << messageName(c.type) << " in " << static_cast<int>(c.state);
         if (c.expected)
+        {
             EXPECT_EQ(item.incident_id, 77u);
+        }
 
         outboxItem.incidentId = 0;
         ASSERT_TRUE(write());
