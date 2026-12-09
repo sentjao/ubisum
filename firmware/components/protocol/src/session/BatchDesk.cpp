@@ -29,6 +29,11 @@ bool BatchDesk::ask(State asked)
     return true;
 }
 
+bool BatchDesk::isFree() const
+{
+    return state_.load(std::memory_order_acquire) == State::Free;
+}
+
 bool BatchDesk::isAnswered() const
 {
     return state_.load(std::memory_order_acquire) == State::Answered;
@@ -43,9 +48,36 @@ std::optional<DeskAnswer> BatchDesk::take()
     return answer;
 }
 
+// The session's task. The loop never touches an Answered desk, and the
+// session never an Abandoned one, so each change has one writer at a time;
+// the one race - the loop answering while the session gives up - is decided
+// by the exchange.
+void BatchDesk::abandon()
+{
+    State state = state_.load(std::memory_order_acquire);
+    if ((state == State::Requested || state == State::Probing) &&
+        state_.compare_exchange_strong(state, State::Abandoned, std::memory_order_acq_rel))
+    {
+        deps_.loopWake.ring();
+        return;
+    }
+    if (state == State::Answered)
+    {
+        answer_ = DeskAnswer{};
+        state_.store(State::Free, std::memory_order_release);
+    }
+}
+
 void BatchDesk::step(ICommandIntake& commands)
 {
-    const State state = state_.load(std::memory_order_acquire);
+    State state = state_.load(std::memory_order_acquire);
+    if (state == State::Abandoned)
+    {
+        answer_ = DeskAnswer{};
+        state_.store(State::Free, std::memory_order_release);
+        answered();
+        return;
+    }
     if (state != State::Requested && state != State::Probing)
         return;
     if (state == State::Requested)
@@ -55,7 +87,17 @@ void BatchDesk::step(ICommandIntake& commands)
         answer_.batch = build();
     }
     answer_.highPriorityLeft = !answer_.batch && deps_.outbox.hasHighPriority();
-    state_.store(State::Answered, std::memory_order_release);
+    if (!state_.compare_exchange_strong(state, State::Answered, std::memory_order_acq_rel))
+    {
+        // Abandoned while it was built: the batch is dropped, its items stay.
+        answer_ = DeskAnswer{};
+        state_.store(State::Free, std::memory_order_release);
+    }
+    answered();
+}
+
+void BatchDesk::answered()
+{
     if (sessionBell_ != nullptr)
     {
         sessionBell_->ring();

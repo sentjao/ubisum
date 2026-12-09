@@ -56,6 +56,10 @@ struct DeskAnswer {
 //   Free      -- the session took it; the batch's bytes are the session's
 //                until it asks again.
 //
+// A session whose time ran out abandons its request [FC1-1]: an answer not
+// taken is dropped; a request the loop still holds becomes Abandoned, and the
+// loop's next pass drops what it built and frees the desk.
+//
 // One object, built once: it owns the request buffer.
 class BatchDesk {
 public:
@@ -72,15 +76,20 @@ public:
     bool request();
     // Asks only whether an item of priority high or above waits; builds nothing.
     bool requestProbe();
+    bool isFree() const;
     bool isAnswered() const;
     // The answer, once. Nothing when not answered.
     std::optional<DeskAnswer> take();
+    // The session's time ran out: its request, answered or not, is dropped.
+    void abandon();
 
     // The loop task.
     void step(ICommandIntake& commands);
 
 private:
-    enum class State : uint8_t { Free, Requested, Probing, Answered };
+    enum class State : uint8_t { Free, Requested, Probing, Answered, Abandoned };
+
+    void answered();
 
     bool ask(State asked);
 

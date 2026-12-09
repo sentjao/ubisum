@@ -173,6 +173,32 @@ TEST_F(BatchDeskTest, TheHandOver) {
     EXPECT_TRUE(desk_.request());
 }
 
+// FC1-1: a request abandoned before the loop answered: the loop's next pass
+// builds nothing and frees the desk; no batch number spent.
+TEST_F(BatchDeskTest, ARequestAbandonedBeforeTheAnswer) {
+    queue(item(MessageType::Heartbeat));
+    ASSERT_TRUE(desk_.request());
+    desk_.abandon();
+    EXPECT_FALSE(desk_.isFree());
+    EXPECT_FALSE(desk_.request());
+    desk_.step(intake_);
+    EXPECT_TRUE(desk_.isFree());
+    EXPECT_FALSE(desk_.isAnswered());
+    EXPECT_EQ(batchIds_.take(), 1u);
+}
+
+// FC1-1: an answer abandoned untaken is dropped; the desk is free at once.
+TEST_F(BatchDeskTest, AnAnswerAbandonedUntaken) {
+    queue(item(MessageType::Heartbeat));
+    ASSERT_TRUE(desk_.request());
+    desk_.step(intake_);
+    ASSERT_TRUE(desk_.isAnswered());
+    desk_.abandon();
+    EXPECT_TRUE(desk_.isFree());
+    EXPECT_FALSE(desk_.take());
+    EXPECT_TRUE(buildOnce());   // The items stayed: the next batch has them.
+}
+
 // The marker: its content frozen once, and its new number in the batch.
 TEST_F(BatchDeskTest, TheMarker) {
     const ItemSeq takenByTheMachine = queue(item(MessageType::FaultReport));

@@ -64,6 +64,8 @@ private:
     std::optional<reply::ReplyOutcome> exchange(OpToken t, const BuiltBatch& batch, uint64_t endUs);
     void                               count(reply::ReplyOutcome outcome);
     void                               armRetry(uint64_t delayUs);
+    void                               armLadder();
+    void                               endedByTime();
 
     // Waits on the bell until `ready()` holds; false at the limit or a cancel.
     template <class Ready>

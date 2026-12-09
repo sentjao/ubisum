@@ -159,6 +159,43 @@ TEST_F(ReplyDeliveryTest, ABusyProcessorDelaysTheReply) {
     EXPECT_EQ(delivery_.takeOutcome(), ReplyOutcome::Acknowledged);
 }
 
+// FC1-1: a reply abandoned before the loop applied it is dropped unread -
+// nothing acknowledged, the buffer free at the next pass.
+TEST_F(ReplyDeliveryTest, AnAbandonedReplyIsDropped) {
+    intake_.idle = false;
+    ASSERT_TRUE(delivery_.post(receive(acknowledgement()), sent_, seqs_));
+    step();
+    delivery_.abandon();
+    EXPECT_FALSE(delivery_.isFree());
+    intake_.idle = true;
+    step();
+    EXPECT_TRUE(delivery_.isFree());
+    EXPECT_EQ(outbox_.acks, 0);
+    EXPECT_FALSE(delivery_.takeOutcome());
+}
+
+// FC1-1: a reply abandoned after it was applied settles as if taken: free once
+// the processor is idle; what it acknowledged stays acknowledged.
+TEST_F(ReplyDeliveryTest, AnAppliedReplyAbandonedSettles) {
+    ASSERT_TRUE(delivery_.post(receive(acknowledgement()), sent_, seqs_));
+    step();
+    EXPECT_EQ(outbox_.acks, 1);
+    intake_.idle = false;
+    delivery_.abandon();
+    step();
+    EXPECT_FALSE(delivery_.isFree());
+    intake_.idle = true;
+    step();
+    EXPECT_TRUE(delivery_.isFree());
+    EXPECT_FALSE(delivery_.takeOutcome());
+}
+
+// Abandoning with nothing posted changes nothing.
+TEST_F(ReplyDeliveryTest, AbandonWithNothingPosted) {
+    delivery_.abandon();
+    EXPECT_TRUE(delivery_.isFree());
+}
+
 // The buffer is the session's only while free; a length above it is refused.
 TEST_F(ReplyDeliveryTest, PostOnlyWhenFree) {
     EXPECT_FALSE(delivery_.post(delivery_.receiveBuffer().size() + 1, sent_, seqs_));
