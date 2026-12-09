@@ -52,12 +52,14 @@ esp_err_t nvs_open_from_partition(const char* part_name, const char* namespace_n
 {
     std::lock_guard<std::mutex> g(lock);
     const fs::path  folder = root / part_name / namespace_name;
-    std::error_code error;
-    if (!fs::is_directory(folder, error))
+    std::error_code       error;
+    const fs::file_status status = fs::status(folder, error);
+    if (status.type() != fs::file_type::directory)
     {
-        // Not there only when the file system says so; any other error is a
-        // failed read, as the board's NVS reports it.
-        if (error && error != std::errc::no_such_file_or_directory)
+        // Not there only when the file system says so; any other error, or
+        // something else in the namespace's place, is a failed read, as the
+        // board's NVS reports it.
+        if (status.type() != fs::file_type::not_found)
             return ESP_FAIL;
         if (open_mode == NVS_READONLY)
             return ESP_ERR_NVS_NOT_FOUND;

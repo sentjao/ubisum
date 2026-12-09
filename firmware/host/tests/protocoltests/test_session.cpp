@@ -359,6 +359,60 @@ TEST_F(SessionTest, NoRoomForAnotherExchange) {
     EXPECT_EQ(counters_.failedOnNetworkInARow(), 0u);
 }
 
+// The reply's commands keep the processor busy past the session's limit: the
+// probe for an urgent item left does not wait for the reply to settle; it
+// finds the HELLO and opens the next session at once.
+TEST_F(SessionTest, AnUrgentItemLeftWhileTheReplySettles) {
+    queue(item(MessageType::Heartbeat));
+    const auto ack = acknowledging();
+    transport_.answer = [&](std::span<const uint8_t> request) {
+        queue(item(MessageType::Hello));
+        rig_.clock.now += Session::kLimitUs - Session::kExchangeWorstUs + 1;
+        return ack(request);
+    };
+    bell_.onWait = [this] {
+        if (replies_.isFree())
+        {
+            intake_.idle = true;
+        }
+        desk_.step(0, intake_);
+        if (!replies_.isFree())
+        {
+            intake_.idle = false;   // Applied: its commands hold the processor.
+        }
+    };
+    requestAndServe();
+    EXPECT_EQ(transport_.exchanges, 1);
+    EXPECT_FALSE(replies_.isFree());
+    EXPECT_EQ(timers_.armed, (std::vector<uint64_t>{0}));
+}
+
+// A probe the session's time cuts short opens the next session at once: it
+// cannot say that no urgent item is left.
+TEST_F(SessionTest, AProbeCutShortOpensTheNextSession) {
+    queue(item(MessageType::Heartbeat));
+    const auto ack = acknowledging();
+    transport_.answer = [&](std::span<const uint8_t> request) {
+        rig_.clock.now += Session::kLimitUs - Session::kExchangeWorstUs + 1;
+        return ack(request);
+    };
+    int passesAfterExchange = 0;
+    bell_.onWait = [&] {
+        // The loop builds the batch and applies the reply, then stops: it
+        // never answers the probe.
+        if (transport_.exchanges == 0 || passesAfterExchange++ == 0)
+        {
+            desk_.step(0, intake_);
+            return;
+        }
+        rig_.clock.now += secondsToUs(10);
+    };
+    requestAndServe();
+    EXPECT_EQ(transport_.exchanges, 1);
+    EXPECT_EQ(counters_.failedOnNetworkInARow(), 0u);
+    EXPECT_EQ(timers_.armed, (std::vector<uint64_t>{0}));
+}
+
 // A request made during a failed session waits for the retry with the rest:
 // the ladder re-arms the timer after the request's notice, and the order the
 // notice left finds it not due.

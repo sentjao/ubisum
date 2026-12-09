@@ -32,6 +32,7 @@ class IntRange:
     """An integer field's buf.validate range (gte / lte), on the field or on a repeated field's items."""
     message: str
     field: str
+    signed: bool          # int / sint / sfixed; uint / fixed are not
     low: int | None
     high: int | None
 
@@ -45,14 +46,14 @@ INTEGER_KINDS = ("int32", "int64", "uint32", "uint64", "sint32", "sint64",
 
 
 def _range(rules):
-    """The gte / lte of the integer rules set in `rules`, if any."""
+    """Whether the rules' type is signed, and their gte / lte, if `rules` holds integer rules."""
     for kind in INTEGER_KINDS:
         if rules.HasField(kind):
             kind_rules = getattr(rules, kind)
             unsigned = kind.startswith(("uint", "fixed"))
             low = kind_rules.gte if kind_rules.HasField("gte") else (0 if unsigned else None)
             high = kind_rules.lte if kind_rules.HasField("lte") else None
-            return (low, high)
+            return (not unsigned, low, high)
     return None
 
 

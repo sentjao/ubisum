@@ -66,9 +66,10 @@ void Session::run(OpToken t, uint64_t endUs)
         if (deps_.clock.nowMonotonicUs() + kExchangeWorstUs > endUs)
         {
             // No room for another exchange: an urgent item left opens a new
-            // session at once; the rest wait.
+            // session at once; the rest wait. A probe the time cut short
+            // cannot say there is none, so the next session opens at once too.
             const std::optional<DeskAnswer> probe = ask(t, true, endUs);
-            if (probe && probe->highPriorityLeft)
+            if (!probe || probe->highPriorityLeft)
             {
                 armRetry(0);
             }
@@ -97,11 +98,12 @@ void Session::armLadder()
 }
 
 // Nothing when the time ran out. A desk a session before this one abandoned
-// is freed by the loop's next pass; a reply still on its desk first, since a
-// new batch would reuse the numbers it borrows.
+// is freed by the loop's next pass. A batch waits for the reply's desk too,
+// since it would reuse the numbers a reply still settling borrows; a probe
+// builds nothing and does not wait for it.
 std::optional<DeskAnswer> Session::ask(OpToken t, bool probe, uint64_t endUs)
 {
-    if (!waitFor(t, endUs, [&] { return deps_.batches.isFree() && deps_.replies.isFree(); }))
+    if (!waitFor(t, endUs, [&] { return deps_.batches.isFree() && (probe || deps_.replies.isFree()); }))
         return std::nullopt;
     const bool asked = probe ? deps_.batches.requestProbe() : deps_.batches.request();
     if (!asked)
