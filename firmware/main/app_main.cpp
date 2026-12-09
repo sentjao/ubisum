@@ -23,6 +23,7 @@
 #include "core/session/SessionCounters.h"
 #include "esp_app_desc.h"
 #include "esp_attr.h"
+#include "esp_log.h"
 #include "esp_pm.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -140,7 +141,7 @@ void enableAutomaticLightSleep(ILog& log)
     log.warn(kTag, "light sleep not enabled: %s", esp_err_to_name(err));
 }
 
-// The session's task. It exists before the session, which needs its doorbell,
+// The session's task (K-120). It exists before the session, which needs its doorbell,
 // and serves only once main has published both - before anything can ring.
 constexpr uint32_t kSessionStackBytes = 6144;
 std::atomic<session::Session*> servedSession{nullptr};
@@ -158,6 +159,9 @@ void sessionTask(void*)
             continue;
         }
         session->serve();
+        // The size is a first guess until measured on the board (K-120).
+        ESP_LOGI(kTag, "session task: %u B of stack never used",
+                 static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
         bell->waitUntil(std::nullopt);
     }
 }
