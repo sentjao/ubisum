@@ -6,7 +6,6 @@
 #include "core/loop/ILock.h"
 #include "core/loop/IServiceTimers.h"
 #include "core/loop/IWakeSignal.h"
-#include "core/outbox/IOutboxQueue.h"
 #include "core/session/SessionCounters.h"
 #include "protocol/constants/ProtocolLimits.h"
 #include "protocol/reply/ReplyDelivery.h"
@@ -25,16 +24,16 @@ struct SessionDeps {
     ITransport&           transport;
     SessionCounters&      counters;
     IServiceTimers&       timers;
-    IOutboxQueue&         outbox;  // Its session requests only: the rest is the loop's.
-    IWakeSignal&          bell;    // The session's own task: rung by the desks, the requests, the retry.
+    IWakeSignal&          bell;    // The session's own task: rung by the desks and its timer.
     const IClock&         clock;
     ILog&                 log;
 };
 
 // The sending side: one session at a time on its own task, as the operation
-// Session. It opens on the machine's request or when its retry is due (the
-// earlier of the two), sends batch after batch while the outbox holds items
-// and an exchange fits before the limit, and ends at the first failure. The
+// Session. It opens when its timer is due - armed due now by the machine's
+// request, or at the ladder's step by a failure [K-127] - sends batch after
+// batch while the outbox holds items and an exchange fits before the limit,
+// and ends at the first failure. The
 // loop builds each batch and applies each reply; this task only exchanges
 // bytes and counts the failures in a row. A failure arms the retry at the
 // ladder's step; a signed answer arms none.
@@ -47,7 +46,7 @@ public:
 
     Session(const ActivityDeps& activity, IOpLock& lock, const SessionDeps& deps);
 
-    // The loop task: the retry is due. Sets the order and rings the task.
+    // The loop task: the timer is due. Sets the order and rings the task.
     void onServiceTimerDue(ServiceTimer t) override;
 
     // The session's task: runs a session if one was ordered since the last
@@ -57,7 +56,7 @@ public:
 protected:
     void onStart(const ServiceStart&) override {}
     void onOperationTimeout(OpToken, OperationKind) override { deps_.bell.ring(); }
-    void onCancelPendingOrder() override { retryDue_.store(false); }
+    void onCancelPendingOrder() override { ordered_.store(false); }
 
 private:
     void                               run(OpToken t, uint64_t endUs);
@@ -80,7 +79,7 @@ private:
     }
 
     SessionDeps       deps_;
-    std::atomic<bool> retryDue_{false};
+    std::atomic<bool> ordered_{false};
 };
 
 } // namespace ubisum::session

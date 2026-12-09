@@ -30,9 +30,6 @@ public:
 
     // An item of priority high or above is waiting.
     virtual bool hasHighPriority() const = 0;
-
-    // Whether the machine asked for a session since the last call. Any task.
-    virtual bool takeSessionRequest() = 0;
 };
 
 } // namespace ubisum

@@ -9,7 +9,7 @@ namespace ubisum {
 // TimerType: a service's details do not leak into the machine (F9).
 enum class ServiceTimer : uint8_t {
     BatteryCheck,  // Power service: DISCHARGED on the charger, every 5 min (11.7).
-    SessionRetry,  // The sending side: the next attempt on the retry ladder; one-shot.
+    SessionRetry,  // The sending side: the next session - now on the machine's request, or the ladder's step; one-shot.
     // New values go to the end only, and update kServiceTimerCount below.
 };
 

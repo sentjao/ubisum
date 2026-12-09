@@ -4,12 +4,10 @@
 #include "core/IOutbox.h"
 #include "core/IUtcClock.h"
 #include "core/loop/IServiceTimers.h"
-#include "core/loop/IWakeSignal.h"
 #include "core/numbers/BootEpoch.h"
 #include "core/numbers/NumberBlock.h"
 #include "core/outbox/IOutboxQueue.h"
 #include "core/outbox/OutboxRecordData.h"
-#include <atomic>
 #include <cstddef>
 #include <cstdint>
 
@@ -45,15 +43,10 @@ public:
     ItemSeq renumberMarker() override;
     void acknowledge(std::span<const ItemSeq> seqs) override;
     bool hasHighPriority() const override;
-    bool takeSessionRequest() override;
 
-    // The session's task, rung by every request. Before the machine runs.
-    void bindSessionBell(IWakeSignal& bell) { sessionBell_ = &bell; }
-
-    // The session's timer, armed due now by every request [C-25]: until the
-    // session takes it, its deadline keeps the device from a deep sleep - the
-    // session's task may not have started its operation yet when the loop's
-    // pass reaches the last check. Before the machine runs.
+    // The session's timer [K-127]: a request arms it due now - the session's
+    // one order, as every service's. Its deadline keeps the device from a deep
+    // sleep until the session takes it. Before the machine runs.
     void bindSessionTimer(IServiceTimers& timers) { sessionTimers_ = &timers; }
 
     uint32_t evictedHeartbeats() const { return record_.evictedHeartbeats; }
@@ -76,8 +69,6 @@ private:
     const IClock&     clock_;
     const IUtcClock&  utc_;
     ILog&             log_;
-    std::atomic<bool> sessionRequested_{false};
-    IWakeSignal*      sessionBell_ = nullptr;
     IServiceTimers*   sessionTimers_ = nullptr;
 };
 

@@ -176,16 +176,12 @@ void F1Outbox::append(const OutboxEntry& entry)
 }
 
 // On the loop's task, from the machine: the timer may be armed here (I6).
+// Requests before the session merge: the timer is one.
 void F1Outbox::requestSession()
 {
-    sessionRequested_.store(true);
     if (sessionTimers_ != nullptr)
     {
         sessionTimers_->arm(ServiceTimer::SessionRetry, 0);
-    }
-    if (sessionBell_ != nullptr)
-    {
-        sessionBell_->ring();
     }
 }
 
@@ -198,8 +194,6 @@ bool F1Outbox::hasHighPriority() const
     }
     return false;
 }
-
-bool F1Outbox::takeSessionRequest() { return sessionRequested_.exchange(false); }
 
 size_t F1Outbox::sendOrder(std::span<uint8_t> order) const
 {

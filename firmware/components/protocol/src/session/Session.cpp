@@ -16,28 +16,24 @@ Session::Session(const ActivityDeps& activity, IOpLock& lock, const SessionDeps&
 
 void Session::onServiceTimerDue(ServiceTimer)
 {
-    retryDue_.store(true);
+    ordered_.store(true);
     deps_.bell.ring();
 }
 
+// The timer is the session's only order [K-127]: the machine's request arms
+// it due now, a failure arms it at the ladder's step.
 void Session::serve()
 {
-    const bool asked = deps_.outbox.takeSessionRequest();
-    const bool retry = retryDue_.exchange(false);
-    if (!asked && !retry)
+    if (!ordered_.exchange(false))
         return;
-    deps_.log.info(kTag, "session: %s", asked ? "requested" : "retry");
     runOperation(OperationKind::Session, kLimitUs, [&](OpToken t) {
-        // A session for any cause takes the retry's place.
+        // Not due any more: a failed session's ladder re-armed it after the
+        // notice (a request made during that session waits for the retry).
         if (!deps_.timers.consume(ServiceTimer::SessionRetry))
-        {
-            deps_.timers.cancel(ServiceTimer::SessionRetry);
-        }
+            return;
+        deps_.log.info(kTag, "opened");
         run(t, deps_.clock.nowMonotonicUs() + kLimitUs);
     });
-    // A request made during the session was served by it, or waits for the
-    // retry with the rest.
-    deps_.outbox.takeSessionRequest();
 }
 
 // Batch after batch; the first one that is not acknowledged ends the session.
