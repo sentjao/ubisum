@@ -37,6 +37,7 @@ public:
     void enqueue(const OutboxItem& item) override;
     void requestSession() override;
     bool isEmpty() const override { return record_.count == 0; }
+    size_t count() const { return record_.count; }
 
     // IOutboxQueue
     size_t sendOrder(std::span<uint8_t> order) const override;
