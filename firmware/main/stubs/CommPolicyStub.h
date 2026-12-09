@@ -11,7 +11,7 @@ class CommPolicyStub : public ICommPolicy {
 public:
     static constexpr uint64_t kMinuteUs = 60ULL * 1'000'000;
 #if CONFIG_UBISUM_SHORT_HEARTBEAT
-    static constexpr uint64_t kHeartbeatUs = CONFIG_UBISUM_HEARTBEAT_MIN * kMinuteUs;
+    static constexpr uint64_t kHeartbeatUs = CONFIG_UBISUM_HEARTBEAT_S * 1'000'000ULL;
 #else
     static constexpr uint64_t kHeartbeatUs = 12 * 60 * kMinuteUs;
 #endif

@@ -8,11 +8,14 @@ menu "Ubisum debug build"
             cycle "sleep, wake, HEARTBEAT, sleep" is seen on the bench in
             minutes. Never in a release build.
 
-    config UBISUM_HEARTBEAT_MIN
-        int "HEARTBEAT interval, minutes"
+    config UBISUM_HEARTBEAT_S
+        int "HEARTBEAT interval, seconds"
         depends on UBISUM_SHORT_HEARTBEAT
-        range 1 60
-        default 5
+        range 30 3600
+        default 300
+        help
+            Never below the reply time-out (30 s), so that one HEARTBEAT's
+            exchange ends before the next one is due.
 
     config UBISUM_DEV_TRANSPORT
         bool "A development transport instead of the modem"
