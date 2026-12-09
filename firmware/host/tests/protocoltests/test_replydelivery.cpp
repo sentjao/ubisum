@@ -45,6 +45,7 @@ public:
         ++acks;
         acknowledged.assign(seqs.begin(), seqs.end());
     }
+    bool hasHighPriority() const override { return false; }
     bool takeSessionRequest() override { return false; }
     int                  acks = 0;
     std::vector<ItemSeq> acknowledged;

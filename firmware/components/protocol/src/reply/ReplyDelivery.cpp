@@ -43,14 +43,25 @@ void ReplyDelivery::step(uint64_t, ICommandIntake& commands)
             outcome_   = applier_.apply(reader_.read(std::span(buffer_.data(), length_), sent_), batchSeqs_, commands);
             batchSeqs_ = {};
             state_.store(State::Answered, std::memory_order_release);
+            ringSession();
             return;
         case State::Settling:
-            if (commands.isIdle())
-                state_.store(State::Free, std::memory_order_release);
+            if (!commands.isIdle())
+                return;
+            state_.store(State::Free, std::memory_order_release);
+            ringSession();
             return;
         case State::Free:
         case State::Answered:
             return;
+    }
+}
+
+void ReplyDelivery::ringSession()
+{
+    if (sessionBell_ != nullptr)
+    {
+        sessionBell_->ring();
     }
 }
 

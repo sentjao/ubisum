@@ -34,6 +34,10 @@ class ReplyDelivery : public IReplyDelivery {
 public:
     ReplyDelivery(ReplyReader& reader, ReplyApplier& applier, IWakeSignal& loopWake);
 
+    // Before the loop runs: the session's task, rung when the outcome is
+    // ready and when the buffer is free again.
+    void bindSessionBell(IWakeSignal& bell) { sessionBell_ = &bell; }
+
     // The session's task.
 
     // The buffer is the session's to fill.
@@ -56,9 +60,12 @@ public:
 private:
     enum class State : uint8_t { Free, Posted, Answered, Settling };
 
+    void ringSession();
+
     ReplyReader&                                reader_;
     ReplyApplier&                               applier_;
     IWakeSignal&                                loopWake_;
+    IWakeSignal*                                sessionBell_ = nullptr;
     std::atomic<State>                          state_{State::Free};
     std::array<uint8_t, constants::kReplyLimit> buffer_{};
     size_t                                      length_ = 0;

@@ -89,7 +89,8 @@ protected:
         EXPECT_TRUE(desk.request());
         desk.step(intake_);
         EXPECT_TRUE(desk.isAnswered());
-        return desk.take();
+        const auto answer = desk.take();
+        return answer ? answer->batch : std::nullopt;
     }
 
     std::optional<BuiltBatch> buildOnce() { return buildOnce(desk_); }
