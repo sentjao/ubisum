@@ -23,6 +23,8 @@
 #include "esp_app_desc.h"
 #include "esp_attr.h"
 #include "esp_pm.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "nvs_flash.h"
 #include "platform/DeviceIdentity.h"
 #include "platform/EspChipStartReasons.h"
@@ -54,6 +56,7 @@
 #include "protocol/reply/ReplyReader.h"
 #include "protocol/session/BatchDesk.h"
 #include "protocol/session/ExchangeDesk.h"
+#include "protocol/session/Session.h"
 #include "sdkconfig.h"
 #include "stubs/BatteryJobOwnerStub.h"
 #include "stubs/CommPolicyStub.h"
@@ -67,9 +70,11 @@
 #include "stubs/PowerStatusStub.h"
 #include "stubs/RadioPowerStub.h"
 #include "stubs/SelfBindingStub.h"
-#include "stubs/SessionRetryOwnerStub.h"
+#include "stubs/NoNetworkTransport.h"
 #include "stubs/TamperMonitorStub.h"
 #include <array>
+#include <atomic>
+#include <cstdlib>
 #include <new>
 #include <optional>
 
@@ -130,6 +135,41 @@ void enableAutomaticLightSleep(ILog& log)
         return;
     }
     log.warn(kTag, "light sleep not enabled: %s", esp_err_to_name(err));
+}
+
+// The session's task. It exists before the session, which needs its doorbell,
+// and serves only once main has published both - before anything can ring.
+constexpr uint32_t kSessionStackBytes = 6144;
+std::atomic<session::Session*> servedSession{nullptr};
+std::atomic<IWakeSignal*>      servedBell{nullptr};
+
+void sessionTask(void*)
+{
+    for (;;)
+    {
+        session::Session* const session = servedSession.load();
+        IWakeSignal* const      bell    = servedBell.load();
+        if (session == nullptr || bell == nullptr)
+        {
+            ulTaskNotifyTakeIndexed(EspWakeSignal::kNotifyIndex, pdTRUE, portMAX_DELAY);
+            continue;
+        }
+        session->serve();
+        bell->waitUntil(std::nullopt);
+    }
+}
+
+// With the loop's priority, on the loop's core. Without it nothing is ever
+// sent: a start that cannot create it stops.
+TaskHandle_t startSessionTask()
+{
+    TaskHandle_t task = nullptr;
+    if (xTaskCreatePinnedToCore(sessionTask, "session", kSessionStackBytes, nullptr, uxTaskPriorityGet(nullptr), &task,
+                                xPortGetCoreID()) != pdPASS)
+    {
+        abort();
+    }
+    return task;
 }
 
 } // namespace
@@ -195,8 +235,6 @@ extern "C" void app_main()
     static SelfBindingStub       binding{infra.activityDeps(), bindingLock, infra.bindingPort(), bindingStore, log};
     static EspMutex              batteryJobLock{"battery job"};
     static BatteryJobOwnerStub   batteryJob{infra.activityDeps(), batteryJobLock};
-    static EspMutex              sessionRetryLock{"session retry"};
-    static SessionRetryOwnerStub sessionRetry{infra.activityDeps(), sessionRetryLock};
     static PowerStatusStub       power;
     static RadioPowerStub        radio{watchdog};
 
@@ -237,8 +275,22 @@ extern "C" void app_main()
                                                  image};
     static session::ExchangeDesk         delivery{batches, replies};
 
+    // The session: its own task exchanges the batches; the loop builds them
+    // and applies the replies.
+    static NoNetworkTransport transport{log};
+    static EspWakeSignal      sessionBell{clock, startSessionTask()};
+    static EspMutex           sessionLock{"session"};
+    static session::Session   session{infra.activityDeps(), sessionLock,
+                                      session::SessionDeps{batches, replies, transport, sessionCounters, infra.timers(),
+                                                           outbox, sessionBell, clock, log}};
+    batches.bindSessionBell(sessionBell);
+    replies.bindSessionBell(sessionBell);
+    outbox.bindSessionBell(sessionBell);
+    servedBell.store(&sessionBell);
+    servedSession.store(&session);
+
     infra.timers().bindOwner(ServiceTimer::BatteryCheck, batteryJob, batteryJob);
-    infra.timers().bindOwner(ServiceTimer::SessionRetry, sessionRetry, sessionRetry);
+    infra.timers().bindOwner(ServiceTimer::SessionRetry, session, session);
 
     static const Services services{clock,  log,         infra.timers(), snapshots,   retainedStore, outbox,
                                    sensor, keySearch,   tamper,         positioning, reply,         ota,
@@ -247,7 +299,7 @@ extern "C" void app_main()
 
     // The upper layer: the machine and the loop. The services start in this
     // order.
-    static std::array<ActivitySource*, 3> startOrder{&batteryJob, &sessionRetry, &binding};
+    static std::array<ActivitySource*, 3> startOrder{&batteryJob, &session, &binding};
     static CoreAssembly core{infra, services, LoopSeams{power, watchdog, radio, delivery, config, ota}, binding,
                              startOrder};
     static EspDeepSleep sleep{core.lastSleepCheck(), clock, log};
