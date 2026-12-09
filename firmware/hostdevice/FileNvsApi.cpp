@@ -12,6 +12,7 @@
 #include <iterator>
 #include <map>
 #include <mutex>
+#include <system_error>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -54,6 +55,10 @@ esp_err_t nvs_open_from_partition(const char* part_name, const char* namespace_n
     std::error_code error;
     if (!fs::is_directory(folder, error))
     {
+        // Not there only when the file system says so; any other error is a
+        // failed read, as the board's NVS reports it [FC1-4].
+        if (error && error != std::errc::no_such_file_or_directory)
+            return ESP_FAIL;
         if (open_mode == NVS_READONLY)
             return ESP_ERR_NVS_NOT_FOUND;
         fs::create_directories(folder, error);
@@ -71,10 +76,20 @@ esp_err_t nvs_get_blob(nvs_handle_t handle, const char* key, void* out_value, si
     const fs::path path = keyPath(handle, key);
     if (path.empty())
         return ESP_ERR_NVS_INVALID_HANDLE;
+    // A key that is not there is NOT_FOUND; one that is there and cannot be
+    // read is a failure, never "not there" [FC1-4].
+    std::error_code error;
+    const bool      exists = fs::exists(path, error);
+    if (error && error != std::errc::no_such_file_or_directory)
+        return ESP_FAIL;
+    if (!exists)
+        return ESP_ERR_NVS_NOT_FOUND;
     std::ifstream in(path, std::ios::binary);
     if (!in)
-        return ESP_ERR_NVS_NOT_FOUND;
+        return ESP_FAIL;
     const std::vector<char> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (in.bad())
+        return ESP_FAIL;
     // As NVS: a buffer too small for the record is refused, a larger one
     // takes the record and its length; no buffer asks for the length.
     if (out_value != nullptr)

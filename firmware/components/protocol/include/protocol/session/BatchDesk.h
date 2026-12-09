@@ -85,7 +85,7 @@ private:
     bool ask(State asked);
 
     std::optional<BuiltBatch> build();
-    batch::BatchHeader        header(uint32_t batchId) const;
+    batch::BatchHeader        header(uint32_t batchId, uint32_t bootEpoch) const;
 
     BatchDeskDeps                 deps_;
     std::optional<envelope::Kid>  deviceId_;
