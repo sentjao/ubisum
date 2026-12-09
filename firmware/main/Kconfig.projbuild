@@ -14,4 +14,19 @@ menu "Ubisum debug build"
         range 1 60
         default 5
 
+    config UBISUM_DEV_TRANSPORT
+        bool "A development transport instead of the modem"
+        default y
+        help
+            The session exchanges through a stand-in until the modem
+            transport exists (FW-76): today NoNetworkTransport, where every
+            exchange fails. Development only: a pilot build with it fails.
+
+    config UBISUM_PILOT
+        bool "Pilot build"
+        default n
+        help
+            An image for the pilot's devices. It refuses to build with a
+            development transport, and without one it has no transport
+            until the modem's (FW-76) - so no pilot image without the modem.
 endmenu

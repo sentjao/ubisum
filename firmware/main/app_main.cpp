@@ -72,7 +72,18 @@
 #include "stubs/PowerStatusStub.h"
 #include "stubs/RadioPowerStub.h"
 #include "stubs/SelfBindingStub.h"
+#if CONFIG_UBISUM_DEV_TRANSPORT
 #include "stubs/NoNetworkTransport.h"
+#endif
+
+// The modem is the product's only transport (K-121, FW-76): a development
+// stand-in never reaches a pilot image, and none is built without one.
+#if CONFIG_UBISUM_PILOT && CONFIG_UBISUM_DEV_TRANSPORT
+#error "a pilot build with a development transport: turn off UBISUM_DEV_TRANSPORT"
+#endif
+#if !CONFIG_UBISUM_DEV_TRANSPORT
+#error "no transport: the modem transport (FW-76) is not written yet"
+#endif
 #include "stubs/TamperMonitorStub.h"
 #include <array>
 #include <atomic>
