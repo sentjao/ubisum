@@ -106,13 +106,16 @@ INT_SIZES = ((8, "IS_8"), (16, "IS_16"), (32, "IS_32"))
 
 def _int_size_line(int_range) -> str | None:
     """The smallest nanopb integer that holds the range; nothing when only the full size does.
+    nanopb keeps the field's signedness, so a signed field needs a signed range.
     The wire does not change: only the device's struct and the _size macros shrink."""
     if int_range.low is None or int_range.high is None:
         return None
     for bits, name in INT_SIZES:
-        signed_fits = -(1 << (bits - 1)) <= int_range.low and int_range.high < (1 << (bits - 1))
-        unsigned_fits = int_range.low >= 0 and int_range.high < (1 << bits)
-        if signed_fits or unsigned_fits:
+        if int_range.signed:
+            fits = -(1 << (bits - 1)) <= int_range.low and int_range.high < (1 << (bits - 1))
+        else:
+            fits = int_range.low >= 0 and int_range.high < (1 << bits)
+        if fits:
             return f"{int_range.path} int_size:{name}"
     return None
 

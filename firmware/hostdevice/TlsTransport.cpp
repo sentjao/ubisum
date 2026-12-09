@@ -1,4 +1,17 @@
 #include "TlsTransport.h"
+#if defined(_WIN32)
+#define NOMINMAX
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
+#include <cerrno>
+#include <fcntl.h>
+#include <netdb.h>
+#include <sys/select.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <unistd.h>
+#endif
 #include <mbedtls/net_sockets.h>
 #include <mbedtls/ssl.h>
 #include <mbedtls/x509_crt.h>
@@ -56,6 +69,86 @@ uint32_t millisecondsLeft(std::chrono::steady_clock::time_point end)
     return left.count() <= 0 ? 1 : static_cast<uint32_t>(left.count());
 }
 
+#if defined(_WIN32)
+using Socket                    = SOCKET;
+constexpr Socket kNoSocket      = INVALID_SOCKET;
+void             closeSocket(Socket s) { closesocket(s); }
+bool             setBlocking(Socket s, bool blocking)
+{
+    u_long nonBlocking = blocking ? 0 : 1;
+    return ioctlsocket(s, FIONBIO, &nonBlocking) == 0;
+}
+bool connectPending() { return WSAGetLastError() == WSAEWOULDBLOCK; }
+#else
+using Socket                    = int;
+constexpr Socket kNoSocket      = -1;
+void             closeSocket(Socket s) { close(s); }
+bool             setBlocking(Socket s, bool blocking)
+{
+    const int flags = fcntl(s, F_GETFL, 0);
+    return flags >= 0 && fcntl(s, F_SETFL, blocking ? flags & ~O_NONBLOCK : flags | O_NONBLOCK) == 0;
+}
+bool connectPending() { return errno == EINPROGRESS; }
+#endif
+
+// A TCP connection made by `end`, the socket blocking again, its sends
+// bounded by the time left; none when the time runs out first. The name's
+// lookup is not bounded: the host device's server is local or in the
+// container's own network.
+std::optional<Socket> connectBy(const std::string& host, const std::string& port, std::chrono::steady_clock::time_point end)
+{
+#if defined(_WIN32)
+    WSADATA wsa;
+    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0)
+        return std::nullopt;
+#endif
+    addrinfo hints{};
+    hints.ai_family   = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    hints.ai_protocol = IPPROTO_TCP;
+    addrinfo* found   = nullptr;
+    if (getaddrinfo(host.c_str(), port.c_str(), &hints, &found) != 0)
+        return std::nullopt;
+    std::optional<Socket> connected;
+    for (addrinfo* at = found; at != nullptr && !connected; at = at->ai_next)
+    {
+        const Socket s = socket(at->ai_family, at->ai_socktype, at->ai_protocol);
+        if (s == kNoSocket)
+            continue;
+        if (setBlocking(s, false) && (connect(s, at->ai_addr, static_cast<int>(at->ai_addrlen)) == 0 || connectPending()))
+        {
+            const uint32_t ms = millisecondsLeft(end);
+            timeval        wait{static_cast<long>(ms / 1000), static_cast<long>((ms % 1000) * 1000)};
+            // Windows tells a refused connection in the exception set, never
+            // in the writable one.
+            fd_set writable;
+            fd_set failed;
+            FD_ZERO(&writable);
+            FD_ZERO(&failed);
+            FD_SET(s, &writable);
+            FD_SET(s, &failed);
+            int       error  = 0;
+            socklen_t length = sizeof error;
+            if (select(static_cast<int>(s) + 1, nullptr, &writable, &failed, &wait) > 0 && FD_ISSET(s, &writable) &&
+                getsockopt(s, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&error), &length) == 0 && error == 0 &&
+                setBlocking(s, true))
+            {
+#if defined(_WIN32)
+                const DWORD sendWait = ms;
+#else
+                const timeval sendWait = wait;
+#endif
+                setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&sendWait), sizeof sendWait);
+                connected = s;
+                continue;
+            }
+        }
+        closeSocket(s);
+    }
+    freeaddrinfo(found);
+    return connected;
+}
+
 // The body's length the head announces, if it does.
 std::optional<size_t> contentLength(const std::string& head)
 {
@@ -109,8 +202,10 @@ std::optional<size_t> TlsTransport::exchange(OpToken, std::span<const uint8_t> r
     if ((ret = mbedtls_ssl_set_hostname(&tls.ssl, host_.c_str())) != 0)
         return fail("SNI: " + code(ret));
 
-    if ((ret = mbedtls_net_connect(&tls.net, host_.c_str(), port_.c_str(), MBEDTLS_NET_PROTO_TCP)) != 0)
-        return fail("no connection to " + host_ + ":" + port_ + " (" + code(ret) + ")");
+    const std::optional<Socket> connection = connectBy(host_, port_, deadline);
+    if (!connection)
+        return fail("no connection to " + host_ + ":" + port_ + " in the exchange's time");
+    tls.net.fd = static_cast<int>(*connection);
     mbedtls_ssl_set_bio(&tls.ssl, &tls.net, mbedtls_net_send, nullptr, mbedtls_net_recv_timeout);
     while ((ret = mbedtls_ssl_handshake(&tls.ssl)) != 0)
     {
