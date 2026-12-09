@@ -67,7 +67,7 @@ class BatchDeskTest : public ::testing::Test {
 protected:
     BatchDeskTest()
     {
-        std::memset(&record_, 0, sizeof record_);
+        std::memset(static_cast<void*>(&record_), 0, sizeof record_);   // Raw RTC memory.
         epoch_.start(ResetReason::PowerOn);
         seqs_.start();
         batchIds_.start();

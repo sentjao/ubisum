@@ -65,17 +65,18 @@ bool flag(const std::map<std::string, std::string>& query, const char* name, boo
 
 } // namespace
 
-ControlPort::ControlPort(uint16_t port, PcWorld& world, std::function<void(const std::string&)> restart)
+ControlPort::ControlPort(const std::string& bind, uint16_t port, PcWorld& world,
+                         std::function<void(const std::string&)> restart)
     : world_(world), restart_(std::move(restart)), listen_(new Socket)
 {
     mbedtls_net_init(&listen_->net);
     const std::string portText = std::to_string(port);
-    if (mbedtls_net_bind(&listen_->net, "127.0.0.1", portText.c_str(), MBEDTLS_NET_PROTO_TCP) != 0)
+    if (mbedtls_net_bind(&listen_->net, bind.c_str(), portText.c_str(), MBEDTLS_NET_PROTO_TCP) != 0)
     {
         delete listen_;
         throw std::runtime_error("the control port " + portText + " cannot be opened");
     }
-    std::fprintf(stderr, "I control: http://127.0.0.1:%u\n", static_cast<unsigned>(port));
+    std::fprintf(stderr, "I control: http://%s:%u\n", bind.c_str(), static_cast<unsigned>(port));
     thread_ = std::thread([this] { serve(); });
 }
 

@@ -1,0 +1,12 @@
+# firmware/Dockerfile's context is the repository's root: only what the host
+# device's build needs goes in.
+*
+!firmware/CMakeLists.txt
+!firmware/components/
+!firmware/host/
+!firmware/hostdevice/
+!firmware/main/
+!firmware/third_party/
+!contracts/device/samples/protocol/v1/
+firmware/host/build*/
+**/__pycache__/

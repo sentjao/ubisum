@@ -22,7 +22,7 @@ struct Fix {
 // A record that is not valid: garbage after a power loss, another layout, a torn CRC.
 TEST(SessionCounters, AnInvalidRecordReadsAsZero) {
     Fix garbage;
-    std::memset(&garbage.record, 0xA5, sizeof garbage.record);
+    std::memset(static_cast<void*>(&garbage.record), 0xA5, sizeof garbage.record);
     garbage.counters.start();
     EXPECT_EQ(garbage.counters.failedOnNetworkInARow(), 0u);
     EXPECT_EQ(garbage.record.magic, kSessionCounterMagic);

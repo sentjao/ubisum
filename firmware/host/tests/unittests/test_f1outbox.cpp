@@ -70,7 +70,7 @@ OutboxItem hello(HelloReason reason)
 struct Fix {
     Fix()
     {
-        std::memset(&record, 0xA5, sizeof record);   // Garbage, as after a power loss.
+        std::memset(static_cast<void*>(&record), 0xA5, sizeof record);   // Garbage, as after a power loss.
         epoch.start(ResetReason::PowerOn);
         seqs.start();
         outbox.start();
