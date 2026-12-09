@@ -26,9 +26,10 @@ namespace ubisum::reply {
 //               which point into the buffer;
 //   Free     -- step() saw the processor idle again.
 //
-// A session whose time ran out abandons its reply: one not applied yet
-// is dropped unread - a failed exchange, its items stay; one already
-// applied settles as if taken.
+// A session whose time ran out abandons its reply: one the loop has not
+// started to apply is dropped unread - a failed exchange, its items stay; one
+// it has started to apply is applied in full (it cannot stop halfway, and the
+// reply is genuine) and settles as if taken.
 //
 // The writes before each change are published by it. The batch's numbers
 // stay the session's own memory, borrowed from post() until takeOutcome().
