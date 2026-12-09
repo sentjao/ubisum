@@ -157,6 +157,19 @@ TEST_F(ItemMapperTest, IncidentIdByType)
     }
 }
 
+// An evicted-HEARTBEAT count the outbox cannot keep for life (F1) is left
+// out, never sent as 0.
+TEST_F(ItemMapperTest, AnUnknownEvictedCountIsLeftOut)
+{
+    facts.outbox.heartbeatsEvicted.reset();
+    outboxItem.type = MessageType::Heartbeat;
+    outboxItem.state = State::Guard;
+    ASSERT_TRUE(write());
+    const auto& outbox = item.body.heartbeat.outbox;
+    EXPECT_TRUE(outbox.has_depth);
+    EXPECT_FALSE(outbox.has_heartbeats_evicted);
+}
+
 TEST_F(ItemMapperTest, Heartbeat)
 {
     outboxItem.type = MessageType::Heartbeat;

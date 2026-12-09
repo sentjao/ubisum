@@ -36,7 +36,7 @@ struct RadioFacts {
 
 struct OutboxFacts {
     uint32_t                depth              = 0;  // Items not yet acknowledged.
-    uint32_t                heartbeatsEvicted  = 0;  // Cumulative.
+    std::optional<uint32_t> heartbeatsEvicted;       // Cumulative; unset until the outbox keeps it for life (FW-47).
     uint32_t                trackPointsThinned = 0;  // The current incident; written in INCIDENT only.
     std::optional<uint32_t> recordsDroppedLastResort;
 };
