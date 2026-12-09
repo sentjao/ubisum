@@ -68,14 +68,26 @@ public:
     std::optional<UtcTime> time;
 };
 
+// The session's timer as the loop keeps it: due when armed at 0, not due
+// when armed later or cancelled; consume() takes a due one.
 class RecordingTimers : public IServiceTimers {
 public:
-    void arm(ServiceTimer, uint64_t delayUs) override { armed.push_back(delayUs); }
-    void cancel(ServiceTimer) override { ++cancels; }
+    void arm(ServiceTimer, uint64_t delayUs) override
+    {
+        armed.push_back(delayUs);
+        due = delayUs == 0;
+    }
+    void cancel(ServiceTimer) override
+    {
+        ++cancels;
+        due = false;
+    }
     bool consume(ServiceTimer) override
     {
         ++consumes;
-        return due;
+        const bool was = due;
+        due = false;
+        return was;
     }
     std::vector<uint64_t> armed;
     int                   cancels  = 0;
@@ -126,7 +138,7 @@ protected:
         image_.fwVersion = "0.1.0";
         batches_.bindSessionBell(bell_);
         replies_.bindSessionBell(bell_);
-        outbox_.bindSessionBell(bell_);
+        outbox_.bindSessionTimer(timers_);
         bell_.onWait = [this] { desk_.step(0, intake_); };   // The loop's pass, while the session waits.
         session_.start({});
     }
@@ -179,9 +191,15 @@ protected:
         };
     }
 
+    // The machine's request, the loop's notice of the due timer, the session.
+    // The request's own arming is not kept in `armed`: the tests look at what
+    // the session armed.
     void requestAndServe()
     {
         outbox_.requestSession();
+        EXPECT_EQ(timers_.armed.back(), 0u);
+        timers_.armed.pop_back();
+        session_.onServiceTimerDue(ServiceTimer::SessionRetry);
         session_.serve();
     }
 
@@ -226,7 +244,7 @@ protected:
     ExchangeDesk             desk_{batches_, replies_};
     ScriptedTransport        transport_;
     RecordingTimers          timers_;
-    Session                  session_{rig_.deps, lock_, SessionDeps{batches_, replies_, transport_, counters_, timers_, outbox_, bell_, rig_.clock, log_}};
+    Session                  session_{rig_.deps, lock_, SessionDeps{batches_, replies_, transport_, counters_, timers_, bell_, rig_.clock, log_}};
     uint32_t                 answeredBatch_ = 0;
 };
 
@@ -251,7 +269,8 @@ TEST_F(SessionTest, AnAcknowledgedSession) {
     EXPECT_TRUE(outbox_.isEmpty());
     EXPECT_EQ(counters_.failedOnNetworkInARow(), 0u);
     EXPECT_TRUE(timers_.armed.empty());
-    EXPECT_EQ(timers_.cancels, 1);        // A session for any cause disarms the retry.
+    EXPECT_EQ(timers_.consumes, 1);       // The request's timer, taken inside the operation.
+    EXPECT_FALSE(timers_.due);
     EXPECT_TRUE(utc_.now());              // The clock from the reply.
     EXPECT_FALSE(session_.busy());
 }
@@ -340,14 +359,39 @@ TEST_F(SessionTest, NoRoomForAnotherExchange) {
     EXPECT_EQ(counters_.failedOnNetworkInARow(), 0u);
 }
 
-// A request made during a failed session waits for the retry with the rest.
-TEST_F(SessionTest, ARequestDuringTheSessionIsServedByIt) {
+// A request made during a failed session waits for the retry with the rest:
+// the ladder re-arms the timer after the request's notice, and the order the
+// notice left finds it not due.
+TEST_F(SessionTest, ARequestDuringAFailedSessionWaitsForTheRetry) {
     queue(item(MessageType::Heartbeat));
     transport_.answer = [&](std::span<const uint8_t>) -> std::optional<Bytes> {
         outbox_.requestSession();
+        session_.onServiceTimerDue(ServiceTimer::SessionRetry);
         return std::nullopt;
     };
     requestAndServe();
+    EXPECT_EQ(timers_.armed, (std::vector<uint64_t>{0, kMin}));
     session_.serve();
     EXPECT_EQ(transport_.exchanges, 1);
+    EXPECT_EQ(timers_.consumes, 2);
+    EXPECT_FALSE(session_.busy());
+}
+
+// A request made during an acknowledged session opens another one after it,
+// which ends at once with nothing to send.
+TEST_F(SessionTest, ARequestDuringAnAcknowledgedSessionOpensAnother) {
+    queue(item(MessageType::Heartbeat));
+    const auto ack = acknowledging();
+    transport_.answer = [&](std::span<const uint8_t> request) {
+        outbox_.requestSession();
+        session_.onServiceTimerDue(ServiceTimer::SessionRetry);
+        return ack(request);
+    };
+    requestAndServe();
+    EXPECT_TRUE(timers_.due);
+    session_.serve();
+    EXPECT_EQ(transport_.exchanges, 1);
+    EXPECT_EQ(timers_.consumes, 2);
+    EXPECT_FALSE(timers_.due);
+    EXPECT_TRUE(outbox_.isEmpty());
 }

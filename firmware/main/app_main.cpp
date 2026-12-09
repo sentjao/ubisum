@@ -304,10 +304,9 @@ extern "C" void app_main()
     static EspMutex           sessionLock{"session"};
     static session::Session   session{infra.activityDeps(), sessionLock,
                                       session::SessionDeps{batches, replies, transport, sessionCounters, infra.timers(),
-                                                           outbox, sessionBell, clock, log}};
+                                                           sessionBell, clock, log}};
     batches.bindSessionBell(sessionBell);
     replies.bindSessionBell(sessionBell);
-    outbox.bindSessionBell(sessionBell);
     outbox.bindSessionTimer(infra.timers());
     servedBell.store(&sessionBell);
     servedSession.store(&session);

@@ -391,10 +391,9 @@ SleepPlan live(Board& b)
     PcLock           sessionLock;
     session::Session session{infra.activityDeps(), sessionLock,
                              session::SessionDeps{batches, replies, transport, sessionCounters, infra.timers(),
-                                                  outbox, sessionBell, b.clock, log}};
+                                                  sessionBell, b.clock, log}};
     batches.bindSessionBell(sessionBell);
     replies.bindSessionBell(sessionBell);
-    outbox.bindSessionBell(sessionBell);
     outbox.bindSessionTimer(infra.timers());
 
     infra.timers().bindOwner(ServiceTimer::BatteryCheck, batteryJob, batteryJob);

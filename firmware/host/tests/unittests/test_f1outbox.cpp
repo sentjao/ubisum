@@ -317,18 +317,8 @@ TEST(F1Outbox, FullWithNothingToEvictDropsTheNewItem)
     EXPECT_EQ(f.seqsInSendOrder().back(), kOutboxCapacity);
 }
 
-TEST(F1Outbox, SessionRequestsMerge)
-{
-    Fix f;
-    EXPECT_FALSE(f.outbox.takeSessionRequest());
-    f.outbox.requestSession();
-    f.outbox.requestSession();
-    EXPECT_TRUE(f.outbox.takeSessionRequest());
-    EXPECT_FALSE(f.outbox.takeSessionRequest());
-}
-
-// C-25: a request arms the session's timer due now, so that its deadline keeps
-// the device awake until the session's task has started its operation.
+// K-127: a request arms the session's timer due now - the session's only
+// order; its deadline keeps the device awake until the session takes it.
 class ArmedTimers : public IServiceTimers {
 public:
     void arm(ServiceTimer t, uint64_t delayUs) override { armed.push_back({t, delayUs}); }
