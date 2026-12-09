@@ -96,8 +96,8 @@ void StatusReportMapper::fillOutbox(const OutboxFacts& facts, bool inIncident, u
 {
     outbox.has_depth = true;
     outbox.depth = facts.depth;
-    outbox.has_heartbeats_evicted = true;
-    outbox.heartbeats_evicted = facts.heartbeatsEvicted;
+    outbox.has_heartbeats_evicted = facts.heartbeatsEvicted.has_value();
+    outbox.heartbeats_evicted = facts.heartbeatsEvicted.value_or(0);
     outbox.has_track_points_thinned = inIncident;
     outbox.track_points_thinned = inIncident ? facts.trackPointsThinned : 0;
     outbox.has_records_dropped_last_resort = facts.recordsDroppedLastResort.has_value();
