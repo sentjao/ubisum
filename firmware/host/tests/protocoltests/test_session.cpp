@@ -377,7 +377,7 @@ TEST_F(SessionTest, ARequestDuringAFailedSessionWaitsForTheRetry) {
     EXPECT_FALSE(session_.busy());
 }
 
-// FC1-1: the loop never builds within the session's time: the request is
+// The loop never builds within the session's time: the request is
 // abandoned, the session counts a failure and arms the ladder; the next
 // session finds the desk free and sends.
 TEST_F(SessionTest, TheLoopSilentWhileItShouldBuild) {
@@ -397,7 +397,7 @@ TEST_F(SessionTest, TheLoopSilentWhileItShouldBuild) {
     EXPECT_EQ(counters_.failedOnNetworkInARow(), 0u);
 }
 
-// FC1-1: the loop builds but never applies the reply within the session's
+// The loop builds but never applies the reply within the session's
 // time: the reply is dropped unread (its items stay), a failure, the ladder;
 // the next session sends the items again.
 TEST_F(SessionTest, TheLoopSilentWhileItShouldApply) {

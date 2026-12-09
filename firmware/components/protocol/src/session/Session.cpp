@@ -78,7 +78,7 @@ void Session::run(OpToken t, uint64_t endUs)
 }
 
 // The session's time ran out, or it was cancelled, while the loop held its
-// batch or its reply: a failed exchange (§6.7.3) - +1 and the ladder [FC1-1].
+// batch or its reply: a failed exchange - +1 and the ladder.
 // The desks were abandoned, so the next session finds them free.
 void Session::endedByTime()
 {

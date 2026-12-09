@@ -56,7 +56,7 @@ esp_err_t nvs_open_from_partition(const char* part_name, const char* namespace_n
     if (!fs::is_directory(folder, error))
     {
         // Not there only when the file system says so; any other error is a
-        // failed read, as the board's NVS reports it [FC1-4].
+        // failed read, as the board's NVS reports it.
         if (error && error != std::errc::no_such_file_or_directory)
             return ESP_FAIL;
         if (open_mode == NVS_READONLY)
@@ -77,7 +77,7 @@ esp_err_t nvs_get_blob(nvs_handle_t handle, const char* key, void* out_value, si
     if (path.empty())
         return ESP_ERR_NVS_INVALID_HANDLE;
     // A key that is not there is NOT_FOUND; one that is there and cannot be
-    // read is a failure, never "not there" [FC1-4].
+    // read is a failure, never "not there".
     std::error_code error;
     const bool      exists = fs::exists(path, error);
     if (error && error != std::errc::no_such_file_or_directory)

@@ -173,7 +173,7 @@ TEST_F(BatchDeskTest, TheHandOver) {
     EXPECT_TRUE(desk_.request());
 }
 
-// FC1-1: a request abandoned before the loop answered: the loop's next pass
+// A request abandoned before the loop answered: the loop's next pass
 // builds nothing and frees the desk; no batch number spent.
 TEST_F(BatchDeskTest, ARequestAbandonedBeforeTheAnswer) {
     queue(item(MessageType::Heartbeat));
@@ -187,7 +187,7 @@ TEST_F(BatchDeskTest, ARequestAbandonedBeforeTheAnswer) {
     EXPECT_EQ(batchIds_.take(), 1u);
 }
 
-// FC1-1: an answer abandoned untaken is dropped; the desk is free at once.
+// An answer abandoned untaken is dropped; the desk is free at once.
 TEST_F(BatchDeskTest, AnAnswerAbandonedUntaken) {
     queue(item(MessageType::Heartbeat));
     ASSERT_TRUE(desk_.request());
@@ -222,7 +222,7 @@ TEST_F(BatchDeskTest, AnEmptyMarkerIsPassedOver) {
     EXPECT_EQ(std::vector<ItemSeq>(batch->seqs.begin(), batch->seqs.end()), (std::vector<ItemSeq>{heartbeat}));
 }
 
-// FC1-2, K-118: boot_epoch unreadable at a chip reset, the other numbers
+// boot_epoch unreadable at a chip reset, the other numbers
 // healthy - no batch, and no batch number or marker number spent.
 TEST_F(BatchDeskTest, NoBootEpochNoBatch) {
     queue(item(MessageType::Hello));

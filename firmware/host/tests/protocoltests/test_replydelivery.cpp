@@ -159,7 +159,7 @@ TEST_F(ReplyDeliveryTest, ABusyProcessorDelaysTheReply) {
     EXPECT_EQ(delivery_.takeOutcome(), ReplyOutcome::Acknowledged);
 }
 
-// FC1-1: a reply abandoned before the loop applied it is dropped unread -
+// A reply abandoned before the loop applied it is dropped unread -
 // nothing acknowledged, the buffer free at the next pass.
 TEST_F(ReplyDeliveryTest, AnAbandonedReplyIsDropped) {
     intake_.idle = false;
@@ -174,7 +174,7 @@ TEST_F(ReplyDeliveryTest, AnAbandonedReplyIsDropped) {
     EXPECT_FALSE(delivery_.takeOutcome());
 }
 
-// FC1-1: a reply abandoned after it was applied settles as if taken: free once
+// A reply abandoned after it was applied settles as if taken: free once
 // the processor is idle; what it acknowledged stays acknowledged.
 TEST_F(ReplyDeliveryTest, AnAppliedReplyAbandonedSettles) {
     ASSERT_TRUE(delivery_.post(receive(acknowledgement()), sent_, seqs_));

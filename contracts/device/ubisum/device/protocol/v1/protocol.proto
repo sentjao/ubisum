@@ -682,17 +682,21 @@ enum InvalidReason {
 // Why the device refused a configuration at acceptance: its own rule and its own limits.
 message ConfigViolation {
   optional ConfigRule rule = 1;
-  repeated FieldPath fields = 2                // the fields the rule is about; none for UNDECODABLE
-      [(buf.validate.field).repeated.max_items = 4];
-  optional sint64 value = 3;                   // the value as the device read it (one-field rules)
-  optional sint64 min = 4;                     // the device's own limits (OUT_OF_RANGE)
-  optional sint64 max = 5;
+  repeated FieldPath fields = 2                // the fields the rule is about: one, or two for a rule between two; none for UNDECODABLE
+      [(buf.validate.field).repeated.max_items = 2];
+  // A configuration's integer settings fit 32 bits; a value read outside them is not set.
+  optional sint64 value = 3                    // the value as the device read it (one-field rules)
+      [(buf.validate.field).sint64 = {gte: -2147483648, lte: 2147483647}];
+  optional sint64 min = 4                      // the device's own limits (OUT_OF_RANGE)
+      [(buf.validate.field).sint64 = {gte: -2147483648, lte: 2147483647}];
+  optional sint64 max = 5
+      [(buf.validate.field).sint64 = {gte: -2147483648, lte: 2147483647}];
 }
 
 // A configuration field by its numbers from the configuration's root; its name comes from the descriptor.
 message FieldPath {
-  repeated uint32 numbers = 1
-      [(buf.validate.field).repeated.max_items = 4];
+  repeated uint32 numbers = 1                  // a configuration field number never exceeds 65535
+      [(buf.validate.field).repeated = {max_items: 4, items: {uint32: {lte: 65535}}}];
 }
 
 // New values only at the end; a reader shows a value it does not know as a number, never as a fault.

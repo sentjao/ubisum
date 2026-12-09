@@ -26,8 +26,8 @@ namespace ubisum::reply {
 //               which point into the buffer;
 //   Free     -- step() saw the processor idle again.
 //
-// A session whose time ran out abandons its reply [FC1-1]: one not applied yet
-// is dropped unread - a failed exchange, its items stay (§6.7.3); one already
+// A session whose time ran out abandons its reply: one not applied yet
+// is dropped unread - a failed exchange, its items stay; one already
 // applied settles as if taken.
 //
 // The writes before each change are published by it. The batch's numbers

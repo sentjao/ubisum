@@ -111,7 +111,7 @@ std::optional<BuiltBatch> BatchDesk::build()
         deps_.log.error(kTag, "no device identity: nothing is sent");
         return std::nullopt;
     }
-    // K-118: no readable boot_epoch, no batch - before a number is spent.
+    // No readable boot_epoch, no batch - before a number is spent.
     const std::optional<uint32_t> bootEpoch = deps_.bootEpoch.value();
     if (!bootEpoch)
     {
