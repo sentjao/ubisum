@@ -65,6 +65,7 @@ public:
     // The control port's commands.
     void setMoving(bool moving);
     void setKey(std::optional<PcKey> key);
+    void setKeySearchBroken(bool broken);
     void setLoop(Antenna antenna, bool cut);
     void setBatteryReserve(bool reserve);
     void setExternalPower(bool on);
@@ -72,7 +73,8 @@ public:
     // The sensors' side.
     void setSensorMode(SensorMode mode);
     std::optional<PcKey> key() const;
-    // Waits until the key changes or the time passes.
+    bool keySearchBroken() const;
+    // Waits until the key or the search's health changes, or the time passes.
     void waitForKeyChange(std::chrono::milliseconds bound);
     void retireBrokenLoops();
     bool externalPower() const;
@@ -108,6 +110,7 @@ private:
     bool                 motionPending_ = false;   // A wake by motion, reported at the start.
     SensorMode           mode_ = SensorMode::Off;
     std::optional<PcKey> key_;
+    bool                 keySearchBroken_ = false;
     Loop                 loops_[2];
     bool                 reserve_ = false;
     bool                 batteryPending_ = false;
