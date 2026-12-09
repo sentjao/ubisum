@@ -285,23 +285,8 @@ target_compile_definitions(ubisum_tests PRIVATE
 include(GoogleTest)
 gtest_discover_tests(ubisum_tests)
 
-# The device on the PC (K-119): the F1 session and its desks against a server
-# over plain HTTP (contracts/device/tools/test_server.py, later the backend).
-# Not a ctest test: it needs a server running.
-add_executable(ubisum_pc_device
-    pcdevice/HttpTransport.cpp
-    pcdevice/pc_device.cpp
-)
-target_include_directories(ubisum_pc_device PRIVATE fakes tests/unittests tests/protocoltests pcdevice)
-target_link_libraries(ubisum_pc_device PRIVATE core platform_keys protocol GTest::gtest_main Threads::Threads)
-if(WIN32)
-    target_link_libraries(ubisum_pc_device PRIVATE ws2_32)
-    # getenv reads the server's address; nothing here needs _dupenv_s.
-    target_compile_definitions(ubisum_pc_device PRIVATE _CRT_SECURE_NO_WARNINGS)
-endif()
-target_compile_options(ubisum_pc_device PRIVATE ${UBISUM_WARNINGS})
-target_compile_definitions(ubisum_pc_device PRIVATE
-    UBISUM_PROTOCOL_SAMPLES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../contracts/device/samples/protocol/v1")
+# The host device (FW-55): its own folder, built with the host libraries.
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../hostdevice ${CMAKE_CURRENT_BINARY_DIR}/hostdevice)
 
 # Build-time checks of the machine's tables (table document, draft 3, section
 # 5). Each target breaks a small table in one way and is never part of the

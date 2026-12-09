@@ -47,7 +47,7 @@ From `contracts\device`, with `tools\.venv\Scripts\python` (`python` below):
 | `python tools\check.py` | All contract checks - **first in the commit order** |
 | `python tools\gen_nanopb.py` | Regenerates the nanopb options and code after a `.proto` change |
 | `cd tools` then `python -m samplegen` | Regenerates the vectors and the invalid samples |
-| `python tools	est_server.py [--port 8080]` | A TEST stand-in for the batch endpoint on 127.0.0.1, for the firmware's PC device (K-119): verifies, prints, acknowledges |
+| `python tools	est_server.py [--tls <folder>] [--port N]` | A TEST stand-in for the batch endpoint on 127.0.0.1, for the firmware's host device (K-119, FW-55): verifies, prints, acknowledges; with `--tls`, HTTPS as the Gateway's for the modem, a throw-away root written to `<folder>/test-tls-root.der` |
 | `python tools\check_image.py ..\..\firmware\build\ubisum.bin` | No test or example key in the firmware image - after every `idf.py build` |
 | `buf dep update` | Writes `buf.lock` (protovalidate) - once, and to upgrade it |
 
