@@ -126,7 +126,7 @@ protected:
         image_.fwVersion = "0.1.0";
         batches_.bindSessionBell(bell_);
         replies_.bindSessionBell(bell_);
-        outbox_.setSessionBell(bell_);
+        outbox_.bindSessionBell(bell_);
         bell_.onWait = [this] { desk_.step(0, intake_); };   // The loop's pass, while the session waits.
         session_.start({});
     }

@@ -46,7 +46,7 @@ public:
     bool takeSessionRequest() override;
 
     // The session's task, rung by every request. Before the machine runs.
-    void setSessionBell(IWakeSignal& bell) { sessionBell_ = &bell; }
+    void bindSessionBell(IWakeSignal& bell) { sessionBell_ = &bell; }
 
     uint32_t evictedHeartbeats() const { return record_.evictedHeartbeats; }
     uint32_t replacedHellos() const { return record_.replacedHellos; }
