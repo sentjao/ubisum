@@ -13,6 +13,7 @@
 #include "core/loop/FaultRecordData.h"
 #include "core/loop/TimerTableData.h"
 #include "core/numbers/BootEpoch.h"
+#include "core/numbers/MirroredNumberStore.h"
 #include "core/numbers/BootEpochState.h"
 #include "core/numbers/NumberBlock.h"
 #include "core/numbers/NumberBlockState.h"
@@ -111,6 +112,8 @@ RTC_NOINIT_ATTR UninitializedStorage<Breadcrumb>      breadcrumb;
 RTC_NOINIT_ATTR UninitializedStorage<OutboxRecordData> outboxRecord;
 // The session's failed exchanges in a row: the retry keeps its step through a reset.
 RTC_NOINIT_ATTR UninitializedStorage<SessionCounterData> sessionCounterRecord;
+// The numbers' second copy: an unreadable NVS record does not stop the numbering.
+RTC_NOINIT_ATTR UninitializedStorage<NumberMirrorData> numberMirror;
 
 // The image's identity in its status reports.
 constexpr const char* kModel = "UB-BIKE-1";
@@ -202,10 +205,14 @@ extern "C" void app_main()
     static NvsRecordLifeCounter recordLives{nvsStatus, log};
     static EspRandomSource      random;
     static EspChipStartReasons  chip;
-    static NvsNumberStore       numbers{nvsStatus, log};
+    static NvsNumberStore       nvsNumbers{nvsStatus, log};
     static NvsCrashCounterStore crashCounter{nvsStatus, log};
     static LogCoreTrace         trace{log};
     static EspWatchdog          watchdog{log};
+
+    // The numbers in NVS and in RTC memory, the larger copy winning.
+    static MirroredNumberStore numbers{nvsNumbers, numberMirror.object(), log};
+    numbers.start();
 
     // The start counter: counted before anything is numbered, and before the
     // core's start can take the safe-mode branch.
@@ -311,6 +318,8 @@ extern "C" void app_main()
     {
         sleep.tryDeepSleep(*safeMode);
     }
+    // The fault record is ready only after the core's start.
+    numbers.reportFailures(infra.faultSink());
 
     // Only now: light sleep changes the wake-up causes, which the start has
     // already read.
