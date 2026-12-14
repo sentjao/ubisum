@@ -92,17 +92,17 @@ public sealed class DecisionTests
     [Theory]
     [InlineData(InputKind.Command, true)]
     [InlineData(InputKind.Fact, false)]
-    public void Only_a_command_is_refused(InputKind kind, bool fits) =>
-        Assert.Equal(fits, new Rejected(CounterCode.Overflow).Fits(kind));
+    public void Only_a_command_is_refused(InputKind kind, bool accepts) =>
+        Assert.Equal(accepts, new Rejected(CounterCode.Overflow).Accepts(kind));
 
     [Theory]
     [InlineData(InputKind.Command, false)]
     [InlineData(InputKind.Fact, true)]
-    public void Only_a_fact_is_quarantined(InputKind kind, bool fits) =>
-        Assert.Equal(fits, new Quarantined("incident number outside INCIDENT").Fits(kind));
+    public void Only_a_fact_is_quarantined(InputKind kind, bool accepts) =>
+        Assert.Equal(accepts, new Quarantined("incident number outside INCIDENT").Accepts(kind));
 
     [Theory]
     [InlineData(InputKind.Command)]
     [InlineData(InputKind.Fact)]
-    public void Any_input_is_accepted(InputKind kind) => Assert.True(new Accepted([]).Fits(kind));
+    public void Any_input_is_accepted(InputKind kind) => Assert.True(new Accepted([]).Accepts(kind));
 }

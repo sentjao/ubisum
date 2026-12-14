@@ -3,7 +3,7 @@ namespace Ubisum.Kernel;
 /// <summary>
 /// What a decider decided on one input (Kernel spec 4.1, 4.9). A closed hierarchy: <see cref="Accepted"/>,
 /// <see cref="Rejected"/> (commands only) or <see cref="Quarantined"/> (facts only); the runner checks the kind with
-/// <see cref="Fits"/>. A code — a refusal's or an "already so" — is a member of the capability's code enum, each member
+/// <see cref="Accepts"/>. A code — a refusal's or an "already so" — is a member of the capability's code enum, each member
 /// with <c>[JsonStringEnumMemberName]</c>, whose literal is what the wire carries (4.1).
 /// </summary>
 /// <typeparam name="TEvent">The events of the decider's streams.</typeparam>
@@ -17,12 +17,7 @@ public abstract record Decision<TEvent>
     /// Whether the decision is allowed for an input of this kind (4.2). A refusal of a fact or a quarantine of a
     /// command is an error, not a decision.
     /// </summary>
-    public bool Fits(InputKind kind) => this switch
-    {
-        Rejected => kind == InputKind.Command,
-        Quarantined => kind == InputKind.Fact,
-        _ => true,
-    };
+    public virtual bool Accepts(InputKind kind) => true;
 
     /// <summary>
     /// Accepted (4.1, 4.9): the writes, one per stream, and the parts of the input to quarantine. With no writes it may
@@ -74,6 +69,9 @@ public abstract record Decision<TEvent>
     public sealed record Rejected(Enum Code) : Decision<TEvent>
     {
         public Enum Code { get; init => field = Required(value); } = Required(Code);
+
+        /// <summary>Only a command is refused (4.2).</summary>
+        public override bool Accepts(InputKind kind) => kind == InputKind.Command;
     }
 
     /// <summary>A fact the decider cannot place, quarantined whole (4.9) — a firmware or contract bug.</summary>
@@ -81,6 +79,9 @@ public abstract record Decision<TEvent>
     {
         /// <summary>A diagnostic for the support task, not a code for the app.</summary>
         public string Reason { get; init => field = Text(value); } = Text(Reason);
+
+        /// <summary>Only a fact is quarantined (4.2).</summary>
+        public override bool Accepts(InputKind kind) => kind == InputKind.Fact;
     }
 
     /// <summary>The events a decision writes to one stream (4.9): an <see cref="Append"/> or a <see cref="Start"/>.</summary>
