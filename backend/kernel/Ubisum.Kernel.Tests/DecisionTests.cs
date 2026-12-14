@@ -71,16 +71,13 @@ public sealed class DecisionTests
         var accepted = Decision<CounterEvent>.AlreadySo(CounterCode.AlreadyZero);
 
         Assert.Empty(accepted.Writes);
-        Assert.Equal(CounterCode.AlreadyZero, accepted.AlreadySoCode);
+        Assert.Equal(DecisionCode.Of(CounterCode.AlreadyZero), accepted.AlreadySoCode);
     }
 
     [Fact]
     public void A_write_after_already_so_is_refused() =>
         Assert.Throws<InvalidOperationException>(() =>
             Decision<CounterEvent>.AlreadySo(CounterCode.AlreadyZero).Append(S12, 7, new Reset()));
-
-    [Fact]
-    public void Already_so_has_a_code() => Assert.Throws<ArgumentNullException>(() => Decision<CounterEvent>.AlreadySo(null!));
 
     [Fact]
     public void A_part_is_quarantined_beside_a_write()
@@ -101,7 +98,8 @@ public sealed class DecisionTests
         Assert.Throws<ArgumentException>(() => Decision<CounterEvent>.Accept().QuarantinePart(path, reason));
 
     [Fact]
-    public void A_refusal_has_a_code() => Assert.Throws<ArgumentNullException>(() => Decision<CounterEvent>.Reject(null!));
+    public void A_refusal_carries_its_code() =>
+        Assert.True(Decision<CounterEvent>.Reject(CounterCode.Overflow).Code.Is(CounterCode.Overflow));
 
     [Fact]
     public void A_quarantine_has_a_reason() => Assert.Throws<ArgumentException>(() => Decision<CounterEvent>.Quarantine(""));
