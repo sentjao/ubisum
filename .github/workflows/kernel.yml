@@ -48,6 +48,7 @@ jobs:
           - Ubisum.Kernel.Analyzers
           - Ubisum.Kernel.Annotations
           - Ubisum.Kernel.Diagnostics
+          - Ubisum.Kernel.Lease
           - Ubisum.Kernel.Wire
     defaults:
       run:
