@@ -5,9 +5,9 @@ namespace Ubisum.Kernel;
 /// </summary>
 public enum InputKind
 {
-    /// <summary>May be refused (<see cref="Decision{TEvent}.Rejected"/>), never quarantined.</summary>
+    /// <summary>May be refused (<see cref="Rejected{TEvent}"/>), never quarantined.</summary>
     Command = 1,
 
-    /// <summary>Never refused (HLD 7.2); may be quarantined (<see cref="Decision{TEvent}.Quarantined"/>).</summary>
+    /// <summary>Never refused (HLD 7.2); may be quarantined (<see cref="Quarantined{TEvent}"/>).</summary>
     Fact = 2,
 }
