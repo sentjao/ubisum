@@ -3,6 +3,8 @@
   <Project Path="Ubisum.Kernel.Analyzers/Ubisum.Kernel.Analyzers.csproj" />
   <Project Path="Ubisum.Kernel.Annotations.Tests/Ubisum.Kernel.Annotations.Tests.csproj" />
   <Project Path="Ubisum.Kernel.Annotations/Ubisum.Kernel.Annotations.csproj" />
+  <Project Path="Ubisum.Kernel.Diagnostics.Tests/Ubisum.Kernel.Diagnostics.Tests.csproj" />
+  <Project Path="Ubisum.Kernel.Diagnostics/Ubisum.Kernel.Diagnostics.csproj" />
   <Project Path="Ubisum.Kernel.Tests/Ubisum.Kernel.Tests.csproj" />
   <Project Path="Ubisum.Kernel.Wire.Tests/Ubisum.Kernel.Wire.Tests.csproj" />
   <Project Path="Ubisum.Kernel.Wire/Ubisum.Kernel.Wire.csproj" />
