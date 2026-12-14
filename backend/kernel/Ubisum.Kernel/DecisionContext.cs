@@ -34,7 +34,7 @@ public sealed class DecisionContext
 
     public InputKind Kind { get; }
 
-    /// <summary>An ID for a stream the decision starts (<see cref="Decision{TEvent}.Start"/>, 4.9).</summary>
+    /// <summary>An ID for a stream the decision starts (<see cref="Accepted{TEvent}.Start"/>, 4.9).</summary>
     public Guid NewStreamId()
     {
         var id = newStreamId();

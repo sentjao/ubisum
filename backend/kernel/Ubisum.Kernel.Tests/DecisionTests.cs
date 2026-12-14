@@ -1,14 +1,17 @@
 using System.Text.Json.Serialization;
-using static Ubisum.Kernel.Decision<Ubisum.Kernel.Tests.DecisionTests.CounterEvent>;
 
 namespace Ubisum.Kernel.Tests;
 
-/// <summary>The decision and its checks (Kernel spec 4.1, 4.2, 4.9).</summary>
+/// <summary>The decision, its factories and its checks (Kernel spec 4.1, 4.2, 4.9).</summary>
 public sealed class DecisionTests
 {
-    public sealed record CounterEvent(int By);
+    private abstract record CounterEvent;
 
-    public enum CounterCode
+    private sealed record CountedUp(int By) : CounterEvent;
+
+    private sealed record Reset : CounterEvent;
+
+    private enum CounterCode
     {
         [JsonStringEnumMemberName("AlreadyZero")] AlreadyZero = 1,
         [JsonStringEnumMemberName("Overflow")] Overflow = 2,
@@ -16,93 +19,107 @@ public sealed class DecisionTests
 
     private static readonly Guid S12 = new("01935b6e-1c2d-7a00-8000-000000000012");
     private static readonly Guid S13 = new("01935b6e-1c2d-7a00-8000-000000000013");
-    private static readonly CounterEvent Up = new(1);
 
     [Fact]
-    public void A_write_to_an_existing_stream_and_a_new_stream_in_one_decision()
+    public void An_append_to_an_existing_stream_and_a_new_stream_in_one_decision()
     {
-        var accepted = new Accepted([new Append(S12, 7, [Up]), new Start(S13, [Up, Up])]);
+        var accepted = Decision<CounterEvent>.Accept()
+            .Append(S12, expectedVersion: 7, new Reset())
+            .Start(S13, new CountedUp(1), new CountedUp(2));
 
         Assert.Equal([S12, S13], accepted.Writes.Select(w => w.StreamId));
-        Assert.Equal(7, Assert.IsType<Append>(accepted.Writes[0]).ExpectedVersion);
+        Assert.Equal(7, accepted.Writes[0].ExpectedVersion);
+        Assert.False(accepted.Writes[0].StartsStream);
+        Assert.True(accepted.Writes[1].StartsStream);
+        Assert.Equal(2, accepted.Writes[1].Events.Count);
         Assert.Empty(accepted.QuarantinedParts);
-        Assert.Null(accepted.AlreadySo);
+        Assert.Null(accepted.AlreadySoCode);
+    }
+
+    [Fact]
+    public void Each_step_is_a_new_decision()
+    {
+        var empty = Decision<CounterEvent>.Accept();
+
+        _ = empty.Append(S12, 7, new Reset());
+
+        Assert.Empty(empty.Writes);
     }
 
     [Fact]
     public void Two_writes_to_one_stream_are_refused() =>
-        Assert.Throws<ArgumentException>(() => new Accepted([new Append(S12, 7, [Up]), new Start(S12, [Up])]));
+        Assert.Throws<InvalidOperationException>(() =>
+            Decision<CounterEvent>.Accept().Append(S12, 7, new Reset()).Start(S12, new Reset()));
 
     [Fact]
     public void A_write_without_events_is_refused() =>
-        Assert.Throws<ArgumentException>(() => new Append(S12, 7, []));
+        Assert.Throws<ArgumentException>(() => Decision<CounterEvent>.Accept().Append(S12, 7));
 
     [Fact]
     public void A_write_to_the_empty_stream_is_refused() =>
-        Assert.Throws<ArgumentException>(() => new Start(Guid.Empty, [Up]));
+        Assert.Throws<ArgumentException>(() => Decision<CounterEvent>.Accept().Start(Guid.Empty, new Reset()));
 
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
     public void An_append_needs_the_version_of_an_existing_stream(long version) =>
-        Assert.Throws<ArgumentOutOfRangeException>(() => new Append(S12, version, [Up]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Decision<CounterEvent>.Accept().Append(S12, version, new Reset()));
 
     [Fact]
     public void Already_so_writes_nothing()
     {
-        var accepted = new Accepted([], alreadySo: CounterCode.AlreadyZero);
+        var accepted = Decision<CounterEvent>.AlreadySo(CounterCode.AlreadyZero);
 
         Assert.Empty(accepted.Writes);
-        Assert.Equal(CounterCode.AlreadyZero, accepted.AlreadySo);
+        Assert.Equal(CounterCode.AlreadyZero, accepted.AlreadySoCode);
     }
 
     [Fact]
-    public void Already_so_with_a_write_is_refused() =>
-        Assert.Throws<ArgumentException>(() => new Accepted([new Append(S12, 7, [Up])], alreadySo: CounterCode.AlreadyZero));
+    public void A_write_after_already_so_is_refused() =>
+        Assert.Throws<InvalidOperationException>(() =>
+            Decision<CounterEvent>.AlreadySo(CounterCode.AlreadyZero).Append(S12, 7, new Reset()));
 
     [Fact]
-    public void A_copy_cannot_add_a_write_to_already_so()
-    {
-        var alreadySo = new Accepted([], alreadySo: CounterCode.AlreadyZero);
-
-        Assert.Throws<ArgumentException>(() => alreadySo with { Writes = [new Append(S12, 7, [Up])] });
-    }
+    public void Already_so_has_a_code() => Assert.Throws<ArgumentNullException>(() => Decision<CounterEvent>.AlreadySo(null!));
 
     [Fact]
     public void A_part_is_quarantined_beside_a_write()
     {
-        var accepted = new Accepted([new Append(S12, 7, [Up])], [new QuarantinedPart("items[4]", "seq after INCIDENT_CLOSED 12")]);
+        var accepted = Decision<CounterEvent>.Accept()
+            .Append(S12, 7, new Reset())
+            .QuarantinePart("items[4]", "seq after INCIDENT_CLOSED 12");
 
         var part = Assert.Single(accepted.QuarantinedParts);
         Assert.Equal("items[4]", part.Path);
+        Assert.Single(accepted.Writes);
     }
 
     [Theory]
     [InlineData("", "a reason")]
     [InlineData("items[4]", " ")]
     public void A_quarantined_part_has_a_path_and_a_reason(string path, string reason) =>
-        Assert.Throws<ArgumentException>(() => new QuarantinedPart(path, reason));
+        Assert.Throws<ArgumentException>(() => Decision<CounterEvent>.Accept().QuarantinePart(path, reason));
 
     [Fact]
-    public void A_refusal_has_a_code() => Assert.Throws<ArgumentNullException>(() => new Rejected(null!));
+    public void A_refusal_has_a_code() => Assert.Throws<ArgumentNullException>(() => Decision<CounterEvent>.Reject(null!));
 
     [Fact]
-    public void A_quarantine_has_a_reason() => Assert.Throws<ArgumentException>(() => new Quarantined(""));
+    public void A_quarantine_has_a_reason() => Assert.Throws<ArgumentException>(() => Decision<CounterEvent>.Quarantine(""));
 
     [Theory]
     [InlineData(InputKind.Command, true)]
     [InlineData(InputKind.Fact, false)]
-    public void Only_a_command_is_refused(InputKind kind, bool accepts) =>
-        Assert.Equal(accepts, new Rejected(CounterCode.Overflow).Accepts(kind));
+    public void Only_a_command_is_refused(InputKind kind, bool allowed) =>
+        Assert.Equal(allowed, Decision<CounterEvent>.Reject(CounterCode.Overflow).IsAllowedFor(kind));
 
     [Theory]
     [InlineData(InputKind.Command, false)]
     [InlineData(InputKind.Fact, true)]
-    public void Only_a_fact_is_quarantined(InputKind kind, bool accepts) =>
-        Assert.Equal(accepts, new Quarantined("incident number outside INCIDENT").Accepts(kind));
+    public void Only_a_fact_is_quarantined(InputKind kind, bool allowed) =>
+        Assert.Equal(allowed, Decision<CounterEvent>.Quarantine("incident number outside INCIDENT").IsAllowedFor(kind));
 
     [Theory]
     [InlineData(InputKind.Command)]
     [InlineData(InputKind.Fact)]
-    public void Any_input_is_accepted(InputKind kind) => Assert.True(new Accepted([]).Accepts(kind));
+    public void Any_input_is_accepted(InputKind kind) => Assert.True(Decision<CounterEvent>.Accept().IsAllowedFor(kind));
 }
