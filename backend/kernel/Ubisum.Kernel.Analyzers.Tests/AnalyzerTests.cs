@@ -29,6 +29,7 @@ public abstract class AnalyzerTests<TAnalyzer>
             ReferenceAssemblies = ReferenceAssemblies.Net.Net100,
         };
         test.TestState.AdditionalReferences.Add(typeof(Wire.MessageId).Assembly);
+        test.TestState.AdditionalReferences.Add(typeof(Microsoft.Extensions.Logging.ILogger).Assembly);
         test.SolutionTransforms.Add((solution, project) => solution.WithProjectAssemblyName(project, assembly));
         test.ExpectedDiagnostics.AddRange(expected);
         return test.RunAsync(TestContext.Current.CancellationToken);

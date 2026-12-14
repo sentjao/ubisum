@@ -11,7 +11,7 @@
     <IsRoslynComponent>true</IsRoslynComponent>
     <!-- Roslyn's own rules for analyzers (RS1xxx), e.g. no file or network access inside a compiler. -->
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
-    <Description>The Kernel's architecture rules as Roslyn analyzers: the wire stays in Ubisum.Kernel.Wire.</Description>
+    <Description>The Kernel's architecture rules as Roslyn analyzers: the wire stays in Ubisum.Kernel.Wire; a log line at Information or above only through [LoggerMessage].</Description>
   </PropertyGroup>
 
   <!-- An analyzer, not a library: its DLL goes to analyzers/dotnet/cs and nothing to lib/. A consumer's reference is

@@ -53,3 +53,8 @@ dotnet_naming_symbols.private_fields.applicable_kinds = field
 dotnet_naming_symbols.private_fields.applicable_accessibilities = private
 dotnet_naming_style.underscore_camel.required_prefix = _
 dotnet_naming_style.underscore_camel.capitalization = camel_case
+
+# Enforced at build (not a style preference). A log line's template is a constant, never $"...", so that its fields
+# stay fields at every level (Kernel spec 8.1 item 2). CA1848 stays off: it has no setting by level, so our UBI0005
+# holds the rule for Information and above, and LogTrace and LogDebug stay free (the author, 14.12).
+dotnet_diagnostic.CA2254.severity = error
