@@ -7,7 +7,7 @@ namespace Ubisum.Kernel;
 /// </summary>
 public sealed record Accepted<TEvent> : Decision<TEvent>
 {
-    internal Accepted(IReadOnlyList<StreamWrite<TEvent>> writes, IReadOnlyList<QuarantinedPart> quarantinedParts, Enum? alreadySo)
+    internal Accepted(IReadOnlyList<StreamWrite<TEvent>> writes, IReadOnlyList<QuarantinedPart> quarantinedParts, DecisionCode? alreadySo)
     {
         Writes = writes;
         QuarantinedParts = quarantinedParts;
@@ -21,7 +21,7 @@ public sealed record Accepted<TEvent> : Decision<TEvent>
     public IReadOnlyList<QuarantinedPart> QuarantinedParts { get; }
 
     /// <summary>The capability's code when the goal already holds (4.1); only with no writes.</summary>
-    public Enum? AlreadySoCode { get; }
+    public DecisionCode? AlreadySoCode { get; }
 
     /// <summary>Events appended to a stream the decision read, at the version it saw — checked at the commit (4.3 step 6).</summary>
     public Accepted<TEvent> Append(Guid streamId, long expectedVersion, params IEnumerable<TEvent> events)
