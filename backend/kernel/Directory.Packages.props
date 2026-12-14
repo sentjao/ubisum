@@ -27,5 +27,9 @@
     <!-- Pinned transitive: the testing library's NuGet.Packaging brings 9.0.6, refused by NuGet's audit (CVE-2026-84008,
          CVE-2026-70162; fixed in 9.0.21 and 10.0.13). Only the analyzers' tests have it. -->
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
+    <!-- The lease (Kernel spec 4.11): the stack's Npgsql - the version Marten, Weasel and Wolverine are built on (1.7;
+         the author, 30.11), to 11 together with them (YouTrack BE-13). Its tests: PostgreSQL 18 in a container. -->
+    <PackageVersion Include="Npgsql" Version="9.0.4" />
+    <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
   </ItemGroup>
 </Project>

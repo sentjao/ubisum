@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The lease's tests (Kernel spec 4.11, 7.1): pure decisions as unit tests; the SQL against a real PostgreSQL 18 in
+       a container (Testcontainers; Docker must run). xUnit.net v3 on Microsoft Testing Platform: the tests are an
+       executable, run with dotnet run -project Ubisum.Kernel.Lease.Tests. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ubisum.Kernel.Lease\Ubisum.Kernel.Lease.csproj" />
+  </ItemGroup>
+
+</Project>
