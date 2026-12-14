@@ -3,9 +3,7 @@
   <!-- The Kernel's core (Kernel spec 1.6): Message / Message<T> first (2.1), the decision model next (4.1). Its first
        version holds only what slice 1 uses. Actor and MessageId come from Ubisum.Kernel.Wire. -->
   <PropertyGroup>
-    <Description>The Kernel's core: the message and its envelope.</Description>
-    <!-- Until the first publish: no baseline in the feed yet (Kernel spec 1.3; build/kernel-baseline.sh). -->
-    <KernelFirstRelease>true</KernelFirstRelease>
+    <Description>The Kernel's core: the message and its envelope, the decision model.</Description>
   </PropertyGroup>
 
   <ItemGroup>
