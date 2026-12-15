@@ -23,7 +23,7 @@ public sealed class PostgreSqlServer : IAsyncLifetime
     /// <summary>A new capability on this server, set up as the roles step sets one up (Kernel spec 5.7).</summary>
     public async Task<TestCapability> CreateCapabilityAsync()
     {
-        var capability = new TestCapability(this, $"cap{Guid.NewGuid():N}"[..20]);
+        var capability = new TestCapability(this, $"cap-{Guid.NewGuid():N}"[..20]);   // a hyphen, as in a capability's name
         await capability.SetUpAsync();
         return capability;
     }
