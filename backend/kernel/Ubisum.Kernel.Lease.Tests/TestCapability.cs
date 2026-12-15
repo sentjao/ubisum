@@ -5,8 +5,8 @@ namespace Ubisum.Kernel.Lease.Tests;
 /// <summary>
 /// A capability's database and its two roles, as the roles step makes them (Kernel spec 5.7) — the test's stand-in
 /// for that step, which belongs to <c>Hosting</c>: the roles, the database owned by the DDL role, <c>CONNECT</c> for
-/// the two roles only, then the Kernel's part — <see cref="GenerationHistorySchema"/> — under <c>SET ROLE</c> to the
-/// DDL role.
+/// the two roles only, then the Kernel's part — <see cref="GenerationHistorySchema"/>, <see cref="ReaperFunction"/> —
+/// under <c>SET ROLE</c> to the DDL role.
 /// </summary>
 public sealed class TestCapability(PostgreSqlServer server, string name)
 {
@@ -21,7 +21,27 @@ public sealed class TestCapability(PostgreSqlServer server, string name)
 
     public GenerationHistorySchema Schema => new(RuntimeRole);
 
+    public ReaperFunction Reaper => new(RuntimeRole);
+
     public Task<NpgsqlConnection> OpenAsRuntimeAsync() => server.OpenAsync(As(RuntimeRole, Password));
+
+    /// <summary>A session of a process: the runtime role, the process's identity as its Application Name (4.11).</summary>
+    public Task<NpgsqlConnection> OpenAsProcessAsync(string applicationName) =>
+        server.OpenAsync(new NpgsqlConnectionStringBuilder(As(RuntimeRole, Password)) { ApplicationName = applicationName }.ConnectionString);
+
+    /// <summary>Another role that may connect to this database and use the schema, but is not the capability's.</summary>
+    public async Task<NpgsqlConnection> OpenAsStrangerAsync()
+    {
+        var stranger = $"{RuntimeRole}_stranger";
+        await using (var admin = await OpenAsAdminAsync())
+        {
+            await Sql.ExecuteAsync(admin, $"CREATE ROLE {stranger} LOGIN PASSWORD '{Password}'");
+            await Sql.ExecuteAsync(admin, $"GRANT CONNECT ON DATABASE {Database} TO {stranger}");
+            await Sql.ExecuteAsync(admin, $"GRANT USAGE ON SCHEMA kernel TO {stranger}");
+        }
+
+        return await server.OpenAsync(new NpgsqlConnectionStringBuilder(As(RuntimeRole, Password)) { Username = stranger }.ConnectionString);
+    }
 
     public Task<NpgsqlConnection> OpenAsDdlAsync() => server.OpenAsync(As(DdlRole, Password));
 
@@ -35,6 +55,7 @@ public sealed class TestCapability(PostgreSqlServer server, string name)
         await using var admin = await OpenAsAdminAsync();
         await Sql.ExecuteAsync(admin, $"SET ROLE {DdlRole}");
         await Schema.EnsureAsync(admin, TestContext.Current.CancellationToken);
+        await Reaper.EnsureAsync(admin, TestContext.Current.CancellationToken);
     }
 
     internal async Task SetUpAsync()
