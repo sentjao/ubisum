@@ -2,6 +2,10 @@
 -- Every decision of the candidate loop is made on what is read from this table under a lock. The roles step runs
 -- this text in the capability's database under SET ROLE to its DDL role, so the DDL role owns what it creates (5.7).
 -- Frozen like the wire (1.4): additive changes only, one definition for every release. Safe to run again.
+-- The CREATE TABLE below is never edited: CREATE TABLE IF NOT EXISTS does nothing on an existing table, and nothing
+-- else compares this table with the code (it is not Weasel's, 11.1). An addition is a statement appended at the end
+-- of this file - ALTER TABLE kernel.kernel_generations ADD COLUMN IF NOT EXISTS ..., CREATE INDEX IF NOT EXISTS ... -
+-- so that the one text is right on a new database and on an existing one (the author, 15.12).
 
 CREATE SCHEMA IF NOT EXISTS kernel;
 
