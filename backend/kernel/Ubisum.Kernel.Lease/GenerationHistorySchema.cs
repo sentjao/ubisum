@@ -8,9 +8,22 @@ namespace Ubisum.Kernel.Lease;
 /// role's grants on them. The roles step itself — the roles, the database, the roles' settings — belongs to
 /// <c>Ubisum.Kernel.Hosting</c>; it calls this on its connection after <c>SET ROLE</c> to the DDL role. Idempotent.
 /// </summary>
-/// <param name="runtimeRole">The capability's runtime role.</param>
-public sealed class GenerationHistorySchema(string runtimeRole)
+public sealed class GenerationHistorySchema
 {
+    private readonly PgRole _runtimeRole;
+
+    /// <param name="runtimeRole">The capability's runtime role; a DDL role is refused.</param>
+    public GenerationHistorySchema(PgRole runtimeRole)
+    {
+        ArgumentNullException.ThrowIfNull(runtimeRole);
+        if (runtimeRole.Type != RoleType.RuntimeRole)
+        {
+            throw new ArgumentException($"{runtimeRole} is a {runtimeRole.Type}: the grants go to the runtime role", nameof(runtimeRole));
+        }
+
+        _runtimeRole = runtimeRole;
+    }
+
     /// <summary>The table's SQL, frozen like the wire (1.4): additive changes only.</summary>
     public static string Sql { get; } = KernelSql.Read("kernel_generations.sql");
 
@@ -22,11 +35,9 @@ public sealed class GenerationHistorySchema(string runtimeRole)
     public async Task EnsureAsync(NpgsqlConnection asDdlRole, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(asDdlRole);
-        var runtime = PgQuote.Identifier(runtimeRole);
-
         await ExecuteAsync(asDdlRole, Sql, cancellationToken);
-        await ExecuteAsync(asDdlRole, $"GRANT USAGE ON SCHEMA kernel TO {runtime}", cancellationToken);
-        await ExecuteAsync(asDdlRole, $"GRANT SELECT, INSERT, UPDATE ON kernel.kernel_generations TO {runtime}", cancellationToken);
+        await ExecuteAsync(asDdlRole, $"GRANT USAGE ON SCHEMA kernel TO {_runtimeRole.Name}", cancellationToken);
+        await ExecuteAsync(asDdlRole, $"GRANT SELECT, INSERT, UPDATE ON kernel.kernel_generations TO {_runtimeRole.Name}", cancellationToken);
     }
 
     private static async Task ExecuteAsync(NpgsqlConnection connection, string sql, CancellationToken cancellationToken)

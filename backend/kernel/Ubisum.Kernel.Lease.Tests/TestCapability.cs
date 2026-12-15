@@ -12,11 +12,12 @@ public sealed class TestCapability(PostgreSqlServer server, string name)
 {
     private const string Password = "test";
 
-    public string Database => name;
+    /// <summary><c>ubisum_&lt;capability&gt;</c>, its <c>-</c> written <c>_</c> (5.7); its own type comes with the roles step.</summary>
+    public string Database => $"ubisum_{name.Replace('-', '_')}";
 
-    public string RuntimeRole => $"id-{name}";
+    public PgRole RuntimeRole { get; } = PgRole.Create(name, RoleType.RuntimeRole);
 
-    public string DdlRole => $"id-{name}-ddl";
+    public PgRole DdlRole { get; } = PgRole.Create(name, RoleType.DdlRole);
 
     public GenerationHistorySchema Schema => new(RuntimeRole);
 
@@ -32,7 +33,7 @@ public sealed class TestCapability(PostgreSqlServer server, string name)
     public async Task EnsureSchemaAsync()
     {
         await using var admin = await OpenAsAdminAsync();
-        await Sql.ExecuteAsync(admin, $"SET ROLE {Quote(DdlRole)}");
+        await Sql.ExecuteAsync(admin, $"SET ROLE {DdlRole}");
         await Schema.EnsureAsync(admin, TestContext.Current.CancellationToken);
     }
 
@@ -40,23 +41,21 @@ public sealed class TestCapability(PostgreSqlServer server, string name)
     {
         await using (var onServer = await server.OpenAsync(server.AdminConnectionString))
         {
-            await Sql.ExecuteAsync(onServer, $"CREATE ROLE {Quote(RuntimeRole)} LOGIN PASSWORD '{Password}'");
-            await Sql.ExecuteAsync(onServer, $"CREATE ROLE {Quote(DdlRole)} LOGIN PASSWORD '{Password}'");
-            await Sql.ExecuteAsync(onServer, $"CREATE DATABASE {Quote(Database)} OWNER {Quote(DdlRole)}");
-            await Sql.ExecuteAsync(onServer, $"REVOKE CONNECT ON DATABASE {Quote(Database)} FROM PUBLIC");
-            await Sql.ExecuteAsync(onServer, $"GRANT CONNECT ON DATABASE {Quote(Database)} TO {Quote(RuntimeRole)}, {Quote(DdlRole)}");
+            await Sql.ExecuteAsync(onServer, $"CREATE ROLE {RuntimeRole} LOGIN PASSWORD '{Password}'");
+            await Sql.ExecuteAsync(onServer, $"CREATE ROLE {DdlRole} LOGIN PASSWORD '{Password}'");
+            await Sql.ExecuteAsync(onServer, $"CREATE DATABASE {Database} OWNER {DdlRole}");
+            await Sql.ExecuteAsync(onServer, $"REVOKE CONNECT ON DATABASE {Database} FROM PUBLIC");
+            await Sql.ExecuteAsync(onServer, $"GRANT CONNECT ON DATABASE {Database} TO {RuntimeRole}, {DdlRole}");
         }
 
         await EnsureSchemaAsync();
     }
 
-    private string As(string role, string password) =>
+    private string As(PgRole role, string password) =>
         new NpgsqlConnectionStringBuilder(server.AdminConnectionString)
         {
             Database = Database,
-            Username = role,
+            Username = role.Name,
             Password = password,
         }.ConnectionString;
-
-    private static string Quote(string identifier) => PgQuote.Identifier(identifier);
 }

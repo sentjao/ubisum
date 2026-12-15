@@ -19,7 +19,7 @@ public sealed class GenerationHistorySchemaTests(PostgreSqlServer server)
         await using var admin = await capability.OpenAsAdminAsync();
 
         Assert.Equal(
-            [capability.DdlRole, capability.DdlRole],
+            [capability.DdlRole.Name, capability.DdlRole.Name],
             await ColumnAsync(admin, """
                 SELECT pg_get_userbyid(nspowner)::text FROM pg_namespace WHERE nspname = 'kernel'
                 UNION ALL SELECT tableowner::text FROM pg_tables WHERE schemaname = 'kernel' AND tablename = 'kernel_generations'
