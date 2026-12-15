@@ -8,7 +8,7 @@ public sealed class GenerationHistorySqlTests
 {
     /// <summary>
     /// The table's definition is frozen like the wire (1.4): one definition for every release, additive changes only.
-    /// A change here is deliberate: an additive one updates the hash; anything else is refused.
+    /// A change here is deliberate: an addition appended at the file's end updates the hash; anything else is refused.
     /// </summary>
     [Fact]
     public void The_SQL_is_frozen()
@@ -16,10 +16,10 @@ public sealed class GenerationHistorySqlTests
         var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(GenerationHistorySchema.Sql)));
 
         Assert.True(
-            hash == "904afd66e5bc983b0b7b6da4eb3f5157a84d1df46f78229c7499f5fbf84b4f12",
+            hash == "0b8e01a30a480235702f7440e6725122b588738e5db41828dc64c3bec32a0921",
             $"kernel_generations.sql changed (SHA-256 {hash}). It is frozen like the wire (Kernel spec 4.11, \"The " +
-            "generation\", item 3): only an additive change is allowed - a new nullable column, a new index - and then " +
-            "this hash is updated in the same PR.");
+            "generation\", item 3): the CREATE TABLE is never edited; an addition is an ALTER TABLE ... ADD COLUMN IF NOT " +
+            "EXISTS or a CREATE INDEX IF NOT EXISTS appended at the end of the file, and then this hash is updated in the same PR.");
     }
 
     [Fact]
