@@ -1,0 +1,26 @@
+using Microsoft.Extensions.Logging;
+
+namespace Ubisum.Kernel.Lease;
+
+/// <summary>
+/// The lease's log lines, source-generated (Kernel spec 4.11, "The lease's log"; 8.1 item 2; the author, 15.12): each
+/// event its own method and <c>EventId</c> in 4100–4199 — 4100s the session, 4120s the heartbeat, 4140s the candidate
+/// loop, 4160s the opening.
+/// </summary>
+internal static partial class LeaseLog
+{
+    /// <summary>A bug, reported and not thrown: a throw from a disposal would replace the exception being handled.</summary>
+    [LoggerMessage(EventId = 4101, Level = LogLevel.Error,
+        Message = "BUG: released the {Mode} lock on the lease's key, but this session held none")]
+    public static partial void ReleaseFoundNoLock(this ILogger log, LeaseMode mode);
+
+    /// <summary>The release's call failed, and the session ended with it: the server freed the lock.</summary>
+    [LoggerMessage(EventId = 4102, Level = LogLevel.Debug,
+        Message = "The release of the {Mode} lock failed; the lease's session ended with it")]
+    public static partial void ReleaseFailed(this ILogger log, LeaseMode mode, Exception failure);
+
+    /// <summary>The connection is given up either way: a socket that fails to close is a broken one.</summary>
+    [LoggerMessage(EventId = 4103, Level = LogLevel.Debug,
+        Message = "The lease's connection did not close cleanly")]
+    public static partial void ConnectionDidNotClose(this ILogger log, Exception failure);
+}

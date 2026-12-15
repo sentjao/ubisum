@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <PackageReference Include="Npgsql" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
 
   <!-- The Kernel's SQL, run as written and compared byte by byte (LF on every checkout, .gitattributes). -->
