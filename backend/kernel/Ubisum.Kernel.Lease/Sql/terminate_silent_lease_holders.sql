@@ -6,11 +6,12 @@
 -- The lease's key is the bigint 0x5542_4953_4C45_4153 ("UBISLEAS"): pg_locks shows it as classid 0x55424953
 -- (1430407507), objid 0x4C454153 (1279607123), objsubid 1. Frozen like the wire (4.11, the lease, item 2).
 --
--- FROZEN. The roles step compares this function's body in the database with this text byte by byte, and a unit
--- test pins this file's hash: a change, a space included, is a new function
--- kernel.terminate_silent_lease_holders_v2 beside this one - never an edit of this one (the author, 29.11).
+-- FROZEN: this text is never edited. Every running version - old replicas in a rolling deploy, a rollback - calls
+-- the function the database holds. A change, a space included, is a new function
+-- kernel.terminate_silent_lease_holders_v2 beside this one (the author, 29.11). A unit test pins this file's hash.
 --
--- Created by the roles step (ReaperFunction.EnsureAsync, as the DDL role), never by hand.
+-- Created by the roles step (ReaperFunction.EnsureAsync, as the DDL role) only if absent; if present, left as it is
+-- (the author, 15.12).
 
 CREATE FUNCTION kernel.terminate_silent_lease_holders(silence interval, me text)
 RETURNS TABLE (application_name text, pid integer, outcome text)

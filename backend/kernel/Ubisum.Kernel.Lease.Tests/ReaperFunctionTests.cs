@@ -175,21 +175,18 @@ public sealed class ReaperFunctionTests(PostgreSqlServer server)
     }
 
     [Fact]
-    public async Task The_roles_step_refuses_the_frozen_function_with_its_body_changed_even_by_one_space()
+    public async Task The_roles_step_leaves_a_present_function_as_it_is()
     {
         var capability = await server.CreateCapabilityAsync();
-        await using (var admin = await capability.OpenAsAdminAsync())
-        {
-            await Sql.ExecuteAsync(admin, $"SET ROLE {capability.DdlRole}");
-            await Sql.ExecuteAsync(
-                admin,
-                Reaper.Text
-                    .Replace("CREATE FUNCTION", "CREATE OR REPLACE FUNCTION", StringComparison.Ordinal)
-                    .Replace("\nBEGIN\n", "\nBEGIN \n", StringComparison.Ordinal));
-        }
+        await using var admin = await capability.OpenAsAdminAsync();
+        await Sql.ExecuteAsync(admin, $"SET ROLE {capability.DdlRole}");
+        await Sql.ExecuteAsync(admin, Reaper.Text.Replace("CREATE FUNCTION", "CREATE OR REPLACE FUNCTION", StringComparison.Ordinal).Replace("\nBEGIN\n", "\nBEGIN -- another\n", StringComparison.Ordinal));
 
-        var refused = await Assert.ThrowsAsync<FrozenFunctionChangedException>(capability.EnsureSchemaAsync);
-        Assert.Contains("its body differs", refused.Message, StringComparison.Ordinal);
+        await capability.EnsureSchemaAsync();
+
+        Assert.Equal(
+            ["true"],
+            await Sql.ColumnAsync(admin, $"SELECT (strpos(prosrc, '-- another') > 0)::text FROM pg_proc WHERE oid = to_regprocedure('{Reaper.Signature}')"));
     }
 
     private static Task WaitLongerThanTheSilenceAsync() => Task.Delay(LongerThanTheSilence, TestContext.Current.CancellationToken);
