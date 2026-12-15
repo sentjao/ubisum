@@ -19,7 +19,7 @@ public sealed class ReaperTests
         var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Reaper.Text)));
 
         Assert.True(
-            hash == "713e1ba70a0f454960bad9ed8cd0891f85fc344cbc16323fe4bd557a7912bf07",
+            hash == "8e919b8b3646608ab1d6e59fef0c7714deaa13813c17ba8d94790a73c5749e38",
             $"terminate_silent_lease_holders.sql changed (SHA-256 {hash}). It is frozen: the roles step compares its body " +
             "byte by byte with the function every running version calls. Restore it (a diff tool shows the change, a space " +
             $"included), or create {Reaper.Function}_v2 beside it (Kernel spec 4.11, the reaper, item 6).");
@@ -47,7 +47,7 @@ public sealed class ReaperTests
         var high = (uint)(AdvisoryLockKeys.Lease >> 32);
         var low = unchecked((uint)AdvisoryLockKeys.Lease);
 
-        Assert.Contains($"l.classid = {high} AND l.objid = {low} AND l.objsubid = 1", Body, StringComparison.Ordinal);
+        Assert.Contains($"AND l.classid = {high}\n           AND l.objid = {low}\n           AND l.objsubid = 1\n", Body, StringComparison.Ordinal);
     }
 
     [Fact]

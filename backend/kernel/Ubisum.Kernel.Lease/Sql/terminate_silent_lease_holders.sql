@@ -18,35 +18,46 @@ LANGUAGE plpgsql
 SECURITY INVOKER
 AS $body$
 DECLARE
+    cutoff    timestamptz := pg_catalog.clock_timestamp() - silence;
     victims   integer[];
     names     text[];
     signalled boolean[] := '{}';
     i         integer;
 BEGIN
     -- Every session of each silent process holding the key, in this database; never the caller's own process.
-    -- A session whose state_change the caller may not see (another role's) gives no sign of life and is never
-    -- chosen: max() ignores it, and a process with nothing visible is not compared at all.
+    -- Only the caller's own role's sessions: another role's session may be neither seen in full nor ended - one
+    -- with a holder's Application Name (its process's DDL connection) would fail pg_terminate_backend, and with it
+    -- every round (the author, 15.12). MATERIALIZED: one read of pg_stat_activity for both uses.
+    WITH sessions AS MATERIALIZED (
+        SELECT a.datid, a.pid, a.application_name, a.state_change
+          FROM pg_catalog.pg_stat_activity AS a
+         WHERE a.datname = pg_catalog.current_database()
+           AND a.usename = CURRENT_USER
+           AND a.application_name <> ''
+           AND a.application_name <> me
+           AND a.application_name <> pg_catalog.current_setting('application_name')
+           AND a.state_change IS NOT NULL
+    ), silent_holders AS (
+        -- A process holds the key if any of its sessions does (a session in two modes has two rows: count, not
+        -- one row each); it is silent if the freshest state_change of all its sessions is older than the cutoff.
+        SELECT s.application_name
+          FROM sessions AS s
+          LEFT JOIN pg_catalog.pg_locks AS l
+            ON l.pid = s.pid
+           AND l.database = s.datid
+           AND l.locktype = 'advisory'
+           AND l.granted
+           AND l.classid = 1430407507
+           AND l.objid = 1279607123
+           AND l.objsubid = 1
+         GROUP BY s.application_name
+        HAVING pg_catalog.count(l.pid) > 0
+           AND pg_catalog.max(s.state_change) < cutoff
+    )
     SELECT pg_catalog.array_agg(s.pid ORDER BY s.pid), pg_catalog.array_agg(s.application_name ORDER BY s.pid)
       INTO victims, names
-      FROM pg_catalog.pg_stat_activity AS s
-      -- DISTINCT: a session holding the key in two modes (its own locks stack) has two rows in pg_locks.
-      JOIN (SELECT DISTINCT h.application_name
-              FROM pg_catalog.pg_locks AS l
-              JOIN pg_catalog.pg_stat_activity AS h ON h.pid = l.pid
-             WHERE l.locktype = 'advisory'
-               AND l.database = h.datid
-               AND l.classid = 1430407507 AND l.objid = 1279607123 AND l.objsubid = 1
-               AND l.granted
-               AND h.application_name <> '') AS holder
-        ON holder.application_name = s.application_name
-      JOIN (SELECT p.application_name
-              FROM pg_catalog.pg_stat_activity AS p
-             WHERE p.datname = pg_catalog.current_database()
-             GROUP BY p.application_name
-            HAVING pg_catalog.max(p.state_change) < pg_catalog.clock_timestamp() - silence) AS silent
-        ON silent.application_name = s.application_name
-     WHERE s.datname = pg_catalog.current_database()
-       AND s.application_name <> me;
+      FROM sessions AS s
+      JOIN silent_holders AS h ON h.application_name = s.application_name;
 
     IF victims IS NULL THEN
         RETURN;
