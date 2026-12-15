@@ -43,7 +43,8 @@ public sealed class TestCapability(PostgreSqlServer server, string name)
         return await server.OpenAsync(new NpgsqlConnectionStringBuilder(As(RuntimeRole, Password)) { Username = stranger }.ConnectionString);
     }
 
-    public Task<NpgsqlConnection> OpenAsDdlAsync() => server.OpenAsync(As(DdlRole, Password));
+    public Task<NpgsqlConnection> OpenAsDdlAsync(string? applicationName = null) =>
+        server.OpenAsync(new NpgsqlConnectionStringBuilder(As(DdlRole, Password)) { ApplicationName = applicationName }.ConnectionString);
 
     /// <summary>The administrator, in the capability's database.</summary>
     public Task<NpgsqlConnection> OpenAsAdminAsync() =>

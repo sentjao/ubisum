@@ -125,6 +125,21 @@ public sealed class ReaperFunctionTests(PostgreSqlServer server)
     }
 
     [Fact]
+    public async Task A_silent_holders_session_of_another_role_with_its_name_breaks_nothing()
+    {
+        var capability = await server.CreateCapabilityAsync();
+        const string ghost = "cap:00000009:ghost-with-ddl";
+        await using var holder = await capability.OpenAsProcessAsync(ghost);
+        await TakeSharedAsync(holder);
+        await using var ddl = await capability.OpenAsDdlAsync(ghost);
+        await using var caller = await capability.OpenAsProcessAsync(Caller);
+        await WaitLongerThanTheSilenceAsync();
+
+        var only = Assert.Single(await TerminateSilentHoldersAsync(caller, TestSilence));
+        Assert.Equal((ghost, holder.ProcessID, "terminated"), only);
+    }
+
+    [Fact]
     public async Task Only_the_capabilitys_runtime_role_may_call_it()
     {
         var capability = await server.CreateCapabilityAsync();
