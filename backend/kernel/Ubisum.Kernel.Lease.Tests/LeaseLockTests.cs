@@ -65,7 +65,7 @@ public sealed class LeaseLockTests
         await shared.DisposeAsync();
 
         Assert.Equal(
-            [(LogLevel.Error, 4101, "BUG: released the Shared lock on the lease's key, but this session held none")],
+            [(LogLevel.Error, 4101, "BUG: released the Shared lock on the lease's key, but this session held none", (Exception?)null)],
             _log.Lines);
     }
 

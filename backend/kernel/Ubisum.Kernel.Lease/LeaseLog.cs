@@ -23,4 +23,14 @@ internal static partial class LeaseLog
     [LoggerMessage(EventId = 4103, Level = LogLevel.Debug,
         Message = "The lease's connection did not close cleanly")]
     public static partial void ConnectionDidNotClose(this ILogger log, Exception failure);
+
+    /// <summary>A check found the lease held as expected: every 2 s, so only at <c>Trace</c>.</summary>
+    [LoggerMessage(EventId = 4120, Level = LogLevel.Trace,
+        Message = "Heartbeat: the {Mode} lock on the lease's key held by backend {Backend}")]
+    public static partial void HeartbeatHeld(this ILogger log, LeaseMode mode, int backend);
+
+    /// <summary>The lease is lost: what the heartbeat saw, and the failed call's exception if that was it.</summary>
+    [LoggerMessage(EventId = 4121, Level = LogLevel.Error,
+        Message = "The lease is lost: {Problem}; the lease's session ends")]
+    public static partial void LeaseLost(this ILogger log, string problem, Exception? failure);
 }

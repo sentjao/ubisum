@@ -33,5 +33,7 @@
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <!-- The tests' mocks (Kernel spec 7.7): an I/O boundary's interface, mocked where a unit test needs it. -->
     <PackageVersion Include="Moq" Version="4.21.0" />
+    <!-- The tests' clock (Kernel spec 3.1): a timer advanced by the test. The Microsoft.Extensions line of net10.0. -->
+    <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.11.1" />
   </ItemGroup>
 </Project>
