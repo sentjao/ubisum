@@ -35,7 +35,7 @@ public sealed class Heartbeat : IAsyncDisposable
 
     // Not disposed: its token outlives the heartbeat in the work that was done under the lease.
     private readonly CancellationTokenSource _lost = new();
-    private readonly Task _checks;
+    private readonly Task _checkUntilStopOrLostTask;
 
     /// <summary>Starts the checks of a lease that <paramref name="session"/> holds in the <paramref name="expected"/> mode.</summary>
     public Heartbeat(ILeaseSession session, LeaseMode expected, ILogger log, TimeProvider time)
@@ -44,7 +44,7 @@ public sealed class Heartbeat : IAsyncDisposable
         _expected = expected;
         _log = log;
         _time = time;
-        _checks = CheckUntilStoppedOrLostAsync();
+        _checkUntilStopOrLostTask = CheckUntilStoppedOrLostAsync();
     }
 
     /// <summary>Cancelled when a check finds the lease lost: the work done under the lease stops at once.</summary>
@@ -54,7 +54,7 @@ public sealed class Heartbeat : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await _stop.CancelAsync();
-        await _checks;
+        await _checkUntilStopOrLostTask;
         _stop.Dispose();
     }
 
