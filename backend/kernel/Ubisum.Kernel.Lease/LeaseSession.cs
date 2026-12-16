@@ -1,4 +1,5 @@
 using System.Data;
+using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 
@@ -158,8 +159,18 @@ public sealed class LeaseSession(NpgsqlConnection lease, ProcessIdentity identit
             cancellationToken);
 
     private static string TryFunction(LeaseMode mode) =>
-        mode == LeaseMode.Exclusive ? "pg_try_advisory_lock" : "pg_try_advisory_lock_shared";
+        mode switch
+        {
+            LeaseMode.Exclusive => "pg_try_advisory_lock",
+            LeaseMode.Shared => "pg_try_advisory_lock_shared",
+            _ => throw new UnreachableException(),
+        };
 
     private static string ReleaseFunction(LeaseMode mode) =>
-        mode == LeaseMode.Exclusive ? "pg_advisory_unlock" : "pg_advisory_unlock_shared";
+        mode switch
+        {
+            LeaseMode.Exclusive => "pg_advisory_unlock",
+            LeaseMode.Shared => "pg_advisory_unlock_shared",
+            _ => throw new UnreachableException(),
+        };
 }
