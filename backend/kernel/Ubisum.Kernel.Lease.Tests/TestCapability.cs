@@ -23,6 +23,9 @@ public sealed class TestCapability(PostgreSqlServer server, string name)
 
     public ReaperFunction Reaper => new(RuntimeRole);
 
+    /// <summary>The capability's database under its runtime role, as the configuration gives it.</summary>
+    public string RuntimeConnectionString => As(RuntimeRole, Password);
+
     public Task<NpgsqlConnection> OpenAsRuntimeAsync() => server.OpenAsync(As(RuntimeRole, Password));
 
     /// <summary>A session of a process: the runtime role, the process's identity as its Application Name (4.11).</summary>
