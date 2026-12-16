@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace Ubisum.Kernel.Lease;
 
 /// <summary>
@@ -27,5 +29,10 @@ public static class LeaseCheck
 
     /// <summary>The mode as <c>pg_locks</c> names it.</summary>
     public static string PgLocksMode(LeaseMode mode) =>
-        mode == LeaseMode.Exclusive ? "ExclusiveLock" : "ShareLock";
+        mode switch
+        {
+            LeaseMode.Exclusive => "ExclusiveLock",
+            LeaseMode.Shared => "ShareLock",
+            _ => throw new UnreachableException(),
+        };
 }
