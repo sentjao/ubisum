@@ -33,4 +33,34 @@ internal static partial class LeaseLog
     [LoggerMessage(EventId = 4121, Level = LogLevel.Error,
         Message = "The lease is lost: {Problem}; the lease's session ends")]
     public static partial void LeaseLost(this ILogger log, string problem, Exception? failure);
+
+    /// <summary>The reaper ended a silent holder's session: never seen in a calm system (4.11, the reaper, item 7).</summary>
+    [LoggerMessage(EventId = 4140, Level = LogLevel.Warning,
+        Message = "The reaper ended {ApplicationName}'s backend {Pid}, silent for longer than {Silence}: {Outcome}")]
+    public static partial void TerminatedSilentHolder(this ILogger log, string applicationName, int pid, TimeSpan silence, string outcome);
+
+    /// <summary>The exclusive lock kept: the replica leads the activation.</summary>
+    [LoggerMessage(EventId = 4141, Level = LogLevel.Information,
+        Message = "The lease: leader ({Action}); the current generation was {Current}")]
+    public static partial void Leads(this ILogger log, ExclusiveRoundAction action, string current);
+
+    /// <summary>The exclusive lock switched to shared: its own generation Active, no other holder.</summary>
+    [LoggerMessage(EventId = 4142, Level = LogLevel.Information,
+        Message = "The lease: admitted by the winner's switch; its own generation {Stamp} is Active")]
+    public static partial void AdmittedByTheSwitch(this ILogger log, string stamp);
+
+    /// <summary>The shared lock kept: its own generation Active.</summary>
+    [LoggerMessage(EventId = 4143, Level = LogLevel.Information,
+        Message = "The lease: admitted by the shared try; its own generation {Stamp} is Active")]
+    public static partial void AdmittedByTheSharedTry(this ILogger log, string stamp);
+
+    /// <summary>A newer generation is current: the replica holds nothing and waits to be stopped.</summary>
+    [LoggerMessage(EventId = 4144, Level = LogLevel.Information,
+        Message = "The lease: stale; the current generation is {Current}; holds nothing, waits to be stopped")]
+    public static partial void Stale(this ILogger log, string current);
+
+    /// <summary>The next round: logged once per change of what the replica sees, not every round.</summary>
+    [LoggerMessage(EventId = 4145, Level = LogLevel.Debug,
+        Message = "The lease: waiting; {Seen}")]
+    public static partial void Waits(this ILogger log, string seen);
 }
