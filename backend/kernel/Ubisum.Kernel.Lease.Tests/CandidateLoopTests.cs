@@ -23,7 +23,6 @@ public sealed class CandidateLoopTests
     private readonly List<string> _calls = [];
     private readonly Queue<bool> _grants = new();
     private readonly Queue<CurrentGeneration?> _reads = new();
-    private IReadOnlyList<ReapedSession> _reaped = [];
 
     public CandidateLoopTests()
     {
@@ -32,7 +31,7 @@ public sealed class CandidateLoopTests
             .Returns(() =>
             {
                 Record("reap");
-                return Task.FromResult(_reaped);
+                return Task.FromResult<IReadOnlyList<ReapedSession>>([]);
             });
         _session.Setup(session => session.TryTakeAsync(It.IsAny<LeaseMode>(), It.IsAny<CancellationToken>()))
             .Returns<LeaseMode, CancellationToken>((mode, _) =>
@@ -58,12 +57,14 @@ public sealed class CandidateLoopTests
 
     [Theory]
     [InlineData(null, "LeadTheFirstActivation")]
-    [InlineData(Stamps.Older, "LeadTheTakeover")]
-    [InlineData(Stamps.Own, "LeadAgain")]
-    public async Task The_exclusive_lock_with_none_older_or_its_own_Activating_is_kept_by_the_leader(string? stamp, string action)
+    [InlineData(Stamps.OlderText, "LeadTheTakeover")]
+    [InlineData(Stamps.OwnText, "LeadAgain")]
+    public async Task The_exclusive_lock_with_none_older_or_its_own_Activating_is_kept_by_the_leader(
+        string? stamp,
+        string action)
     {
         Grants(true);
-        Reads(stamp is null ? null : stamp == Stamps.Own ? OwnActivating : OlderActive);
+        Reads(stamp is null ? null : stamp == Stamps.OwnText ? OwnActivating : OlderActive);
 
         var outcome = await RunAsync();
 
@@ -85,7 +86,9 @@ public sealed class CandidateLoopTests
 
         Assert.Equal(CandidateOutcomeKind.Admitted, outcome.Kind);
         Assert.Equal(LeaseMode.Shared, outcome.Lock!.Mode);
-        Assert.Equal(["reap", "try Exclusive: granted", $"read {OwnActive}", "try Shared: granted", "release Exclusive"], Calls);
+        Assert.Equal(
+            ["reap", "try Exclusive: granted", $"read {OwnActive}", "try Shared: granted", "release Exclusive"],
+            Calls);
         Assert.Equal((LogLevel.Information, 4142), Event(Assert.Single(_log.Lines)));
     }
 
@@ -137,7 +140,9 @@ public sealed class CandidateLoopTests
         var outcome = await RunAsync();
 
         Assert.Equal(CandidateOutcomeKind.Leader, outcome.Kind);
-        Assert.Equal(["reap", "try Exclusive: refused", "try Shared: refused", "reap", "try Exclusive: granted", "read none"], Calls);
+        Assert.Equal(
+            ["reap", "try Exclusive: refused", "try Shared: refused", "reap", "try Exclusive: granted", "read none"],
+            Calls);
         Assert.Equal(
             [(LogLevel.Debug, 4145), (LogLevel.Information, 4141)],
             _log.Lines.Select(Event));
@@ -156,20 +161,6 @@ public sealed class CandidateLoopTests
         Assert.Equal(
             [(LogLevel.Debug, 4145), (LogLevel.Information, 4143)],
             _log.Lines.Select(Event));
-    }
-
-    [Fact]
-    public async Task Each_session_the_reaper_ended_is_a_Warning()
-    {
-        _reaped = [new ReapedSession("cap:0badf00d:B1", 4242, "terminated")];
-        Grants(true);
-        Reads((CurrentGeneration?)null);
-
-        await RunAsync();
-
-        Assert.Equal(
-            (LogLevel.Warning, 4140, "The reaper ended cap:0badf00d:B1's backend 4242, silent for longer than 00:00:10: terminated"),
-            (_log.Lines[0].Level, _log.Lines[0].EventId, _log.Lines[0].Text));
     }
 
     private string[] Calls
@@ -212,7 +203,13 @@ public sealed class CandidateLoopTests
 
     private async Task<CandidateOutcome> RunAsync()
     {
-        var loop = new CandidateLoop(_session.Object, _history.Object, Stamps.Own, _log, _time, new Random(57));
+        var loop = new CandidateLoop(
+            _session.Object,
+            _history.Object,
+            Stamps.Own,
+            _log,
+            _time,
+            new Random(57));
         var running = loop.RunAsync(TestContext.Current.CancellationToken);
         await _time.AdvanceUntilAsync(CandidateLoop.Pause, () => running.IsCompleted);
         return await running;

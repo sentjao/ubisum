@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace Ubisum.Kernel.Lease.Tests;
@@ -67,7 +68,10 @@ public sealed class LeaseSessionTests(PostgreSqlServer server)
 
         await using var shared = await exclusive!.SwitchToSharedAsync(Token);
 
-        Assert.Equal(new LeaseObservation(a.Lease.Backend, ["ShareLock"]), await a.Lease.ObserveAsync(TimeSpan.FromSeconds(2)), Same);
+        Assert.Equal(
+            new LeaseObservation(a.Lease.Backend, ["ShareLock"]),
+            await a.Lease.ObserveAsync(TimeSpan.FromSeconds(2)),
+            Same);
     }
 
     [Fact]
@@ -75,7 +79,10 @@ public sealed class LeaseSessionTests(PostgreSqlServer server)
     {
         var capability = await server.CreateCapabilityAsync();
         await using var a = await LeaseProcess.OpenAsync(capability, "A1");
-        Assert.Equal(new LeaseObservation(a.Lease.Backend, []), await a.Lease.ObserveAsync(TimeSpan.FromSeconds(2)), Same);
+        Assert.Equal(
+            new LeaseObservation(a.Lease.Backend, []),
+            await a.Lease.ObserveAsync(TimeSpan.FromSeconds(2)),
+            Same);
 
         await using var exclusive = await a.Lease.TryTakeAsync(LeaseMode.Exclusive, Token);
         await using var shared = await a.Lease.TryTakeAsync(LeaseMode.Shared, Token);
@@ -138,6 +145,13 @@ public sealed class LeaseSessionTests(PostgreSqlServer server)
 
         Assert.Equal([new ReapedSession(ghost.Identity.Value, ghost.Lease.Backend, "terminated")], reaped);
         Assert.True(me.Lease.IsOpen);
+        var line = Assert.Single(me.Log.Lines);
+        Assert.Equal(
+            (LogLevel.Warning,
+             4140,
+             $"The reaper ended {ghost.Identity.Value}'s backend {ghost.Lease.Backend}, " +
+             "silent for longer than 00:00:01: terminated"),
+            (line.Level, line.EventId, line.Text));
     }
 
     private static readonly IEqualityComparer<LeaseObservation> Same =

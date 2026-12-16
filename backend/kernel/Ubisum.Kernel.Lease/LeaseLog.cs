@@ -37,7 +37,12 @@ internal static partial class LeaseLog
     /// <summary>The reaper ended a silent holder's session: never seen in a calm system (4.11, the reaper, item 7).</summary>
     [LoggerMessage(EventId = 4140, Level = LogLevel.Warning,
         Message = "The reaper ended {ApplicationName}'s backend {Pid}, silent for longer than {Silence}: {Outcome}")]
-    public static partial void TerminatedSilentHolder(this ILogger log, string applicationName, int pid, TimeSpan silence, string outcome);
+    public static partial void TerminatedSilentHolder(
+        this ILogger log,
+        string applicationName,
+        int pid,
+        TimeSpan silence,
+        string outcome);
 
     /// <summary>The exclusive lock kept: the replica leads the activation.</summary>
     [LoggerMessage(EventId = 4141, Level = LogLevel.Information,
@@ -47,12 +52,12 @@ internal static partial class LeaseLog
     /// <summary>The exclusive lock switched to shared: its own generation Active, no other holder.</summary>
     [LoggerMessage(EventId = 4142, Level = LogLevel.Information,
         Message = "The lease: admitted by the winner's switch; its own generation {Stamp} is Active")]
-    public static partial void AdmittedByTheSwitch(this ILogger log, string stamp);
+    public static partial void AdmittedByTheSwitch(this ILogger log, GenerationStamp stamp);
 
     /// <summary>The shared lock kept: its own generation Active.</summary>
     [LoggerMessage(EventId = 4143, Level = LogLevel.Information,
         Message = "The lease: admitted by the shared try; its own generation {Stamp} is Active")]
-    public static partial void AdmittedByTheSharedTry(this ILogger log, string stamp);
+    public static partial void AdmittedByTheSharedTry(this ILogger log, GenerationStamp stamp);
 
     /// <summary>A newer generation is current: the replica holds nothing and waits to be stopped.</summary>
     [LoggerMessage(EventId = 4144, Level = LogLevel.Information,

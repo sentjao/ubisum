@@ -21,7 +21,7 @@ public static class RoundDecision
 
     /// <param name="current">The current generation, read under the exclusive lock; null when there is none.</param>
     /// <param name="ownStamp">The replica's own generation's stamp.</param>
-    public static ExclusiveRoundAction UnderExclusive(CurrentGeneration? current, string ownStamp) =>
+    public static ExclusiveRoundAction UnderExclusive(CurrentGeneration? current, GenerationStamp ownStamp) =>
         See(current, ownStamp) switch
         {
             Seen.None => ExclusiveRoundAction.LeadTheFirstActivation,
@@ -34,7 +34,7 @@ public static class RoundDecision
 
     /// <param name="current">The current generation, read under the shared lock; null when there is none.</param>
     /// <param name="ownStamp">The replica's own generation's stamp.</param>
-    public static SharedRoundAction UnderShared(CurrentGeneration? current, string ownStamp) =>
+    public static SharedRoundAction UnderShared(CurrentGeneration? current, GenerationStamp ownStamp) =>
         See(current, ownStamp) switch
         {
             Seen.OwnActive => SharedRoundAction.KeepAndAdmit,
@@ -43,24 +43,16 @@ public static class RoundDecision
             _ => throw new UnreachableException(),
         };
 
-    // The stamps order generations (4.11, "The generation", item 1): an ordinal comparison of the fixed-width stamp.
-    private static Seen See(CurrentGeneration? current, string ownStamp)
-    {
-        if (current is null)
+    // The stamps order generations (4.11, "The generation", item 1): newer means deployed later. The author's table
+    // (16.12): one row per case; its own generation in any other state cannot be current, so it throws.
+    private static Seen See(CurrentGeneration? current, GenerationStamp ownStamp) =>
+        current switch
         {
-            return Seen.None;
-        }
-
-        if (current.Stamp == ownStamp)
-        {
-            return current.State switch
-            {
-                GenerationState.Activating => Seen.OwnActivating,
-                GenerationState.Active => Seen.OwnActive,
-                _ => throw new UnreachableException(),
-            };
-        }
-
-        return string.CompareOrdinal(current.Stamp, ownStamp) > 0 ? Seen.Newer : Seen.Older;
-    }
+            null => Seen.None,
+            { Stamp: var s, State: GenerationState.Activating } when s == ownStamp => Seen.OwnActivating,
+            { Stamp: var s, State: GenerationState.Active } when s == ownStamp => Seen.OwnActive,
+            { Stamp: var s } when s > ownStamp => Seen.Newer,
+            { Stamp: var s } when s < ownStamp => Seen.Older,
+            _ => throw new UnreachableException(),
+        };
 }
