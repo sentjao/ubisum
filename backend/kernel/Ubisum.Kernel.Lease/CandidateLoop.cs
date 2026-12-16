@@ -4,25 +4,32 @@ using Microsoft.Extensions.Logging;
 namespace Ubisum.Kernel.Lease;
 
 /// <summary>
-/// The candidate loop (Kernel spec 4.11, the lease, item 3): every 200 ms with a small jitter, the reaper, the exclusive
-/// try, else the shared try, else the next round — each lock a handle, every decision taken by <see cref="RoundDecision"/>
-/// on what is read from <c>kernel_generations</c> under the lock just taken. Any failed call ends the lease's session
-/// (<see cref="LeaseSession"/>) and goes on to the caller.
+/// The candidate loop (Kernel spec 4.11, the lease, item 3): every 200 ms with a small jitter, the reaper, the
+/// exclusive try, else the shared try, else the next round — each lock a handle, every decision taken by
+/// <see cref="RoundDecision"/> on what is read from <c>kernel_generations</c> under the lock just taken. Any failed
+/// call ends the lease's session (<see cref="LeaseSession"/>) and goes on to the caller.
 /// </summary>
-/// <param name="session">The lease's session: the reaper, the tries.</param>
+/// <param name="session">The lease's session: the reaper (which logs what it ended), the tries.</param>
 /// <param name="history">The generation history, read under each lock.</param>
 /// <param name="ownStamp">The replica's own generation's stamp (KERNEL_GENERATION).</param>
-/// <param name="log">The outcome at Information, a reaped holder at Warning, waiting at Debug once per change.</param>
+/// <param name="log">The outcome at Information, waiting at Debug once per change.</param>
 /// <param name="time">The pause between rounds (Kernel spec 3.1).</param>
 /// <param name="jitter">The pause's jitter.</param>
 public sealed class CandidateLoop(
-    ILeaseSession session, IGenerationHistory history, string ownStamp, ILogger log, TimeProvider time, Random jitter)
+    ILeaseSession session,
+    IGenerationHistory history,
+    GenerationStamp ownStamp,
+    ILogger log,
+    TimeProvider time,
+    Random jitter)
 {
     /// <summary>The pause between rounds, before its jitter.</summary>
     public static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(200);
 
-    /// <summary>The jitter's bound: a pause is 200 to 249 ms, so that two candidates do not stay in step.</summary>
-    public const int JitterMilliseconds = 50;
+    /// <summary>
+    /// The jitter's upper bound, included: a pause is 200 to 250 ms, so that two candidates do not stay in step.
+    /// </summary>
+    public const int JitterMillisecondsMax = 50;
 
     // What the replica last saw while waiting: the same every round is logged once.
     private string? _lastWaiting;
@@ -32,23 +39,18 @@ public sealed class CandidateLoop(
     {
         while (true)
         {
-            await ReapSilentHoldersAsync(cancellationToken);
-            var outcome = await TryExclusiveAsync(cancellationToken) ?? await TrySharedAsync(cancellationToken);
+            // The first action of every round (4.11, "The reaper", item 1):
+            // so that the exclusive try finds the lock free.
+            await session.TerminateSilentHoldersAsync(Reaper.Silence, cancellationToken);
+
+            var outcome = await TryExclusiveAsync(cancellationToken) ??
+                          await TrySharedAsync(cancellationToken);
             if (outcome is not null)
             {
                 return outcome;
             }
 
-            await Task.Delay(Pause + TimeSpan.FromMilliseconds(jitter.Next(0, JitterMilliseconds)), time, cancellationToken);
-        }
-    }
-
-    // The first action of every round (4.11, "The reaper", item 1): so that the exclusive try finds the lock free.
-    private async Task ReapSilentHoldersAsync(CancellationToken cancellationToken)
-    {
-        foreach (var reaped in await session.TerminateSilentHoldersAsync(Reaper.Silence, cancellationToken))
-        {
-            log.TerminatedSilentHolder(reaped.ApplicationName, reaped.Pid, Reaper.Silence, reaped.Outcome);
+            await PauseBeforeNextRoundAsync(cancellationToken);
         }
     }
 
@@ -113,6 +115,15 @@ public sealed class CandidateLoop(
             default:
                 throw new UnreachableException();
         }
+    }
+
+    // 200 ms + a jitter of up to 50 ms, so that two candidates do not stay in step.
+    private async Task PauseBeforeNextRoundAsync(CancellationToken cancellationToken)
+    {
+        var jitterMilliseconds = jitter.Next(0, JitterMillisecondsMax + 1);
+        var jitterDelay = TimeSpan.FromMilliseconds(jitterMilliseconds);
+        var pause = Pause + jitterDelay;
+        await Task.Delay(pause, time, cancellationToken);
     }
 
     private void LogWaiting(string seen)

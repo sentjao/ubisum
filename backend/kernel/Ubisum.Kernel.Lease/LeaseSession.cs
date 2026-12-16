@@ -23,9 +23,12 @@ public interface ILeaseSession
 
     /// <summary>
     /// The reaper (4.11, "The reaper"): ends every session of each process that holds the lease's key and has been
-    /// silent for longer than <paramref name="silence"/> — never this session's own process. A row per session.
+    /// silent for longer than <paramref name="silence"/> — never this session's own process. A row per session, each
+    /// also logged as a <c>Warning</c>.
     /// </summary>
-    Task<IReadOnlyList<ReapedSession>> TerminateSilentHoldersAsync(TimeSpan silence, CancellationToken cancellationToken);
+    Task<IReadOnlyList<ReapedSession>> TerminateSilentHoldersAsync(
+        TimeSpan silence,
+        CancellationToken cancellationToken);
 
     /// <summary>One try-function: the lock's handle, or null when refused. Never a blocking call (4.11, the lease, item 3).</summary>
     Task<LeaseLock?> TryTakeAsync(LeaseMode mode, CancellationToken cancellationToken);
@@ -49,7 +52,7 @@ public interface ILeaseSession
 /// </summary>
 /// <param name="lease">The lease's connection, already open (<c>Pooling=false</c>); its owner disposes it.</param>
 /// <param name="identity">The process's identity, the connection's Application Name: the reaper's <c>me</c>.</param>
-/// <param name="log">Where a lock's handle reports a release that found no lock (a bug).</param>
+/// <param name="log">The reaper's ended sessions (<c>Warning</c>); a lock's handle's release that found no lock (a bug).</param>
 public sealed class LeaseSession(NpgsqlConnection lease, ProcessIdentity identity, ILogger log) : ILeaseSession
 {
     private volatile bool _ended;
@@ -58,7 +61,9 @@ public sealed class LeaseSession(NpgsqlConnection lease, ProcessIdentity identit
 
     public bool IsOpen => !_ended && lease.FullState == ConnectionState.Open;
 
-    public Task<IReadOnlyList<ReapedSession>> TerminateSilentHoldersAsync(TimeSpan silence, CancellationToken cancellationToken) =>
+    public Task<IReadOnlyList<ReapedSession>> TerminateSilentHoldersAsync(
+        TimeSpan silence,
+        CancellationToken cancellationToken) =>
         CallAsync<IReadOnlyList<ReapedSession>>(
             async (connection, token) =>
             {
@@ -70,7 +75,16 @@ public sealed class LeaseSession(NpgsqlConnection lease, ProcessIdentity identit
                 var reaped = new List<ReapedSession>();
                 while (await reader.ReadAsync(token))
                 {
-                    reaped.Add(new ReapedSession(reader.GetString(0), reader.GetInt32(1), reader.GetString(2)));
+                    reaped.Add(new ReapedSession(
+                        ApplicationName: reader.GetString(reader.GetOrdinal("application_name")),
+                        Pid: reader.GetInt32(reader.GetOrdinal("pid")),
+                        Outcome: reader.GetString(reader.GetOrdinal("outcome"))));
+                }
+
+                // Read to the end first, then logged: never seen in a calm system (4.11, the reaper, item 7).
+                foreach (var ended in reaped)
+                {
+                    log.TerminatedSilentHolder(ended.ApplicationName, ended.Pid, silence, ended.Outcome);
                 }
 
                 return reaped;
@@ -93,10 +107,13 @@ public sealed class LeaseSession(NpgsqlConnection lease, ProcessIdentity identit
             {
                 await using var command = new NpgsqlCommand(
                     """
-                    SELECT pg_catalog.pg_backend_pid(), coalesce(pg_catalog.array_agg(l.mode ORDER BY l.mode), '{}')
+                    SELECT pg_catalog.pg_backend_pid() AS backend,
+                           coalesce(pg_catalog.array_agg(l.mode ORDER BY l.mode), '{}') AS modes
                       FROM pg_catalog.pg_locks AS l
                      WHERE l.locktype = 'advisory'
-                       AND l.database = (SELECT d.oid FROM pg_catalog.pg_database AS d WHERE d.datname = pg_catalog.current_database())
+                       AND l.database = (SELECT d.oid
+                                           FROM pg_catalog.pg_database AS d
+                                          WHERE d.datname = pg_catalog.current_database())
                        AND l.classid = (@key >> 32)::oid
                        AND l.objid = (@key & 4294967295)::oid
                        AND l.objsubid = 1
@@ -108,7 +125,9 @@ public sealed class LeaseSession(NpgsqlConnection lease, ProcessIdentity identit
                 command.CommandTimeout = (int)Math.Ceiling(timeout.TotalSeconds);
                 await using var reader = await command.ExecuteReaderAsync();
                 await reader.ReadAsync();
-                return new LeaseObservation(Backend: reader.GetInt32(0), Modes: reader.GetFieldValue<string[]>(1));
+                return new LeaseObservation(
+                    Backend: reader.GetInt32(reader.GetOrdinal("backend")),
+                    Modes: reader.GetFieldValue<string[]>(reader.GetOrdinal("modes")));
             },
             CancellationToken.None);
 
@@ -135,7 +154,9 @@ public sealed class LeaseSession(NpgsqlConnection lease, ProcessIdentity identit
     /// The one door to the lease's connection — for this class and for the generation history, whose rows are read on
     /// the same session: a call that fails ends the session, then the failure goes on to the caller.
     /// </summary>
-    internal async Task<T> CallAsync<T>(Func<NpgsqlConnection, CancellationToken, Task<T>> call, CancellationToken cancellationToken)
+    internal async Task<T> CallAsync<T>(
+        Func<NpgsqlConnection, CancellationToken, Task<T>> call,
+        CancellationToken cancellationToken)
     {
         try
         {

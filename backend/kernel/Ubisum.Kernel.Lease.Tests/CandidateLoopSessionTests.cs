@@ -20,7 +20,11 @@ public sealed class CandidateLoopSessionTests(PostgreSqlServer server)
         var history = new GenerationHistory(a.Lease);
         Assert.Null(await history.ReadCurrentAsync(Token));
 
-        await InsertAsync(capability, (Stamps.Older, "Superseded"), (Stamps.Own, "Active"), (Stamps.Newer, "Registered"));
+        await InsertAsync(
+            capability,
+            (Stamps.OlderText, "Superseded"),
+            (Stamps.OwnText, "Active"),
+            (Stamps.NewerText, "Registered"));
 
         Assert.Equal(new CurrentGeneration(Stamps.Own, GenerationState.Active), await history.ReadCurrentAsync(Token));
     }
@@ -52,7 +56,7 @@ public sealed class CandidateLoopSessionTests(PostgreSqlServer server)
         Assert.False(waiting.IsCompleted);
 
         // What the activation will do (row 1.7): Active recorded under the exclusive lock, then the winner's switch.
-        await InsertAsync(capability, (Stamps.Own, "Active"));
+        await InsertAsync(capability, (Stamps.OwnText, "Active"));
         await using var leadersShared = await leader.Lock!.SwitchToSharedAsync(Token);
         var admitted = await waiting.WaitAsync(TimeSpan.FromSeconds(5), Token);
         await using var bShared = admitted.Lock;
@@ -66,7 +70,7 @@ public sealed class CandidateLoopSessionTests(PostgreSqlServer server)
     public async Task A_restarted_replica_of_the_Active_generation_is_admitted_by_the_winners_switch()
     {
         var capability = await server.CreateCapabilityAsync();
-        await InsertAsync(capability, (Stamps.Own, "Active"));
+        await InsertAsync(capability, (Stamps.OwnText, "Active"));
         await using var a = await LeaseProcess.OpenAsync(capability, "A1");
 
         var outcome = await LoopOf(a).RunAsync(Token);
@@ -80,7 +84,7 @@ public sealed class CandidateLoopSessionTests(PostgreSqlServer server)
     public async Task A_replica_of_an_older_generation_is_stale_and_holds_nothing()
     {
         var capability = await server.CreateCapabilityAsync();
-        await InsertAsync(capability, (Stamps.Newer, "Active"));
+        await InsertAsync(capability, (Stamps.NewerText, "Active"));
         await using var a = await LeaseProcess.OpenAsync(capability, "A1");
 
         var outcome = await LoopOf(a).RunAsync(Token);
@@ -90,7 +94,13 @@ public sealed class CandidateLoopSessionTests(PostgreSqlServer server)
     }
 
     private static CandidateLoop LoopOf(LeaseProcess process) =>
-        new(process.Lease, new GenerationHistory(process.Lease), Stamps.Own, process.Log, TimeProvider.System, new Random());
+        new(
+            process.Lease,
+            new GenerationHistory(process.Lease),
+            Stamps.Own,
+            process.Log,
+            TimeProvider.System,
+            new Random());
 
     private static async Task InsertAsync(TestCapability capability, params (string Stamp, string State)[] rows)
     {

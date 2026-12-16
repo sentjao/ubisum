@@ -33,9 +33,14 @@ public sealed class GenerationHistory(LeaseSession lease) : IGenerationHistory
                     """,
                     connection);
                 await using var reader = await command.ExecuteReaderAsync(token);
-                return await reader.ReadAsync(token)
-                    ? new CurrentGeneration(reader.GetString(0), Enum.Parse<GenerationState>(reader.GetString(1)))
-                    : null;
+                if (!await reader.ReadAsync(token))
+                {
+                    return null;
+                }
+
+                var stamp = GenerationStamp.Parse(reader.GetString(reader.GetOrdinal("stamp")));
+                var state = Enum.Parse<GenerationState>(reader.GetString(reader.GetOrdinal("state")));
+                return new CurrentGeneration(stamp, state);
             },
             cancellationToken);
 }
