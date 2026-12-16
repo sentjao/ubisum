@@ -13,6 +13,10 @@ namespace Ubisum.Kernel.Lease;
 /// <item>The session lives but holds no such lock: a bug, logged and not thrown.</item>
 /// </list>
 /// Disposed twice, it releases once.
+/// <para>
+/// Not thread-safe: one owner at a time (the author, 15.12: "We don't share an instance, use it within a single
+/// thread").
+/// </para>
 /// </summary>
 public sealed class LeaseLock(ILeaseSession session, LeaseMode mode, ILogger log) : IAsyncDisposable
 {
