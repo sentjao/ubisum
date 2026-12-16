@@ -68,4 +68,15 @@ internal static partial class LeaseLog
     [LoggerMessage(EventId = 4145, Level = LogLevel.Debug,
         Message = "The lease: waiting; {Seen}")]
     public static partial void Waits(this ILogger log, string seen);
+
+    /// <summary>A refusal worth another attempt: logged once per change of the failure, not every attempt.</summary>
+    [LoggerMessage(EventId = 4160, Level = LogLevel.Warning,
+        Message = "The lease: attempt {Attempt}, its connection could not be opened ({Failure}); " +
+                  "retried every 1 s, never fatal")]
+    public static partial void LeaseConnectionRefused(this ILogger log, int attempt, string failure);
+
+    /// <summary>The connection opened after a refusal; an opening at the first attempt is not logged.</summary>
+    [LoggerMessage(EventId = 4161, Level = LogLevel.Information,
+        Message = "The lease: its connection opened at attempt {Attempt}")]
+    public static partial void LeaseConnectionOpened(this ILogger log, int attempt);
 }
