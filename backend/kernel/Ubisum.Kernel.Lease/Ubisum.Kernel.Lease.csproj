@@ -1,14 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- The processing lease (Kernel spec 4.11): one generation of a capability processes at a time. Its own package
-       (the author, 14.12): it needs only Npgsql - its own unpooled connection, never Marten's or Wolverine's. The gate
-       (CapabilityAdmission) is not here: it comes with its first user (plan row 1.13). -->
+       (the author, 14.12): it needs only Npgsql - its own unpooled connection, never Marten's or Wolverine's - and
+       Polly.Core for the opening's retry (17.12). The gate (CapabilityAdmission) is not here: it comes with its first
+       user (plan row 1.13). -->
   <PropertyGroup>
     <Description>The Kernel's processing lease: the generation history, the lease, the candidate loop, the activation.</Description>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Npgsql" />
+    <PackageReference Include="Polly.Core" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
 

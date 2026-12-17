@@ -30,6 +30,9 @@
     <!-- The lease (Kernel spec 4.11): the stack's Npgsql - the version Marten, Weasel and Wolverine are built on (1.7;
          the author, 30.11), to 11 together with them (YouTrack BE-13). Its tests: PostgreSQL 18 in a container. -->
     <PackageVersion Include="Npgsql" Version="9.0.4" />
+    <!-- The lease's opening retried (Kernel spec 4.11, the lease, item 6; the author, 17.12): Polly's retry with its
+         jitter. Polly.Core alone - no dependencies on net10.0. -->
+    <PackageVersion Include="Polly.Core" Version="8.9.1" />
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <!-- The tests' mocks (Kernel spec 7.7): an I/O boundary's interface, mocked where a unit test needs it. -->
     <PackageVersion Include="Moq" Version="4.21.0" />

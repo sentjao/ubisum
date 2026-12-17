@@ -70,16 +70,16 @@ public sealed class CandidateLoop(
             case ExclusiveRoundAction.LeadTheFirstActivation:
             case ExclusiveRoundAction.LeadTheTakeover:
             case ExclusiveRoundAction.LeadAgain:
-                log.Leads(action, Describe(current));
+                log.LeadsInfo(action, Describe(current));
                 return CandidateOutcome.Leader(exclusive.HandOver());
 
             case ExclusiveRoundAction.SwitchToSharedAndAdmit:
                 var shared = await exclusive.SwitchToSharedAsync(cancellationToken);
-                log.AdmittedByTheSwitch(ownStamp);
+                log.AdmittedByTheSwitchInfo(ownStamp);
                 return CandidateOutcome.Admitted(shared);
 
             case ExclusiveRoundAction.ReleaseAndStale:
-                log.Stale(Describe(current));
+                log.StaleInfo(Describe(current));
                 return CandidateOutcome.Stale;
 
             default:
@@ -101,11 +101,11 @@ public sealed class CandidateLoop(
         switch (RoundDecision.UnderShared(current, ownStamp))
         {
             case SharedRoundAction.KeepAndAdmit:
-                log.AdmittedByTheSharedTry(ownStamp);
+                log.AdmittedByTheSharedTryInfo(ownStamp);
                 return CandidateOutcome.Admitted(shared.HandOver());
 
             case SharedRoundAction.ReleaseAndStale:
-                log.Stale(Describe(current));
+                log.StaleInfo(Describe(current));
                 return CandidateOutcome.Stale;
 
             case SharedRoundAction.ReleaseAndWait:
@@ -130,7 +130,7 @@ public sealed class CandidateLoop(
     {
         if (seen != _lastWaiting)
         {
-            log.Waits(seen);
+            log.WaitsDebug(seen);
             _lastWaiting = seen;
         }
     }

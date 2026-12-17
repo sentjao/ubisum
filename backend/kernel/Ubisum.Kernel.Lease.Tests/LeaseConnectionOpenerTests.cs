@@ -1,111 +1,104 @@
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Time.Testing;
-using Moq;
 using Npgsql;
 
 namespace Ubisum.Kernel.Lease.Tests;
 
 /// <summary>
-/// The lease's connection opened at start, retried, never fatal (Kernel spec 4.11, the lease, item 6): against a mocked
-/// attempt and a fake clock.
+/// The lease's connection opened on a real PostgreSQL 18 (Kernel spec 4.11, the lease, items 2 and 6): its own
+/// settings over the configured string, and the opening retried by Polly on a real "too many clients", never on a real
+/// wrong password.
 /// </summary>
-public sealed class LeaseConnectionOpenerTests
+public sealed class LeaseConnectionOpenerTests(PostgreSqlServer server)
 {
-    private readonly Mock<ILeaseConnectionSource> _source = new(MockBehavior.Strict);
-    private readonly FakeTimeProvider _time = new();
-    private readonly ListLogger _log = new();
+    private static readonly ProcessIdentity Identity = ProcessIdentity.Of("cap", 0x1234abcd, "replica-1");
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task The_first_attempt_that_succeeds_is_not_logged()
+    public async Task The_session_carries_the_process_identity()
     {
-        var connection = new NpgsqlConnection();
-        _source.Setup(source => source.OpenAsync(It.IsAny<CancellationToken>())).ReturnsAsync(connection);
+        var capability = await server.CreateCapabilityAsync();
+        var log = new ListLogger();
 
-        Assert.Same(connection, await Opener(jitter: 0).OpenAsync(TestContext.Current.CancellationToken));
-        Assert.Empty(_log.Lines);
-    }
+        await using var lease = await Opener(capability.RuntimeConnectionString, log).OpenAsync(Token);
 
-    [Fact]
-    public async Task Each_different_refusal_is_logged_once_and_the_opening_after_them()
-    {
-        var connection = new NpgsqlConnection();
-        _source.SetupSequence(source => source.OpenAsync(It.IsAny<CancellationToken>()))
-            .ThrowsAsync(LeaseOpeningTests.Refusal("53300"))
-            .ThrowsAsync(LeaseOpeningTests.Refusal("53300"))
-            .ThrowsAsync(LeaseOpeningTests.Refusal("57P03"))
-            .ReturnsAsync(connection);
-
-        var opened = await OpenAsync(Opener(jitter: 0));
-
-        Assert.Same(connection, opened);
-        Assert.Equal(
-            [
-                (LogLevel.Warning, 4160, "The lease: attempt 1, its connection could not be opened (53300: refused); " +
-                                         "retried every 1 s, never fatal"),
-                (LogLevel.Warning, 4160, "The lease: attempt 3, its connection could not be opened (57P03: refused); " +
-                                         "retried every 1 s, never fatal"),
-                (LogLevel.Information, 4161, "The lease: its connection opened at attempt 4"),
-            ],
-            _log.Lines.Select(line => (line.Level, line.EventId, line.Text)));
-    }
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(250)]
-    public async Task The_pause_is_one_second_plus_its_jitter(int jitter)
-    {
-        _source.SetupSequence(source => source.OpenAsync(It.IsAny<CancellationToken>()))
-            .ThrowsAsync(LeaseOpeningTests.Refusal("53300"))
-            .ThrowsAsync(LeaseOpeningTests.Refusal("53300"))
-            .ReturnsAsync(new NpgsqlConnection());
-        var started = _time.GetTimestamp();
-
-        await OpenAsync(Opener(jitter));
-
-        Assert.Equal(2 * (LeaseOpening.Pause + TimeSpan.FromMilliseconds(jitter)), _time.GetElapsedTime(started));
+        Assert.Equal([Identity.Value], await Sql.ColumnAsync(lease, "SELECT current_setting('application_name')"));
+        Assert.Empty(log.Lines);
     }
 
     [Fact]
     public async Task A_wrong_password_ends_the_start_at_once()
     {
-        _source.Setup(source => source.OpenAsync(It.IsAny<CancellationToken>()))
-            .ThrowsAsync(LeaseOpeningTests.Refusal("28P01"));
+        var capability = await server.CreateCapabilityAsync();
+        var wrong = new NpgsqlConnectionStringBuilder(capability.RuntimeConnectionString) { Password = "wrong" };
+        var log = new ListLogger();
 
         var failed = await Assert.ThrowsAsync<PostgresException>(
-            () => Opener(jitter: 0).OpenAsync(TestContext.Current.CancellationToken));
+            () => Opener(wrong.ConnectionString, log).OpenAsync(Token));
 
         Assert.Equal("28P01", failed.SqlState);
-        Assert.Empty(_log.Lines);
-        _source.Verify(source => source.OpenAsync(It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Empty(log.Lines);
     }
 
     [Fact]
-    public async Task A_stop_during_the_pause_ends_the_attempts()
+    public async Task Too_many_connections_is_retried_until_the_occupier_leaves_and_logged_once_with_its_exception()
     {
-        _source.Setup(source => source.OpenAsync(It.IsAny<CancellationToken>()))
-            .ThrowsAsync(LeaseOpeningTests.Refusal("53300"));
-        using var stop = new CancellationTokenSource();
-        var opening = Opener(jitter: 0).OpenAsync(stop.Token);
+        var capability = await server.CreateCapabilityAsync();
+        await LimitToOneConnectionAsync(capability);
+        var log = new ListLogger();
+        var occupier = await capability.OpenAsRuntimeAsync();
+        var opening = Opener(capability.RuntimeConnectionString, log).OpenAsync(Token);
+
+        // Long enough for two pauses at least (750–1250 ms each): three refusals, one line.
+        await Task.Delay(TimeSpan.FromMilliseconds(2600), Token);
+        await occupier.DisposeAsync();
+        await using var lease = await opening.WaitAsync(TimeSpan.FromSeconds(10), Token);
+
+        Assert.Equal(System.Data.ConnectionState.Open, lease.State);
+        Assert.Equal(
+            [(LogLevel.Warning, 4160), (LogLevel.Information, 4161)],
+            log.Lines.Select(line => (line.Level, line.EventId)));
+        var refused = Assert.IsType<PostgresException>(log.Lines[0].Exception);
+        Assert.Equal("53300", refused.SqlState);
+        Assert.Contains("The lease: attempt 1, its connection could not be opened", log.Lines[0].Text);
+        var opened = Regex.Match(log.Lines[1].Text, "opened at attempt (?<attempt>[0-9]+)$");
+        Assert.True(int.Parse(opened.Groups["attempt"].Value) >= 3, log.Lines[1].Text);
+    }
+
+    [Fact]
+    public async Task A_stop_during_the_pause_ends_the_opening()
+    {
+        var capability = await server.CreateCapabilityAsync();
+        await LimitToOneConnectionAsync(capability);
+        var log = new ListLogger();
+        await using var occupier = await capability.OpenAsRuntimeAsync();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var opening = Opener(capability.RuntimeConnectionString, log).OpenAsync(stop.Token);
+        await WaitUntilAsync(() => log.Lines.Count > 0);
 
         await stop.CancelAsync();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => opening);
-        _source.Verify(source => source.OpenAsync(It.IsAny<CancellationToken>()), Times.Once);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => opening.WaitAsync(TimeSpan.FromSeconds(10), Token));
     }
 
-    private LeaseConnectionOpener Opener(int jitter) =>
-        new(_source.Object, _log, _time, new FixedJitter(jitter));
+    private static LeaseConnectionOpener Opener(string runtimeConnectionString, ListLogger log) =>
+        new(runtimeConnectionString, Identity, log, TimeProvider.System);
 
-    // The mock answers at once, so the opener runs until its next pause; the clock is moved on 1 ms at a time.
-    private async Task<NpgsqlConnection> OpenAsync(LeaseConnectionOpener opener)
+    private static async Task LimitToOneConnectionAsync(TestCapability capability)
     {
-        var opening = opener.OpenAsync(TestContext.Current.CancellationToken);
-        while (!opening.IsCompleted)
-        {
-            _time.Advance(TimeSpan.FromMilliseconds(1));
-            await Task.Yield();
-        }
+        await using var admin = await capability.OpenAsAdminAsync();
+        await Sql.ExecuteAsync(admin, $"ALTER ROLE {capability.RuntimeRole} CONNECTION LIMIT 1");
+    }
 
-        return await opening;
+    private static async Task WaitUntilAsync(Func<bool> done)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (!done())
+        {
+            Assert.True(DateTime.UtcNow < deadline, "the awaited condition did not come within 10 s");
+            await Task.Delay(TimeSpan.FromMilliseconds(20), Token);
+        }
     }
 }
