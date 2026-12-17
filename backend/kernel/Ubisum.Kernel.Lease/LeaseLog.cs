@@ -5,7 +5,7 @@ namespace Ubisum.Kernel.Lease;
 /// <summary>
 /// The lease's log lines, source-generated (Kernel spec 4.11, "The lease's log"; 8.1 item 2; the author, 15.12): each
 /// event its own method and <c>EventId</c> in 4100–4199 — 4100s the session, 4120s the heartbeat, 4140s the candidate
-/// loop, 4160s the opening. A method's name ends with its level (8.1; the author, 17.12).
+/// loop, 4160s the opening, 4180s the activation. A method's name ends with its level (8.1; the author, 17.12).
 /// </summary>
 internal static partial class LeaseLog
 {
@@ -82,4 +82,15 @@ internal static partial class LeaseLog
     [LoggerMessage(EventId = 4161, Level = LogLevel.Information,
         Message = "The lease: its connection opened at attempt {Attempt}")]
     public static partial void LeaseConnectionOpenedInfo(this ILogger log, int attempt);
+
+    /// <summary>The leader's first write: its own generation Activating, the older current one Superseded.</summary>
+    [LoggerMessage(EventId = 4180, Level = LogLevel.Information,
+        Message = "The lease: recorded Activating for {Stamp} (the older current generation, if any, Superseded); " +
+                  "the post-lease steps begin")]
+    public static partial void RecordedActivatingInfo(this ILogger log, GenerationStamp stamp);
+
+    /// <summary>Every post-lease step done: Active, and the winner's switch.</summary>
+    [LoggerMessage(EventId = 4181, Level = LogLevel.Information,
+        Message = "The lease: recorded Active for {Stamp}; the winner's switch done, admitted with the shared lock")]
+    public static partial void RecordedActiveInfo(this ILogger log, GenerationStamp stamp);
 }
