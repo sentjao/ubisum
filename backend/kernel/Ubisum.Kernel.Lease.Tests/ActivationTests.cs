@@ -12,7 +12,7 @@ namespace Ubisum.Kernel.Lease.Tests;
 public sealed class ActivationTests
 {
     private readonly Mock<ILeaseSession> _session = new(MockBehavior.Strict);
-    private readonly Mock<IGenerationHistory> _history = new(MockBehavior.Strict);
+    private readonly Mock<IGenerationWrites> _history = new(MockBehavior.Strict);
     private readonly Mock<IPostLeaseSteps> _steps = new(MockBehavior.Strict);
     private readonly FakeTimeProvider _time = new();
     private readonly ListLogger _log = new();
