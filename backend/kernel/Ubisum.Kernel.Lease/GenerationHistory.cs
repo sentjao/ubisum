@@ -3,11 +3,23 @@ using Npgsql;
 namespace Ubisum.Kernel.Lease;
 
 /// <summary>
-/// The replica's reads and writes of <c>kernel.kernel_generations</c>, on the lease's own session (Kernel spec 4.11,
-/// "The generation", items 3–4; the lease, items 2–3). An interface, so that the candidate loop and the activation are
-/// unit-tested against a mock (1.7).
+/// The replica's read of <c>kernel.kernel_generations</c>, on the lease's own session (Kernel spec 4.11, "The
+/// generation", item 3; the lease, item 3). An interface, so that the candidate loop is unit-tested against a mock
+/// (1.7). The writes are <see cref="IGenerationWrites"/>.
 /// </summary>
 public interface IGenerationHistory
+{
+    /// <summary>The current generation: the newest row Activating or Active; null when there is none.</summary>
+    Task<CurrentGeneration?> ReadCurrentAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// The replica's writes of <c>kernel.kernel_generations</c>, on the lease's own session (Kernel spec 4.11, "The
+/// generation", item 4; the lease, items 2–3): the registration at start and the activation's two. An interface of
+/// its own, so that the activation is unit-tested against a mock — and since a member added to the published
+/// <see cref="IGenerationHistory"/> would break its implementers (Package Validation, CP0006).
+/// </summary>
+public interface IGenerationWrites
 {
     /// <summary>
     /// The registration at start (4.11, "The generation", item 4): the replica's row inserted if its stamp is absent
@@ -15,9 +27,6 @@ public interface IGenerationHistory
     /// <see cref="StartRefusedException"/> — by <see cref="Registration.FindRefusal"/>; a refused start keeps its row.
     /// </summary>
     Task RegisterAsync(OwnGeneration own, CancellationToken cancellationToken);
-
-    /// <summary>The current generation: the newest row Activating or Active; null when there is none.</summary>
-    Task<CurrentGeneration?> ReadCurrentAsync(CancellationToken cancellationToken);
 
     /// <summary>
     /// The leader's first write under the exclusive lock: the older current generation <c>Superseded</c>, its own
@@ -30,11 +39,11 @@ public interface IGenerationHistory
 }
 
 /// <summary>
-/// <see cref="IGenerationHistory"/> on the lease's session: every statement through its one door
-/// (<see cref="LeaseSession.CallAsync{T}"/>), so that a failed one ends the session like any other failed call on it.
-/// Columns are read by name, never by position.
+/// <see cref="IGenerationHistory"/> and <see cref="IGenerationWrites"/> on the lease's session: every statement
+/// through its one door (<see cref="LeaseSession.CallAsync{T}"/>), so that a failed one ends the session like any
+/// other failed call on it. Columns are read by name, never by position.
 /// </summary>
-public sealed class GenerationHistory(LeaseSession lease) : IGenerationHistory
+public sealed class GenerationHistory(LeaseSession lease) : IGenerationHistory, IGenerationWrites
 {
     public async Task RegisterAsync(OwnGeneration own, CancellationToken cancellationToken)
     {

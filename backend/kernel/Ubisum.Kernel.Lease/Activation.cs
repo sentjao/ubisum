@@ -8,13 +8,13 @@ namespace Ubisum.Kernel.Lease;
 /// <c>Active</c>, then the winner's switch — the shared lock taken, the exclusive one released.
 /// </summary>
 /// <param name="session">The lease's session, watched by the heartbeat during the steps.</param>
-/// <param name="history">The generation history: Activating, then Active.</param>
+/// <param name="history">The generation history's writes: Activating, then Active.</param>
 /// <param name="steps">The post-lease steps.</param>
 /// <param name="log">Activating and Active at Information; the heartbeat's lines.</param>
 /// <param name="time">The heartbeat's interval (Kernel spec 3.1).</param>
 public sealed class Activation(
     ILeaseSession session,
-    IGenerationHistory history,
+    IGenerationWrites history,
     IPostLeaseSteps steps,
     ILogger log,
     TimeProvider time)
