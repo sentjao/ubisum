@@ -95,18 +95,18 @@ public sealed class Heartbeat : IAsyncDisposable
         catch (Exception failed)
         {
             // Whatever the cause, the lease can no longer be shown to be held: it is lost.
-            _log.LeaseLost("the check failed", failed);
+            _log.LeaseLostError("the check failed", failed);
             return false;
         }
 
         var problem = LeaseCheck.FindProblem(_expected, _session.Backend, seen);
         if (problem is not null)
         {
-            _log.LeaseLost(problem, failure: null);
+            _log.LeaseLostError(problem, failure: null);
             return false;
         }
 
-        _log.HeartbeatHeld(_expected, seen.Backend);
+        _log.HeartbeatHeldTrace(_expected, seen.Backend);
         return true;
     }
 }

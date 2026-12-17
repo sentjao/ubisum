@@ -76,13 +76,13 @@ public sealed class LeaseLock(ILeaseSession session, LeaseMode mode, ILogger log
         catch (Exception failed)
         {
             // The release's call failed, and the session ended with it (any failed call ends it): the server freed the lock.
-            log.ReleaseFailed(mode, failed);
+            log.ReleaseFailedDebug(mode, failed);
             return;
         }
 
         if (!released)
         {
-            log.ReleaseFoundNoLock(mode);
+            log.ReleaseFoundNoLockError(mode);
         }
     }
 

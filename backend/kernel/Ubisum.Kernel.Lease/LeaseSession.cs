@@ -84,7 +84,7 @@ public sealed class LeaseSession(NpgsqlConnection lease, ProcessIdentity identit
                 // Read to the end first, then logged: never seen in a calm system (4.11, the reaper, item 7).
                 foreach (var ended in reaped)
                 {
-                    log.TerminatedSilentHolder(ended.ApplicationName, ended.Pid, silence, ended.Outcome);
+                    log.TerminatedSilentHolderWarn(ended.ApplicationName, ended.Pid, silence, ended.Outcome);
                 }
 
                 return reaped;
@@ -146,7 +146,7 @@ public sealed class LeaseSession(NpgsqlConnection lease, ProcessIdentity identit
         catch (Exception failed)
         {
             // Given up either way: the server ends a session whose client is gone.
-            log.ConnectionDidNotClose(failed);
+            log.ConnectionDidNotCloseDebug(failed);
         }
     }
 
