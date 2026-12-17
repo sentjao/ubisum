@@ -1,0 +1,47 @@
+namespace Ubisum.Kernel.Lease.Tests;
+
+/// <summary>The start's decisions on the generation (Kernel spec 4.11, "The generation", items 2 and 4).</summary>
+public sealed class RegistrationTests
+{
+    private static readonly OwnGeneration Own = new(Stamps.Own, "core--own", "core--own", "1.0.0");
+
+    [Fact]
+    public void A_revision_our_Bicep_made_is_not_foreign() =>
+        Assert.Null(Registration.FindForeignRevision(Own));
+
+    [Fact]
+    public void A_revision_created_outside_our_Bicep_is_foreign() =>
+        Assert.Equal(
+            "this revision is core--x7f3a, not core--own (KERNEL_REVISION): a revision created outside our Bicep; " +
+            "it registers nothing and never becomes ready",
+            Registration.FindForeignRevision(Own with { PlatformRevision = "core--x7f3a" }));
+
+    [Fact]
+    public void The_first_generation_starts() =>
+        Assert.Null(Registration.FindRefusal(Own, "core--own", current: null));
+
+    [Theory]
+    [InlineData(GenerationState.Activating)]
+    [InlineData(GenerationState.Active)]
+    public void Its_own_current_generation_starts_again(GenerationState state) =>
+        Assert.Null(Registration.FindRefusal(Own, "core--own", new CurrentGeneration(Stamps.Own, state)));
+
+    [Fact]
+    public void A_generation_newer_than_the_current_one_starts() =>
+        Assert.Null(Registration.FindRefusal(
+            Own,
+            "core--own",
+            new CurrentGeneration(Stamps.Older, GenerationState.Active)));
+
+    [Fact]
+    public void A_stamp_registered_to_another_revision_is_refused() =>
+        Assert.Equal(
+            $"the stamp {Stamps.Own} is registered to the revision core--other, not to core--own",
+            Registration.FindRefusal(Own, "core--other", current: null));
+
+    [Fact]
+    public void A_generation_older_than_the_current_one_is_refused() =>
+        Assert.Equal(
+            $"the stamp {Stamps.Own} is older than the current generation {Stamps.Newer}",
+            Registration.FindRefusal(Own, "core--own", new CurrentGeneration(Stamps.Newer, GenerationState.Active)));
+}
