@@ -169,6 +169,18 @@ public sealed class LeaseSession(NpgsqlConnection lease, ProcessIdentity identit
         }
     }
 
+    /// <summary>The one door, for a call with no result: through <see cref="CallAsync{T}"/>, so the door stays one.</summary>
+    internal Task CallAsync(
+        Func<NpgsqlConnection, CancellationToken, Task> call,
+        CancellationToken cancellationToken) =>
+        CallAsync(
+            async (connection, token) =>
+            {
+                await call(connection, token);
+                return true;
+            },
+            cancellationToken);
+
     private Task<bool> CallLockFunctionAsync(string function, CancellationToken cancellationToken) =>
         CallAsync(
             async (connection, token) =>

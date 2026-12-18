@@ -13,7 +13,7 @@ public sealed class ActivationTests
 {
     private readonly Mock<ILeaseSession> _session = new(MockBehavior.Strict);
     private readonly Mock<IGenerationWrites> _history = new(MockBehavior.Strict);
-    private readonly Mock<IPostLeaseSteps> _steps = new(MockBehavior.Strict);
+    private readonly Mock<IExclusiveMigrationSteps> _steps = new(MockBehavior.Strict);
     private readonly FakeTimeProvider _time = new();
     private readonly ListLogger _log = new();
     private readonly List<string> _calls = [];
@@ -75,7 +75,8 @@ public sealed class ActivationTests
 
         await _time.AdvanceUntilAsync(Heartbeat.Interval, () => activating.IsCompleted);
 
-        await Assert.ThrowsAsync<LeaseLostException>(() => activating);
+        var lost = await Assert.ThrowsAsync<LeaseLostException>(() => activating);
+        Assert.IsAssignableFrom<OperationCanceledException>(lost.InnerException);
         Assert.Equal(["Activating"], _calls);
         _session.Verify(session => session.EndAsync(), Times.Once);
     }

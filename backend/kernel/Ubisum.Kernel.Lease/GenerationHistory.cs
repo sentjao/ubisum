@@ -3,45 +3,9 @@ using Npgsql;
 namespace Ubisum.Kernel.Lease;
 
 /// <summary>
-/// The replica's read of <c>kernel.kernel_generations</c>, on the lease's own session (Kernel spec 4.11, "The
-/// generation", item 3; the lease, item 3). An interface, so that the candidate loop is unit-tested against a mock
-/// (1.7). The writes are <see cref="IGenerationWrites"/>.
-/// </summary>
-public interface IGenerationHistory
-{
-    /// <summary>The current generation: the newest row Activating or Active; null when there is none.</summary>
-    Task<CurrentGeneration?> ReadCurrentAsync(CancellationToken cancellationToken);
-}
-
-/// <summary>
-/// The replica's writes of <c>kernel.kernel_generations</c>, on the lease's own session (Kernel spec 4.11, "The
-/// generation", item 4; the lease, items 2–3): the registration at start and the activation's two. An interface of
-/// its own, so that the activation is unit-tested against a mock — and since a member added to the published
-/// <see cref="IGenerationHistory"/> would break its implementers (Package Validation, CP0006).
-/// </summary>
-public interface IGenerationWrites
-{
-    /// <summary>
-    /// The registration at start (4.11, "The generation", item 4): the replica's row inserted if its stamp is absent
-    /// (<c>Registered</c>), then read back. A row already <c>Activating</c> or <c>Active</c> is never touched. Refused —
-    /// <see cref="StartRefusedException"/> — by <see cref="Registration.FindRefusal"/>; a refused start keeps its row.
-    /// </summary>
-    Task RegisterAsync(OwnGeneration own, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// The leader's first write under the exclusive lock: the older current generation <c>Superseded</c>, its own
-    /// <c>Activating</c> — its first <c>Activating</c> time kept when the steps run again.
-    /// </summary>
-    Task RecordActivatingAsync(GenerationStamp own, CancellationToken cancellationToken);
-
-    /// <summary>The leader's last write, after every post-lease step: its own generation <c>Active</c>.</summary>
-    Task RecordActiveAsync(GenerationStamp own, CancellationToken cancellationToken);
-}
-
-/// <summary>
 /// <see cref="IGenerationHistory"/> and <see cref="IGenerationWrites"/> on the lease's session: every statement
-/// through its one door (<see cref="LeaseSession.CallAsync{T}"/>), so that a failed one ends the session like any
-/// other failed call on it. Columns are read by name, never by position.
+/// through its one door (<see cref="LeaseSession.CallAsync{T}"/>, or its overload with no result), so that a failed
+/// one ends the session like any other failed call on it. Columns are read by name, never by position.
 /// </summary>
 public sealed class GenerationHistory(LeaseSession lease) : IGenerationHistory, IGenerationWrites
 {
@@ -93,7 +57,6 @@ public sealed class GenerationHistory(LeaseSession lease) : IGenerationHistory, 
                 await SupersedeOlderCurrentAsync(connection, transaction, own, token);
                 await MarkActivatingAsync(connection, transaction, own, token);
                 await transaction.CommitAsync(token);
-                return true;
             },
             cancellationToken);
 
@@ -110,7 +73,6 @@ public sealed class GenerationHistory(LeaseSession lease) : IGenerationHistory, 
                     connection);
                 command.Parameters.AddWithValue("stamp", own.ToString());
                 ExpectOneRow(await command.ExecuteNonQueryAsync(token), "Activating -> Active");
-                return true;
             },
             cancellationToken);
 
@@ -128,7 +90,7 @@ public sealed class GenerationHistory(LeaseSession lease) : IGenerationHistory, 
                 command.Parameters.AddWithValue("stamp", own.Stamp.ToString());
                 command.Parameters.AddWithValue("revision", own.Revision);
                 command.Parameters.AddWithValue("appVersion", own.AppVersion);
-                return await command.ExecuteNonQueryAsync(token);
+                await command.ExecuteNonQueryAsync(token);
             },
             cancellationToken);
 
