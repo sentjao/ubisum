@@ -4,7 +4,7 @@ namespace Ubisum.Kernel.Lease.Tests;
 /// One replica of a generation, put together as the host will put it together: the lease's session, the history, the
 /// candidate loop, the activation with the given steps, the capability's lease. Registered at its start.
 /// </summary>
-internal sealed class TestReplica(LeaseProcess process, OwnGeneration own, IPostLeaseSteps steps) : IAsyncDisposable
+internal sealed class TestReplica(LeaseProcess process, OwnGeneration own, IExclusiveMigrationSteps steps) : IAsyncDisposable
 {
     public LeaseProcess Process => process;
 
@@ -25,7 +25,7 @@ internal sealed class TestReplica(LeaseProcess process, OwnGeneration own, IPost
         TestCapability capability,
         string name,
         GenerationStamp stamp,
-        IPostLeaseSteps steps)
+        IExclusiveMigrationSteps steps)
     {
         var own = GenerationOf(stamp);
         var process = await LeaseProcess.OpenAsync(capability, name);

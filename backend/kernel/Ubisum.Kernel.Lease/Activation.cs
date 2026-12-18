@@ -9,13 +9,13 @@ namespace Ubisum.Kernel.Lease;
 /// </summary>
 /// <param name="session">The lease's session, watched by the heartbeat during the steps.</param>
 /// <param name="history">The generation history's writes: Activating, then Active.</param>
-/// <param name="steps">The post-lease steps.</param>
+/// <param name="steps">The post-lease steps: the exclusive migration steps.</param>
 /// <param name="log">Activating and Active at Information; the heartbeat's lines.</param>
 /// <param name="time">The heartbeat's interval (Kernel spec 3.1).</param>
 public sealed class Activation(
     ILeaseSession session,
     IGenerationWrites history,
-    IPostLeaseSteps steps,
+    IExclusiveMigrationSteps steps,
     ILogger log,
     TimeProvider time)
 {
@@ -33,7 +33,7 @@ public sealed class Activation(
         await history.RecordActivatingAsync(ownStamp, cancellationToken);
         log.RecordedActivatingInfo(ownStamp);
 
-        await RunPostLeaseStepsUnderHeartbeatAsync(cancellationToken);
+        await RunMigrationStepsUnderHeartbeatAsync(cancellationToken);
 
         // Once the steps are done, the rest is not cancelled: Active and the switch complete together.
         await history.RecordActiveAsync(ownStamp, CancellationToken.None);
@@ -45,7 +45,7 @@ public sealed class Activation(
     // The steps run on other connections; meanwhile the lease's connection only checks the exclusive lock (4.11, the
     // lease, item 2). The lease lost: the steps stop at once. The heartbeat is disposed before the exclusive lock's
     // handle, which the caller declared first.
-    private async Task RunPostLeaseStepsUnderHeartbeatAsync(CancellationToken cancellationToken)
+    private async Task RunMigrationStepsUnderHeartbeatAsync(CancellationToken cancellationToken)
     {
         await using var heartbeat = new Heartbeat(session, LeaseMode.Exclusive, log, time);
         using var stepsToken = CancellationTokenSource.CreateLinkedTokenSource(
@@ -55,9 +55,9 @@ public sealed class Activation(
         {
             await steps.RunAsync(stepsToken.Token);
         }
-        catch (OperationCanceledException) when (heartbeat.LeaseLost.IsCancellationRequested)
+        catch (OperationCanceledException cancelled) when (heartbeat.LeaseLost.IsCancellationRequested)
         {
-            throw new LeaseLostException("the lease was lost during the post-lease steps");
+            throw new LeaseLostException("the lease was lost during the post-lease steps", cancelled);
         }
     }
 }

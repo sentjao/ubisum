@@ -1,7 +1,7 @@
 namespace Ubisum.Kernel.Lease.Tests;
 
 /// <summary>Post-lease steps that only count their runs.</summary>
-internal sealed class CountingSteps : IPostLeaseSteps
+internal sealed class CountingSteps : IExclusiveMigrationSteps
 {
     private int _runs;
 
@@ -15,7 +15,7 @@ internal sealed class CountingSteps : IPostLeaseSteps
 }
 
 /// <summary>Post-lease steps that run until cancelled — the lease lost or the stop — and say when they began.</summary>
-internal sealed class EndlessSteps : IPostLeaseSteps
+internal sealed class EndlessSteps : IExclusiveMigrationSteps
 {
     private readonly TaskCompletionSource _began = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
