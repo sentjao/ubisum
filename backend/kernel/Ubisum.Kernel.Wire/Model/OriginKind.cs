@@ -3,7 +3,8 @@ namespace Ubisum.Kernel.Wire;
 /// <summary>
 /// The kinds of origin of an <c>Id</c> (Kernel spec 2.4), each with its own UUIDv5 namespace in <see cref="Ids"/>.
 /// Only the namespace enters the hash, never this enum's number, so renumbering it never changes an <c>Id</c> (2.5).
-/// Stored in the processed table's <c>kind</c> column, for people reading it.
+/// Stored nowhere: an <c>Id</c> cannot be turned back into its kind, and the processed table's <c>input_type</c> tells
+/// it to people reading (4.5; the author, 19.12).
 /// </summary>
 public enum OriginKind
 {
