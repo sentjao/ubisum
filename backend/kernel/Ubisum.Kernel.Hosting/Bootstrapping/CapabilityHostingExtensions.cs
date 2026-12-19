@@ -1,5 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Ubisum.Kernel.Lease;
+using Ubisum.Kernel.Storage;
 
 namespace Ubisum.Kernel.Hosting;
 
@@ -15,10 +18,13 @@ public static class CapabilityHostingExtensions
 {
     /// <summary>
     /// Makes the capability, which only declares, and registers its store from its database section
-    /// (<c>Capabilities:&lt;key&gt;:Database</c>) and itself as a singleton <see cref="Capability"/>. Everything is
-    /// refused here, at registration, before anything runs: the same capability added twice and two capabilities of
-    /// one name by <see cref="InvalidOperationException"/>; a section that cannot be used and a name that is not a
-    /// capability's, by Storage, with the section's path.
+    /// (<c>Capabilities:&lt;key&gt;:Database</c>), itself as a singleton <see cref="Capability"/>, and its lease. The
+    /// first capability also registers the host's one lease service and reads the process's generation from the
+    /// host's configuration (Kernel spec 4.11; the author, 19.12). Everything is refused here, at registration, before
+    /// anything is added or runs: the same capability added twice and two capabilities of one name by
+    /// <see cref="InvalidOperationException"/>; a generation that cannot be read by
+    /// <see cref="InvalidGenerationSettingsException"/>, naming the key; a section that cannot be used and a name that
+    /// is not a capability's, by Storage, with the section's path.
     /// </summary>
     /// <typeparam name="TCapability">The capability: <c>Incident</c>.</typeparam>
     /// <param name="builder">The host's builder: <c>HostApplicationBuilder</c> or <c>WebApplicationBuilder</c>.</param>
@@ -28,10 +34,13 @@ public static class CapabilityHostingExtensions
         ArgumentNullException.ThrowIfNull(builder);
         var capability = new TCapability();
         ThrowIfRefused(builder.Services, capability);
+        var process = ReadProcessOnce(builder);
 
         var database = builder.Configuration.GetSection(CapabilitySection.DatabasePath(capability.Name));
         capability.AddStore(builder.Services, database);
         builder.Services.AddSingleton<Capability>(capability);
+        builder.Services.AddSingleton(new LeasedCapability(capability.Name, DatabaseSettings.Read(capability.Name, database)));
+        AddLeasesOnce(builder.Services, process);
         return builder;
     }
 
@@ -50,4 +59,27 @@ public static class CapabilityHostingExtensions
             .Where(descriptor => descriptor.ServiceType == typeof(Capability))
             .Select(descriptor => descriptor.ImplementationInstance)
             .OfType<Capability>();
+
+    /// <summary>The process read at the first capability, its start number drawn there; the same one after.</summary>
+    private static HostProcess ReadProcessOnce(IHostApplicationBuilder builder) =>
+        builder.Services
+            .Where(descriptor => descriptor.ServiceType == typeof(HostProcess))
+            .Select(descriptor => descriptor.ImplementationInstance)
+            .OfType<HostProcess>()
+            .SingleOrDefault()
+        ?? HostProcess.Read(builder.Configuration, Environment.MachineName, DrawStartNumber());
+
+    /// <summary>Eight hex digits at random (4.11, the reaper, item 4).</summary>
+    private static uint DrawStartNumber() => (uint)Random.Shared.NextInt64(1L << 32);
+
+    /// <summary>
+    /// The host's one lease service over every capability; added again, nothing changes. A host may register its
+    /// own <see cref="IExclusiveMigrationSteps"/> first — a test's.
+    /// </summary>
+    private static void AddLeasesOnce(IServiceCollection services, HostProcess process)
+    {
+        services.TryAddSingleton(process);
+        services.TryAddSingleton<IExclusiveMigrationSteps, ExclusiveMigrationSteps>();
+        services.AddHostedService<CapabilityLeases>();
+    }
 }
