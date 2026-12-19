@@ -2,13 +2,14 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Npgsql;
+using Ubisum.Kernel.Lease;
 using Ubisum.Kernel.Storage;
 
 namespace Ubisum.Kernel.Hosting.Tests;
 
 /// <summary>
 /// A host's capabilities, added in its <c>Program.cs</c> (Kernel spec 1.9), over a host builder's services: nothing
-/// opens a connection.
+/// opens a connection. The process's generation is in every builder's configuration, as Azure's variables give it.
 /// </summary>
 public sealed class CapabilityHostingExtensionsTests
 {
@@ -68,13 +69,59 @@ public sealed class CapabilityHostingExtensionsTests
         Assert.Equal("The database section Capabilities:device_connectivity:Database has no Server", refused.Message);
     }
 
+    [Fact]
+    public void The_host_runs_one_lease_service_for_every_capability_and_reads_its_process_once()
+    {
+        var builder = BuilderWith([.. DatabaseSection("device_connectivity"), .. DatabaseSection("incident")]);
+
+        builder
+            .AddCapability<DeviceConnectivity>()
+            .AddCapability<Incident>();
+
+        Assert.Single(builder.Services, descriptor => descriptor.ImplementationType == typeof(CapabilityLeases));
+        var process = Assert.Single(builder.Services, descriptor => descriptor.ServiceType == typeof(HostProcess));
+        Assert.Equal(
+            new OwnGeneration(GenerationStamp.Parse(Stamp), "core--g1", "core--g1", "1.0.0"),
+            ((HostProcess)process.ImplementationInstance!).Generation);
+        Assert.Equal(
+            ["device-connectivity", "incident"],
+            builder.Services
+                .Select(descriptor => descriptor.ImplementationInstance)
+                .OfType<LeasedCapability>()
+                .Select(capability => capability.Name));
+    }
+
+    [Fact]
+    public void A_missing_generation_is_refused_naming_its_key_and_adds_nothing()
+    {
+        var builder = BuilderWith(DatabaseSection("incident"));
+        builder.Configuration[GenerationSettings.AppVersion] = null;
+        var registrations = builder.Services.Count;
+
+        var refused = Assert.Throws<InvalidGenerationSettingsException>(() => builder.AddCapability<Incident>());
+
+        Assert.StartsWith("The process's generation has no KERNEL_APP_VERSION", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(registrations, builder.Services.Count);
+    }
+
+    private const string Stamp = "20261216T0700000000000Z";
+
     private static HostApplicationBuilder BuilderWith(params (string Key, string Value)[] settings)
     {
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
         builder.Configuration.AddInMemoryCollection(
-            settings.Select(setting => KeyValuePair.Create<string, string?>(setting.Key, setting.Value)));
+            [.. Generation, .. settings.Select(setting => KeyValuePair.Create<string, string?>(setting.Key, setting.Value))]);
         return builder;
     }
+
+    /// <summary>The process's generation, as our Bicep and the platform set it.</summary>
+    private static KeyValuePair<string, string?>[] Generation =>
+    [
+        new(GenerationSettings.Stamp, Stamp),
+        new(GenerationSettings.Revision, "core--g1"),
+        new(GenerationSettings.PlatformRevision, "core--g1"),
+        new(GenerationSettings.AppVersion, "1.0.0"),
+    ];
 
     /// <summary>A usable database section in the Password mode, as the environment's variables would give it.</summary>
     private static (string Key, string Value)[] DatabaseSection(string key, string server = "localhost") =>
