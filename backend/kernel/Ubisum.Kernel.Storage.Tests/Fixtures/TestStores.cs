@@ -29,6 +29,12 @@ public interface IWorkStore : ICapabilityStore
     static string ICapabilityStore.Capability => "work-one";
 }
 
+/// <summary>The processed table's capability, shared by <c>ProcessedMessagesTests</c> (Kernel spec 4.5).</summary>
+public interface IProcessedStore : ICapabilityStore
+{
+    static string ICapabilityStore.Capability => "processed-one";
+}
+
 /// <summary>A document the tests store.</summary>
 public sealed record Note(Guid Id, string Text);
 
