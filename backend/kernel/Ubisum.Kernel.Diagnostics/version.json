@@ -1,6 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/dotnet/Nerdbank.GitVersioning/main/src/NerdBank.GitVersioning/version.schema.json",
-  "version": "0.1",
+  "version": "0.2",
   "pathFilters": [ ".", ":/backend/build/Common.props", ":/backend/kernel/Directory.Build.props", ":/backend/kernel/Directory.Build.targets", ":/backend/kernel/Directory.Packages.props" ],
   "publicReleaseRefSpec": [ "^refs/heads/main$" ]
 }
