@@ -21,31 +21,27 @@ public sealed class PostgreSqlServer : IAsyncLifetime
     public ValueTask DisposeAsync() => _container.DisposeAsync();
 
     /// <summary>
-    /// A new capability: its runtime role with a password and its database, the role its owner — enough for a test to
-    /// create the store's tables (the roles step's DDL role comes with Hosting, plan row 1.12).
+    /// The marker's capability on this server: its runtime role with a password and its database, the role its owner -
+    /// enough for a test to create the store's tables (the roles step's DDL role comes with Hosting, plan row 1.12).
+    /// Each marker belongs to one test, so each database is made once per run.
     /// </summary>
-    public async Task<string> CreateCapabilityAsync()
+    public async Task CreateCapabilityAsync<TStore>()
+        where TStore : ICapabilityStore
     {
-        var capability = $"cap-{Guid.NewGuid():N}"[..20];   // a hyphen, as in a capability's name
-        var stem = capability.Replace('-', '_');
+        var stem = TStore.Capability.Replace('-', '_');
         await using var admin = await OpenAdminAsync();
         await ExecuteAsync(admin, $"CREATE ROLE id_{stem} LOGIN PASSWORD '{Password}'");
         await ExecuteAsync(admin, $"CREATE DATABASE ubisum_{stem} OWNER id_{stem}");
-        return capability;
     }
 
-    /// <summary>The capability's database section on this server, in the Password mode.</summary>
-    public IConfigurationSection SectionFor(string capability)
-    {
-        var port = _container.GetMappedPublicPort(PostgreSqlBuilder.PostgreSqlPort).ToString(
-            System.Globalization.CultureInfo.InvariantCulture);
-        return Sections.Of(
+    /// <summary>A capability's database section on this server, in the Password mode.</summary>
+    public IConfigurationSection Section() =>
+        Sections.Of(
             ("Server", _container.Hostname),
-            ("PooledPort", port),
-            ("DirectPort", port),
+            ("Port", _container.GetMappedPublicPort(PostgreSqlBuilder.PostgreSqlPort).ToString(
+                System.Globalization.CultureInfo.InvariantCulture)),
             ("Authentication", "Password"),
             ("Password", Password));
-    }
 
     private async Task<NpgsqlConnection> OpenAdminAsync()
     {

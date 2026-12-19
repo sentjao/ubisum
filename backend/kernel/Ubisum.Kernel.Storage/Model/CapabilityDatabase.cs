@@ -18,11 +18,11 @@ public sealed class CapabilityDatabase
     /// <summary>The server's host name: the environment's one PostgreSQL server (HLD 9.1).</summary>
     public required string Server { get; init; }
 
-    /// <summary>Where the units of work go: 5432 in the POC, PgBouncer's 6432 from the pilot (5.11).</summary>
-    public required int PooledPort { get; init; }
-
-    /// <summary>PostgreSQL itself, past PgBouncer: always 5432 (5.11).</summary>
-    public required int DirectPort { get; init; }
+    /// <summary>
+    /// The server's port: one in the POC, so one data source (5.11). The pilot's second port, PgBouncer's, is written
+    /// with the pilot (the author, 19.12).
+    /// </summary>
+    public required int Port { get; init; }
 
     public required DatabaseAuthentication Authentication { get; init; }
 
@@ -39,5 +39,5 @@ public sealed class CapabilityDatabase
     public PgRole RuntimeRole => PgRole.Create(Capability, RoleType.RuntimeRole);
 
     public override string ToString() =>
-        $"{Path}: {Server}, pooled {PooledPort}, direct {DirectPort}, {DatabaseName} as {RuntimeRole}, {Authentication}";
+        $"{Path}: {Server}:{Port}, {DatabaseName} as {RuntimeRole}, {Authentication}";
 }
