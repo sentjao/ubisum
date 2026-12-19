@@ -7,20 +7,22 @@ namespace Ubisum.Kernel.Hosting;
 /// </summary>
 internal static class HostCapabilities
 {
-    /// <summary>Why <paramref name="next"/> cannot be added beside <paramref name="added"/>, or null when it can.</summary>
+    /// <summary>
+    /// Why <paramref name="next"/> cannot be added beside <paramref name="added"/>, or null when it can.
+    /// </summary>
     public static string? FindRefusal(IEnumerable<Capability> added, Capability next)
     {
-        var sameName = added.FirstOrDefault(capability => capability.Name == next.Name);
-        return sameName switch
+        var sameNameCapability = added.FirstOrDefault(capability => capability.Name == next.Name);
+        if (sameNameCapability is null)
         {
-            null => null,
-            _ when sameName.GetType() == next.GetType() =>
-                $"The capability {next.GetType().Name} is added twice: a host adds each capability once " +
-                "(Kernel spec 1.9)",
-            _ =>
-                $"The capabilities {sameName.GetType().Name} and {next.GetType().Name} have one name, \"{next.Name}\", " +
-                "which their markers declare: a capability's name is its own database, roles, section and lease " +
-                "(Kernel spec 1.9)",
-        };
+            return null;
+        }
+
+        var addedType = sameNameCapability.GetType();
+        var nextType = next.GetType();
+        return addedType == nextType
+            ? $"The capability {nextType.Name} is added twice: a host adds each capability once (Kernel spec 1.9)"
+            : $"The capabilities {addedType.Name} and {nextType.Name} have one name, \"{next.Name}\", which their " +
+              "markers declare: a capability's name is its own database, roles, section and lease (Kernel spec 1.9)";
     }
 }
