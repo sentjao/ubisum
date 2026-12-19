@@ -24,7 +24,8 @@ public sealed class CapabilityDataSources(NpgsqlDataSource dataSource) : IAsyncD
     public static CapabilityDataSources Create(CapabilityDatabase database, IDatabaseCredentials credentials)
     {
         var builder = new NpgsqlDataSourceBuilder(DataSourcePlan.ConnectionString(database));
-        return new(SignedIn(builder, database, credentials).Build());
+        var dataSource = SignedIn(builder, database, credentials).Build();
+        return new(dataSource);
     }
 
     public ValueTask DisposeAsync() => dataSource.DisposeAsync();
