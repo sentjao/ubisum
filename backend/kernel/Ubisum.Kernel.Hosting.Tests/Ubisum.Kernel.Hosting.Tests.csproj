@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Hosting's tests (Kernel spec 1.9, 7.1): the pure decisions, and AddCapability over a host builder's services - no
-       database, no Docker. xUnit.net v3 on Microsoft Testing Platform: the tests are an executable, run with
-       dotnet run -project Ubisum.Kernel.Hosting.Tests. -->
+  <!-- Hosting's tests (Kernel spec 1.9, 4.11, 7.1): the pure decisions and AddCapability over a host builder's
+       services, as unit tests; the host's leases in a real Generic Host against a real PostgreSQL 18 in a container
+       (Testcontainers; Docker must run), the Entra token's path with a mocked credential. xUnit.net v3 on Microsoft
+       Testing Platform: the tests are an executable, run with dotnet run -project Ubisum.Kernel.Hosting.Tests. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
@@ -15,6 +16,8 @@
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Moq" />
   </ItemGroup>
 
   <ItemGroup>
