@@ -34,6 +34,15 @@
           "Microsoft.Extensions.Primitives": "10.0.16"
         }
       },
+      "Microsoft.Extensions.Logging.Abstractions": {
+        "type": "Direct",
+        "requested": "[10.0.16, )",
+        "resolved": "10.0.16",
+        "contentHash": "DBqfxE5p/mFWbrJECJHtSUL5PYVjcdFabCdhiolUiMAUNGAI56m2yxKKcpXvWczgNk0YECquO9lC5kh1T9nzig==",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.16"
+        }
+      },
       "Nerdbank.GitVersioning": {
         "type": "Direct",
         "requested": "[3.10.94, )",
@@ -460,6 +469,12 @@
           "Weasel.Core": "9.51.0"
         }
       },
+      "ubisum.kernel": {
+        "type": "Project",
+        "dependencies": {
+          "Ubisum.Kernel.Wire": "[1.0.0, )"
+        }
+      },
       "ubisum.kernel.lease": {
         "type": "Project",
         "dependencies": {
@@ -467,6 +482,9 @@
           "Npgsql": "[9.0.4, )",
           "Polly.Core": "[8.9.1, )"
         }
+      },
+      "ubisum.kernel.wire": {
+        "type": "Project"
       },
       "Microsoft.Extensions.Configuration": {
         "type": "CentralTransitive",
@@ -528,15 +546,6 @@
           "Microsoft.Extensions.Diagnostics.Abstractions": "10.0.16",
           "Microsoft.Extensions.FileProviders.Abstractions": "10.0.16",
           "Microsoft.Extensions.Logging.Abstractions": "10.0.16"
-        }
-      },
-      "Microsoft.Extensions.Logging.Abstractions": {
-        "type": "CentralTransitive",
-        "requested": "[10.0.16, )",
-        "resolved": "10.0.16",
-        "contentHash": "DBqfxE5p/mFWbrJECJHtSUL5PYVjcdFabCdhiolUiMAUNGAI56m2yxKKcpXvWczgNk0YECquO9lC5kh1T9nzig==",
-        "dependencies": {
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.16"
         }
       },
       "Polly.Core": {

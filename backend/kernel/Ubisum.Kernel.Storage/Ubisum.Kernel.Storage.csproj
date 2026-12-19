@@ -2,10 +2,10 @@
 
   <!-- A capability's storage (Kernel spec 5): its Marten store and its data source. 0.1 (plan row 1.8a) holds the
        store's marker, the capability's database section, its data source and the store's registration; 0.2 (1.8b) the
-       Entra token; the unit of work comes in 1.9. The role's and the database's names come from Ubisum.Kernel.Lease
-       (PgRole, Kernel spec 5.7). -->
+       Entra token; 0.3 (1.9) the unit of work. The role's and the database's names come from Ubisum.Kernel.Lease
+       (PgRole, Kernel spec 5.7); the input's Message<T> from Ubisum.Kernel (2.1). -->
   <PropertyGroup>
-    <Description>The Kernel's storage: a capability's Marten store, its marker and its data source.</Description>
+    <Description>The Kernel's storage: a capability's Marten store, its marker, its data source and its unit of work.</Description>
   </PropertyGroup>
 
   <ItemGroup>
@@ -13,9 +13,11 @@
     <PackageReference Include="Marten" />
     <PackageReference Include="Npgsql" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Ubisum.Kernel\Ubisum.Kernel.csproj" />
     <ProjectReference Include="..\Ubisum.Kernel.Lease\Ubisum.Kernel.Lease.csproj" />
   </ItemGroup>
 

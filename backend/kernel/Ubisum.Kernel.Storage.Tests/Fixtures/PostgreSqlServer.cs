@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using Marten;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
 using Testcontainers.PostgreSql;
@@ -16,6 +18,8 @@ public sealed class PostgreSqlServer : IAsyncLifetime
 
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18").Build();
 
+    private readonly ConcurrentDictionary<Type, Lazy<Task>> _shared = new();
+
     public ValueTask InitializeAsync() => new(_container.StartAsync(TestContext.Current.CancellationToken));
 
     public ValueTask DisposeAsync() => _container.DisposeAsync();
@@ -32,6 +36,37 @@ public sealed class PostgreSqlServer : IAsyncLifetime
         await using var admin = await OpenAdminAsync();
         await ExecuteAsync(admin, $"CREATE ROLE id_{stem} LOGIN PASSWORD '{Password}'");
         await ExecuteAsync(admin, $"CREATE DATABASE ubisum_{stem} OWNER id_{stem}");
+    }
+
+    /// <summary>
+    /// The marker's capability made once per run with the tables <paramref name="tables"/> declares, for the tests of
+    /// one class to share; they keep apart by their own IDs.
+    /// </summary>
+    public Task CreateSharedCapabilityAsync<TStore>(Action<StoreOptions> tables)
+        where TStore : ICapabilityStore =>
+        _shared.GetOrAdd(
+                typeof(TStore),
+                _ => new Lazy<Task>(async () =>
+                {
+                    await CreateCapabilityAsync<TStore>();
+                    await CreateTablesAsync<TStore>(tables);
+                }))
+            .Value;
+
+    /// <summary>
+    /// The test's stand-in for the start's migration (plan row 1.12): the tables <paramref name="tables"/> declares,
+    /// made as the database's owner.
+    /// </summary>
+    public async Task CreateTablesAsync<TStore>(Action<StoreOptions> tables)
+        where TStore : ICapabilityStore
+    {
+        var database = DatabaseSettings.Read(TStore.Capability, Section());
+        using var store = DocumentStore.For(options =>
+        {
+            options.Connection(DataSourcePlan.ConnectionString(database));
+            tables(options);
+        });
+        await store.Storage.ApplyAllConfiguredChangesToDatabaseAsync();
     }
 
     /// <summary>A capability's database section on this server, in the Password mode.</summary>
