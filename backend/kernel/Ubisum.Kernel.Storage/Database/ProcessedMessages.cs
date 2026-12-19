@@ -29,8 +29,15 @@ public sealed class ProcessedMessages<TStore>(TStore store, TimeProvider time)
         var (actorType, actorId) = ActorColumns.Of(input.Actor);
         unitOfWork.Session.QueueSqlCommand(
             $"""
-             insert into {_table}
-                 (id, stream_id, input_type, body_hash, actor_type, actor_id, received_at, processed_at)
+             insert into {_table} (
+                 id,
+                 stream_id,
+                 input_type,
+                 body_hash,
+                 actor_type,
+                 actor_id,
+                 received_at,
+                 processed_at)
              values (?, ?, ?, ?, ?, ?, ?, ?)
              """,
             input.Id.Value,                             // id
