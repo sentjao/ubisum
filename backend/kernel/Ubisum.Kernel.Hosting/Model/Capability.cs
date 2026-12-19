@@ -1,0 +1,48 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Ubisum.Kernel.Storage;
+
+namespace Ubisum.Kernel.Hosting;
+
+/// <summary>
+/// The one point where a capability joins a host (Kernel spec 1.9): the common base of every capability, which derives
+/// from <see cref="Capability{TStore}"/> only. A host finds its capabilities as <c>IEnumerable&lt;Capability&gt;</c>.
+/// Its members come one by one, each with the first code that uses it (the author, 19.12): the first version holds only
+/// the capability's name and its store.
+/// </summary>
+public abstract class Capability
+{
+    /// <summary>Only <see cref="Capability{TStore}"/> derives from it: a capability always names its store.</summary>
+    private protected Capability()
+    {
+    }
+
+    /// <summary>
+    /// The capability's name as in its IDs (Kernel spec 2.5): <c>incident</c>, <c>device-connectivity</c>. Its
+    /// telemetry name, configuration section and health check; its store's marker declares it.
+    /// </summary>
+    public abstract string Name { get; }
+
+    /// <summary>Registers the capability's store from its database section, through Storage's <c>AddCapabilityStore</c>.</summary>
+    internal abstract void AddStore(IServiceCollection services, IConfigurationSection database);
+}
+
+/// <summary>
+/// A capability, generic over its store's marker (Kernel spec 1.9, 5.6 item 1; the author, 19.12):
+/// <code>
+/// public sealed class Incident : Capability&lt;IIncidentStore&gt; { }
+/// </code>
+/// Each capability has exactly one database (HLD 9.1), so exactly one store, named once, in the class's declaration,
+/// and checked by the compiler. Its name is the marker's, written once, in the marker.
+/// </summary>
+/// <typeparam name="TStore">The capability's own marker, which names its capability: <c>IIncidentStore</c>.</typeparam>
+public abstract class Capability<TStore> : Capability
+    where TStore : class, ICapabilityStore
+{
+    /// <summary>The marker's name (<see cref="ICapabilityStore.Capability"/>), never overridden.</summary>
+    public sealed override string Name => TStore.Capability;
+
+    /// <summary>Known here without reflection: the class names <typeparamref name="TStore"/>.</summary>
+    internal sealed override void AddStore(IServiceCollection services, IConfigurationSection database) =>
+        services.AddCapabilityStore<TStore>(database);
+}

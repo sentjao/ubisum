@@ -1,0 +1,53 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+
+namespace Ubisum.Kernel.Hosting;
+
+/// <summary>
+/// A host lists its capabilities explicitly in its <c>Program.cs</c> (Kernel spec 1.9): a package's registration method,
+/// 1.7's composition-root exception.
+/// <code>
+/// builder.AddCapability&lt;DeviceConnectivity&gt;();
+/// builder.AddCapability&lt;Incident&gt;();
+/// </code>
+/// </summary>
+public static class CapabilityHostingExtensions
+{
+    /// <summary>
+    /// Makes the capability, which only declares, and registers its store from its database section
+    /// (<c>Capabilities:&lt;key&gt;:Database</c>) and itself as a singleton <see cref="Capability"/>. Everything is
+    /// refused here, at registration, before anything runs: the same capability added twice and two capabilities of
+    /// one name by <see cref="InvalidOperationException"/>; a section that cannot be used and a name that is not a
+    /// capability's, by Storage, with the section's path.
+    /// </summary>
+    /// <typeparam name="TCapability">The capability: <c>Incident</c>.</typeparam>
+    /// <param name="builder">The host's builder: <c>HostApplicationBuilder</c> or <c>WebApplicationBuilder</c>.</param>
+    public static IHostApplicationBuilder AddCapability<TCapability>(this IHostApplicationBuilder builder)
+        where TCapability : Capability, new()
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        var capability = new TCapability();
+        ThrowIfRefused(builder.Services, capability);
+
+        var database = builder.Configuration.GetSection(CapabilitySection.DatabasePath(capability.Name));
+        capability.AddStore(builder.Services, database);
+        builder.Services.AddSingleton<Capability>(capability);
+        return builder;
+    }
+
+    private static void ThrowIfRefused(IServiceCollection services, Capability capability)
+    {
+        var refusal = HostCapabilities.FindRefusal(Added(services), capability);
+        if (refusal is not null)
+        {
+            throw new InvalidOperationException(refusal);
+        }
+    }
+
+    /// <summary>The capabilities added so far: each is registered as its instance.</summary>
+    private static IEnumerable<Capability> Added(IServiceCollection services) =>
+        services
+            .Where(descriptor => descriptor.ServiceType == typeof(Capability))
+            .Select(descriptor => descriptor.ImplementationInstance)
+            .OfType<Capability>();
+}
