@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Hosting's tests (Kernel spec 1.9, 7.1): the pure decisions, and AddCapability over a host builder's services - no
+       database, no Docker. xUnit.net v3 on Microsoft Testing Platform: the tests are an executable, run with
+       dotnet run -project Ubisum.Kernel.Hosting.Tests. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ubisum.Kernel.Hosting\Ubisum.Kernel.Hosting.csproj" />
+  </ItemGroup>
+
+</Project>
