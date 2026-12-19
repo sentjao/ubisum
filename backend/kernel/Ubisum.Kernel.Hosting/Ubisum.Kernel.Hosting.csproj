@@ -1,11 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- A capability in a host (Kernel spec 1.9): the abstract Capability and the host's AddCapability. 0.1 (plan row 1.11)
-       holds only the capability's name and its store, registered through Ubisum.Kernel.Storage; the lease's run in the
-       host, its exit and the exclusive migration steps come in 1.12, the probes in 1.15. -->
+  <!-- A capability in a host (Kernel spec 1.9, 4.11, 11.1): the abstract Capability and the host's AddCapability. 0.1
+       (plan row 1.11) holds the capability's name and its store, registered through Ubisum.Kernel.Storage; 0.2 (1.12a)
+       the lease run in the host by one Kernel service, the lease's one token at start and the exit codes. Npgsql and
+       Azure.Core come through Storage. The migrations at start come in 1.12b, step 0 in 1.12c, the probes in 1.15. -->
   <PropertyGroup>
-    <Description>The Kernel's hosting: a capability's class, Capability&lt;TStore&gt;, and the host's AddCapability.</Description>
-    <KernelFirstRelease>true</KernelFirstRelease>
+    <Description>The Kernel's hosting: a capability's class, Capability&lt;TStore&gt;, the host's AddCapability and its leases.</Description>
   </PropertyGroup>
 
   <ItemGroup>
