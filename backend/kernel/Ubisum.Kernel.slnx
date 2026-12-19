@@ -7,6 +7,8 @@
   <Project Path="Ubisum.Kernel.Diagnostics/Ubisum.Kernel.Diagnostics.csproj" />
   <Project Path="Ubisum.Kernel.Lease.Tests/Ubisum.Kernel.Lease.Tests.csproj" />
   <Project Path="Ubisum.Kernel.Lease/Ubisum.Kernel.Lease.csproj" />
+  <Project Path="Ubisum.Kernel.Storage.Tests/Ubisum.Kernel.Storage.Tests.csproj" />
+  <Project Path="Ubisum.Kernel.Storage/Ubisum.Kernel.Storage.csproj" />
   <Project Path="Ubisum.Kernel.Tests/Ubisum.Kernel.Tests.csproj" />
   <Project Path="Ubisum.Kernel.Wire.Tests/Ubisum.Kernel.Wire.Tests.csproj" />
   <Project Path="Ubisum.Kernel.Wire/Ubisum.Kernel.Wire.csproj" />
