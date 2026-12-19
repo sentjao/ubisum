@@ -12,9 +12,6 @@ namespace Ubisum.Kernel.Storage;
 public sealed class ProcessedMessages<TStore>(TStore store, TimeProvider time)
     where TStore : class, ICapabilityStore
 {
-    private const string Columns =
-        "id, stream_id, input_type, body_hash, actor_type, actor_id, received_at, processed_at";
-
     private readonly string _table = $"{store.Options.DatabaseSchemaName}.{ProcessedTable.Name}";
 
     /// <summary>
@@ -31,15 +28,19 @@ public sealed class ProcessedMessages<TStore>(TStore store, TimeProvider time)
         ArgumentException.ThrowIfNullOrWhiteSpace(streamId);
         var (actorType, actorId) = ActorColumns.Of(input.Actor);
         unitOfWork.Session.QueueSqlCommand(
-            $"insert into {_table} ({Columns}) values (?, ?, ?, ?, ?, ?, ?, ?)",
-            input.Id.Value,
-            streamId,
-            ProcessedRow.InputTypeOf<T>(),
-            input.RequestHash ?? (object)DBNull.Value,
-            actorType,
-            actorId ?? (object)DBNull.Value,
-            input.ReceivedAt,
-            time.GetUtcNow());
+            $"""
+             insert into {_table}
+                 (id, stream_id, input_type, body_hash, actor_type, actor_id, received_at, processed_at)
+             values (?, ?, ?, ?, ?, ?, ?, ?)
+             """,
+            input.Id.Value,                             // id
+            streamId,                                   // stream_id
+            ProcessedRow.InputTypeOf<T>(),              // input_type
+            input.RequestHash ?? (object)DBNull.Value,  // body_hash
+            actorType,                                  // actor_type
+            actorId ?? (object)DBNull.Value,            // actor_id
+            input.ReceivedAt,                           // received_at
+            time.GetUtcNow());                          // processed_at
     }
 
     /// <summary>
@@ -56,13 +57,13 @@ public sealed class ProcessedMessages<TStore>(TStore store, TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(id);
-        await using var command = new NpgsqlCommand($"select {Columns} from {_table} where id = @id", connection);
+        await using var command = new NpgsqlCommand($"select * from {_table} where id = @id", connection);
         command.Parameters.AddWithValue("id", id.Value);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         return await reader.ReadAsync(cancellationToken) ? RowOf(reader) : null;
     }
 
-    /// <summary>The row's columns, read by name.</summary>
+    /// <summary>The row's columns, read by name: a column a later version adds is not read.</summary>
     private static ProcessedRow RowOf(NpgsqlDataReader reader)
     {
         var bodyHash = reader.GetOrdinal("body_hash");
