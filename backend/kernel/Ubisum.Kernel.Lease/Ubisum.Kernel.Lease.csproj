@@ -16,7 +16,7 @@
 
   <!-- The Kernel's SQL, run as written and compared byte by byte (LF on every checkout, .gitattributes). -->
   <ItemGroup>
-    <EmbeddedResource Include="Sql\*.sql" LogicalName="Ubisum.Kernel.Lease.Sql.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Database\Sql\*.sql" LogicalName="Ubisum.Kernel.Lease.Sql.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>
