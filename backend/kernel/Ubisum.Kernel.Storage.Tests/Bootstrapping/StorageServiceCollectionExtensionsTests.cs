@@ -135,18 +135,9 @@ public sealed class StorageServiceCollectionExtensionsTests(PostgreSqlServer ser
         return credential;
     }
 
-    /// <summary>The test's stand-in for the start's migration (plan row 1.12): the table made as the database's owner.</summary>
-    private async Task CreateNotesTableAsync<TStore>()
-        where TStore : ICapabilityStore
-    {
-        var database = DatabaseSettings.Read(TStore.Capability, server.Section());
-        using var store = DocumentStore.For(options =>
-        {
-            options.Connection(DataSourcePlan.ConnectionString(database));
-            options.Schema.For<Note>();
-        });
-        await store.Storage.ApplyAllConfiguredChangesToDatabaseAsync();
-    }
+    private Task CreateNotesTableAsync<TStore>()
+        where TStore : ICapabilityStore =>
+        server.CreateTablesAsync<TStore>(options => options.Schema.For<Note>());
 
     private static async Task<Note?> LoadAsync(IDocumentStore store, Guid id)
     {

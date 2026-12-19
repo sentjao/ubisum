@@ -672,6 +672,12 @@
           "xunit.v3.runner.common": "[4.0.3]"
         }
       },
+      "ubisum.kernel": {
+        "type": "Project",
+        "dependencies": {
+          "Ubisum.Kernel.Wire": "[1.0.0, )"
+        }
+      },
       "ubisum.kernel.lease": {
         "type": "Project",
         "dependencies": {
@@ -686,9 +692,14 @@
           "Azure.Identity": "[1.21.0, )",
           "Marten": "[9.64.1, )",
           "Microsoft.Extensions.Configuration.Abstractions": "[10.0.16, )",
+          "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )",
           "Npgsql": "[9.0.4, )",
+          "Ubisum.Kernel": "[1.0.0, )",
           "Ubisum.Kernel.Lease": "[1.0.0, )"
         }
+      },
+      "ubisum.kernel.wire": {
+        "type": "Project"
       },
       "Azure.Identity": {
         "type": "CentralTransitive",

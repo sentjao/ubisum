@@ -23,5 +23,14 @@ public interface IEntraStore : ICapabilityStore
     static string ICapabilityStore.Capability => "entra-one";
 }
 
+/// <summary>The unit of work's capability, shared by <c>UnitOfWorksTests</c> (Kernel spec 5.2).</summary>
+public interface IWorkStore : ICapabilityStore
+{
+    static string ICapabilityStore.Capability => "work-one";
+}
+
 /// <summary>A document the tests store.</summary>
 public sealed record Note(Guid Id, string Text);
+
+/// <summary>An event the tests append to a stream.</summary>
+public sealed record NoteWritten(string Text);
