@@ -3,8 +3,8 @@ using Npgsql;
 namespace Ubisum.Kernel.Storage;
 
 /// <summary>
-/// The capability's data source on its runtime role, as a connection string (Kernel spec 5.9, 5.11). Pure: it builds
-/// text and opens nothing.
+/// The capability's data source on its runtime role, as a connection string (Kernel spec 5.7, 5.9, 5.11). Pure: it
+/// builds text and opens nothing.
 /// </summary>
 public static class DataSourcePlan
 {
@@ -13,6 +13,17 @@ public static class DataSourcePlan
     /// </summary>
     public const int MaximumPoolSize = 2;
 
+    /// <summary>
+    /// What an Entra token for PostgreSQL is asked for: Azure Database for PostgreSQL's resource (5.7;
+    /// martendb.io/configuration/azure-managed-identity).
+    /// </summary>
+    public const string EntraTokenScope = "https://ossrdbms-aad.database.windows.net/.default";
+
+    /// <summary>
+    /// The capability's database under its runtime role, pooled, at most <see cref="MaximumPoolSize"/> connections. The
+    /// password is the configured one in the Password mode; in the EntraToken mode there is none, the token being taken
+    /// at each opening (<see cref="EntraTokenPassword"/>).
+    /// </summary>
     public static string ConnectionString(CapabilityDatabase database) =>
         new NpgsqlConnectionStringBuilder
         {
@@ -24,13 +35,4 @@ public static class DataSourcePlan
             Pooling = true,
             MaxPoolSize = MaximumPoolSize,
         }.ConnectionString;
-
-    /// <summary>Why this package cannot build the data source yet, or null when it can.</summary>
-    public static string? FindUnsupported(CapabilityDatabase database) =>
-        database.Authentication switch
-        {
-            DatabaseAuthenticationMode.Password => null,
-            _ => $"The authentication mode in {database.Path} is {database.Authentication}: not supported yet " +
-                 "(plan row 1.8b, the Entra token)",
-        };
 }

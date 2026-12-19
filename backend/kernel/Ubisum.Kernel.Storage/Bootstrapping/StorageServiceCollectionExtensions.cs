@@ -2,6 +2,7 @@ using JasperFx;
 using Marten;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Ubisum.Kernel.Storage;
 
@@ -14,7 +15,8 @@ public static class StorageServiceCollectionExtensions
 {
     /// <summary>
     /// The section is read here, at registration, so a section that cannot be used refuses the start before anything
-    /// runs. A marker registered twice is refused too.
+    /// runs. A marker registered twice is refused too. The Entra token's credentials are Azure's managed identities
+    /// (<see cref="ManagedIdentityCredentials"/>) unless <see cref="IDatabaseCredentials"/> is already registered.
     /// </summary>
     /// <typeparam name="TStore">The capability's own marker, which names its capability: <c>IIncidentStore</c>.</typeparam>
     /// <param name="services">The host's services.</param>
@@ -26,10 +28,12 @@ public static class StorageServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
         var database = DatabaseSettings.Read(TStore.Capability, section);
-        ThrowIfUnsupported(database);
         ThrowIfRegistered<TStore>(services);
 
-        services.AddKeyedSingleton(typeof(TStore), (_, _) => CapabilityDataSources.Create(database));
+        services.TryAddSingleton<IDatabaseCredentials, ManagedIdentityCredentials>();
+        services.AddKeyedSingleton(
+            typeof(TStore),
+            (provider, _) => CapabilityDataSources.Create(database, provider.GetRequiredService<IDatabaseCredentials>()));
         services.AddMartenStore<TStore>(provider => StoreOptionsFor<TStore>(provider));
         return services;
     }
@@ -41,15 +45,6 @@ public static class StorageServiceCollectionExtensions
         options.Connection(provider.GetRequiredKeyedService<CapabilityDataSources>(typeof(TStore)).Pooled);
         options.AutoCreateSchemaObjects = AutoCreate.None;
         return options;
-    }
-
-    private static void ThrowIfUnsupported(CapabilityDatabase database)
-    {
-        var unsupported = DataSourcePlan.FindUnsupported(database);
-        if (unsupported is not null)
-        {
-            throw new InvalidDatabaseSettingsException(unsupported);
-        }
     }
 
     private static void ThrowIfRegistered<TStore>(IServiceCollection services)
