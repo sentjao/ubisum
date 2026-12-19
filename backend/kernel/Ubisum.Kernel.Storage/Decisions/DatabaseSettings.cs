@@ -52,24 +52,24 @@ public static class DatabaseSettings
     internal static string? FindRefusal(CapabilityDatabase database) =>
         database.Authentication switch
         {
-            DatabaseAuthentication.EntraToken when database.ClientId is null =>
+            DatabaseAuthenticationMode.EntraToken when database.ClientId is null =>
                 $"The authentication mode in {database.Path} is EntraToken (set or by default), but no ClientId was " +
                 $"supplied ({database.Path}:ClientId)",
-            DatabaseAuthentication.EntraToken when database.Password is not null =>
+            DatabaseAuthenticationMode.EntraToken when database.Password is not null =>
                 $"The authentication mode in {database.Path} is EntraToken (set or by default), but a Password is set " +
                 $"({database.Path}:Password): remove it, or set {database.Path}:Authentication to Password",
-            DatabaseAuthentication.Password when database.Password is null =>
+            DatabaseAuthenticationMode.Password when database.Password is null =>
                 $"The authentication mode in {database.Path} is Password, but no Password was supplied " +
                 $"({database.Path}:Password)",
             _ => null,
         };
 
-    private static DatabaseAuthentication ReadAuthentication(IConfigurationSection section) =>
+    private static DatabaseAuthenticationMode ReadAuthentication(IConfigurationSection section) =>
         Value(section, "Authentication") switch
         {
-            null => DatabaseAuthentication.EntraToken,
-            "EntraToken" => DatabaseAuthentication.EntraToken,
-            "Password" => DatabaseAuthentication.Password,
+            null => DatabaseAuthenticationMode.EntraToken,
+            "EntraToken" => DatabaseAuthenticationMode.EntraToken,
+            "Password" => DatabaseAuthenticationMode.Password,
             var other => throw new InvalidDatabaseSettingsException(
                 $"The authentication mode in {section.Path}:Authentication is \"{other}\": it must be EntraToken or " +
                 "Password, or absent for EntraToken"),

@@ -8,7 +8,7 @@ public sealed class DatabaseSettingsTests
     {
         var database = DatabaseSettings.Read("incident", Sections.Of(("Server", "pg"), ("ClientId", "c-1")));
 
-        Assert.Equal(DatabaseAuthentication.EntraToken, database.Authentication);
+        Assert.Equal(DatabaseAuthenticationMode.EntraToken, database.Authentication);
         Assert.Equal("c-1", database.ClientId);
     }
 
@@ -68,7 +68,7 @@ public sealed class DatabaseSettingsTests
     {
         var database = DatabaseSettings.Read("incident", Sections.WithPassword());
 
-        Assert.Equal(DatabaseAuthentication.Password, database.Authentication);
+        Assert.Equal(DatabaseAuthenticationMode.Password, database.Authentication);
         Assert.Equal("secret", database.Password);
     }
 
