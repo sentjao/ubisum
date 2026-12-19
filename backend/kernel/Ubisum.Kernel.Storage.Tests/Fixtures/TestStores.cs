@@ -17,5 +17,11 @@ public interface IEmptyStore : ICapabilityStore
     static string ICapabilityStore.Capability => "empty-one";
 }
 
+/// <summary>A capability signed in by an Entra token (Kernel spec 5.7), here a mocked one.</summary>
+public interface IEntraStore : ICapabilityStore
+{
+    static string ICapabilityStore.Capability => "entra-one";
+}
+
 /// <summary>A document the tests store.</summary>
 public sealed record Note(Guid Id, string Text);

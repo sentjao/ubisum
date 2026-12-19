@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- Storage's tests (Kernel spec 5, 7.1): the pure decisions as unit tests; the store's registration against a real
-       PostgreSQL 18 in a container (Testcontainers; Docker must run). xUnit.net v3 on Microsoft Testing Platform: the
-       tests are an executable, run with dotnet run -project Ubisum.Kernel.Storage.Tests. -->
+       PostgreSQL 18 in a container (Testcontainers; Docker must run), the Entra token's path with a mocked credential.
+       xUnit.net v3 on Microsoft Testing Platform: the tests are an executable, run with
+       dotnet run -project Ubisum.Kernel.Storage.Tests. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
@@ -17,6 +18,7 @@
     <PackageReference Include="Testcontainers.PostgreSql" />
     <PackageReference Include="Microsoft.Extensions.Configuration" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Moq" />
   </ItemGroup>
 
   <ItemGroup>

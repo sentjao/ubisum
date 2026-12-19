@@ -36,12 +36,18 @@ public sealed class PostgreSqlServer : IAsyncLifetime
 
     /// <summary>A capability's database section on this server, in the Password mode.</summary>
     public IConfigurationSection Section() =>
-        Sections.Of(
-            ("Server", _container.Hostname),
-            ("Port", _container.GetMappedPublicPort(PostgreSqlBuilder.PostgreSqlPort).ToString(
-                System.Globalization.CultureInfo.InvariantCulture)),
-            ("Authentication", "Password"),
-            ("Password", Password));
+        Sections.Of(("Server", _container.Hostname), ("Port", Port), ("Authentication", "Password"), ("Password", Password));
+
+    /// <summary>
+    /// A capability's database section on this server in the EntraToken mode, by default: the token comes from the
+    /// test's <see cref="IDatabaseCredentials"/>, which gives <see cref="Password"/>.
+    /// </summary>
+    public IConfigurationSection EntraSection(string clientId) =>
+        Sections.Of(("Server", _container.Hostname), ("Port", Port), ("ClientId", clientId));
+
+    private string Port =>
+        _container.GetMappedPublicPort(PostgreSqlBuilder.PostgreSqlPort).ToString(
+            System.Globalization.CultureInfo.InvariantCulture);
 
     private async Task<NpgsqlConnection> OpenAdminAsync()
     {

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Npgsql;
 
 namespace Ubisum.Kernel.Storage;
@@ -16,8 +17,27 @@ public sealed class CapabilityDataSources(NpgsqlDataSource dataSource) : IAsyncD
     /// <summary>What keeps a session: Wolverine's background agents.</summary>
     public NpgsqlDataSource Direct => dataSource;
 
-    public static CapabilityDataSources Create(CapabilityDatabase database) =>
-        new(NpgsqlDataSource.Create(DataSourcePlan.ConnectionString(database)));
+    /// <summary>
+    /// The data source in the section's mode (5.7): the configured password, or the Entra token of the capability's
+    /// identity taken at each opening.
+    /// </summary>
+    public static CapabilityDataSources Create(CapabilityDatabase database, IDatabaseCredentials credentials)
+    {
+        var builder = new NpgsqlDataSourceBuilder(DataSourcePlan.ConnectionString(database));
+        return new(SignedIn(builder, database, credentials).Build());
+    }
 
     public ValueTask DisposeAsync() => dataSource.DisposeAsync();
+
+    private static NpgsqlDataSourceBuilder SignedIn(
+        NpgsqlDataSourceBuilder builder,
+        CapabilityDatabase database,
+        IDatabaseCredentials credentials) =>
+        database.Authentication switch
+        {
+            DatabaseAuthenticationMode.Password => builder,
+            DatabaseAuthenticationMode.EntraToken =>
+                new EntraTokenPassword(credentials.For(database.ClientId!)).ProvideTo(builder),
+            _ => throw new UnreachableException(),
+        };
 }

@@ -1,10 +1,12 @@
+using Azure.Core;
 using Marten;
 using Microsoft.Extensions.DependencyInjection;
+using Moq;
 using Npgsql;
 
 namespace Ubisum.Kernel.Storage.Tests;
 
-/// <summary>A capability's store under its marker, on PostgreSQL 18 (Kernel spec 5.6, item 1).</summary>
+/// <summary>A capability's store under its marker, on PostgreSQL 18 (Kernel spec 5.6, item 1; 5.7).</summary>
 public sealed class StorageServiceCollectionExtensionsTests(PostgreSqlServer server)
 {
     [Fact]
@@ -71,13 +73,66 @@ public sealed class StorageServiceCollectionExtensionsTests(PostgreSqlServer ser
     }
 
     [Fact]
-    public void The_Entra_token_is_refused_at_registration_until_it_is_supported()
+    public async Task The_EntraToken_mode_signs_in_with_the_identitys_token()
     {
-        var refused = Assert.Throws<InvalidDatabaseSettingsException>(
-            () => new ServiceCollection().AddCapabilityStore<IFirstStore>(
-                Sections.Of(("Server", "pg"), ("ClientId", "c-1"))));
+        await server.CreateCapabilityAsync<IEntraStore>();
+        await CreateNotesTableAsync<IEntraStore>();
+        var credential = TokenCredentialGiving(PostgreSqlServer.Password);
+        var credentials = new Mock<IDatabaseCredentials>();
+        credentials.Setup(c => c.For("c-entra")).Returns(credential.Object);
+        await using var provider = new ServiceCollection()
+            .AddSingleton(credentials.Object)
+            .AddCapabilityStore<IEntraStore>(server.EntraSection("c-entra"))
+            .BuildServiceProvider();
+        var note = new Note(Guid.NewGuid(), "signed in by a token");
 
-        Assert.Contains("not supported yet", refused.Message, StringComparison.Ordinal);
+        await using (var session = provider.GetRequiredService<IEntraStore>().LightweightSession())
+        {
+            session.Store(note);
+            await session.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(note, await LoadAsync(provider.GetRequiredService<IEntraStore>(), note.Id));
+        credential.Verify(
+            c => c.GetTokenAsync(
+                It.Is<TokenRequestContext>(request => request.Scopes.Single() == DataSourcePlan.EntraTokenScope),
+                It.IsAny<CancellationToken>()),
+            Times.AtLeastOnce);
+    }
+
+    [Fact]
+    public async Task The_credentials_are_the_managed_identities_by_default()
+    {
+        await using var provider = new ServiceCollection()
+            .AddCapabilityStore<IFirstStore>(Sections.WithPassword())
+            .BuildServiceProvider();
+
+        Assert.IsType<ManagedIdentityCredentials>(provider.GetRequiredService<IDatabaseCredentials>());
+    }
+
+    [Fact]
+    public async Task Registered_credentials_are_kept()
+    {
+        var credentials = Mock.Of<IDatabaseCredentials>();
+        await using var provider = new ServiceCollection()
+            .AddSingleton(credentials)
+            .AddCapabilityStore<IFirstStore>(Sections.WithPassword())
+            .BuildServiceProvider();
+
+        Assert.Same(credentials, provider.GetRequiredService<IDatabaseCredentials>());
+    }
+
+    private static Mock<TokenCredential> TokenCredentialGiving(string token)
+    {
+        var credential = new Mock<TokenCredential>();
+        var accessToken = new AccessToken(token, DateTimeOffset.UtcNow.AddHours(1));
+        credential
+            .Setup(c => c.GetTokenAsync(It.IsAny<TokenRequestContext>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(accessToken);
+        credential
+            .Setup(c => c.GetToken(It.IsAny<TokenRequestContext>(), It.IsAny<CancellationToken>()))
+            .Returns(accessToken);
+        return credential;
     }
 
     /// <summary>The test's stand-in for the start's migration (plan row 1.12): the table made as the database's owner.</summary>

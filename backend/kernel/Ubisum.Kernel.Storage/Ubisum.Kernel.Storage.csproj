@@ -1,15 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- A capability's storage (Kernel spec 5): its Marten store and its data source. Its first version (plan row 1.8a)
-       holds the store's marker, the capability's database section, its data source and the store's registration; the
-       Entra token comes in 1.8b, the unit of work in 1.9. The role's and the database's names come from
-       Ubisum.Kernel.Lease (PgRole, Kernel spec 5.7). -->
+  <!-- A capability's storage (Kernel spec 5): its Marten store and its data source. 0.1 (plan row 1.8a) holds the
+       store's marker, the capability's database section, its data source and the store's registration; 0.2 (1.8b) the
+       Entra token; the unit of work comes in 1.9. The role's and the database's names come from Ubisum.Kernel.Lease
+       (PgRole, Kernel spec 5.7). -->
   <PropertyGroup>
     <Description>The Kernel's storage: a capability's Marten store, its marker and its data source.</Description>
-    <KernelFirstRelease>true</KernelFirstRelease>
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Azure.Identity" />
     <PackageReference Include="Marten" />
     <PackageReference Include="Npgsql" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />

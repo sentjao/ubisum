@@ -24,16 +24,13 @@ public sealed class DataSourcePlanTests
     }
 
     [Fact]
-    public void The_password_mode_is_supported()
-    {
-        Assert.Null(DataSourcePlan.FindUnsupported(DatabaseSettings.Read("incident", Sections.WithPassword())));
-    }
-
-    [Fact]
-    public void The_Entra_token_is_not_supported_yet()
+    public void In_the_EntraToken_mode_the_string_has_no_password()
     {
         var database = DatabaseSettings.Read("incident", Sections.Of(("Server", "pg"), ("ClientId", "c-1")));
 
-        Assert.Contains("not supported yet", DataSourcePlan.FindUnsupported(database), StringComparison.Ordinal);
+        var connection = new NpgsqlConnectionStringBuilder(DataSourcePlan.ConnectionString(database));
+
+        Assert.Null(connection.Password);
+        Assert.Equal("id_incident", connection.Username);
     }
 }
