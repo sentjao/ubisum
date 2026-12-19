@@ -9,7 +9,7 @@ namespace Ubisum.Kernel.Diagnostics.Tests;
 
 /// <summary>OpenTelemetry's registration (Kernel spec 8.2, 8.3).</summary>
 [Collection(TelemetryCollection.Name)]
-public sealed class KernelTelemetryRegistrationTests
+public sealed class KernelTelemetryExtensionsTests
 {
     private static IHost Host(params (string Key, string Value)[] settings)
     {

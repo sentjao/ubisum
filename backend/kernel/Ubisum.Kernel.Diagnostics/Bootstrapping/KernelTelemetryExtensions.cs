@@ -12,7 +12,7 @@ namespace Ubisum.Kernel.Diagnostics;
 /// OpenTelemetry's registration for a host (Kernel spec 8): a package's registration method, 1.7's composition-root
 /// exception. The host adds its libraries' instrumentation itself (ASP.NET Core, HttpClient, Orleans, Wolverine).
 /// </summary>
-public static class KernelTelemetryRegistration
+public static class KernelTelemetryExtensions
 {
     /// <summary>The OTLP exporter's address; Aspire sets it. Without it nothing is exported.</summary>
     public const string OtlpEndpointSetting = "OTEL_EXPORTER_OTLP_ENDPOINT";
