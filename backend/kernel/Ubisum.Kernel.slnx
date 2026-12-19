@@ -5,6 +5,7 @@
   <Project Path="Ubisum.Kernel.Annotations/Ubisum.Kernel.Annotations.csproj" />
   <Project Path="Ubisum.Kernel.Diagnostics.Tests/Ubisum.Kernel.Diagnostics.Tests.csproj" />
   <Project Path="Ubisum.Kernel.Diagnostics/Ubisum.Kernel.Diagnostics.csproj" />
+  <Project Path="Ubisum.Kernel.Hosting.Tests/Ubisum.Kernel.Hosting.Tests.csproj" />
   <Project Path="Ubisum.Kernel.Hosting/Ubisum.Kernel.Hosting.csproj" />
   <Project Path="Ubisum.Kernel.Lease.Tests/Ubisum.Kernel.Lease.Tests.csproj" />
   <Project Path="Ubisum.Kernel.Lease/Ubisum.Kernel.Lease.csproj" />
