@@ -24,12 +24,12 @@ public sealed class CapabilityDatabase
     /// </summary>
     public required int Port { get; init; }
 
-    public required DatabaseAuthentication Authentication { get; init; }
+    public required DatabaseAuthenticationMode Authentication { get; init; }
 
-    /// <summary>The identity's client id, for <see cref="DatabaseAuthentication.EntraToken"/>; otherwise null.</summary>
+    /// <summary>The identity's client id, for <see cref="DatabaseAuthenticationMode.EntraToken"/>; otherwise null.</summary>
     public string? ClientId { get; init; }
 
-    /// <summary>The password, for <see cref="DatabaseAuthentication.Password"/>; otherwise null.</summary>
+    /// <summary>The password, for <see cref="DatabaseAuthenticationMode.Password"/>; otherwise null.</summary>
     public string? Password { get; init; }
 
     /// <summary>The capability's database: <c>ubisum_&lt;capability&gt;</c>, <c>-</c> written <c>_</c> (5.7).</summary>

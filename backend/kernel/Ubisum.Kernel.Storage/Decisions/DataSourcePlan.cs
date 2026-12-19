@@ -29,7 +29,7 @@ public static class DataSourcePlan
     public static string? FindUnsupported(CapabilityDatabase database) =>
         database.Authentication switch
         {
-            DatabaseAuthentication.Password => null,
+            DatabaseAuthenticationMode.Password => null,
             _ => $"The authentication mode in {database.Path} is {database.Authentication}: not supported yet " +
                  "(plan row 1.8b, the Entra token)",
         };

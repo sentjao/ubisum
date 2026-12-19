@@ -5,7 +5,7 @@ namespace Ubisum.Kernel.Storage;
 /// 19.12). Named in the capability's database section as <c>Authentication</c>; an absent value is
 /// <see cref="EntraToken"/>.
 /// </summary>
-public enum DatabaseAuthentication
+public enum DatabaseAuthenticationMode
 {
     /// <summary>
     /// The identity's Entra token (<c>ClientId</c>): every Azure environment — dev, integration, prod. The default.
