@@ -13,29 +13,25 @@ public sealed class DatabaseSettingsTests
     }
 
     [Fact]
-    public void The_names_follow_the_capability_and_the_ports_default_to_PostgreSQLs()
+    public void The_names_follow_the_capability_and_the_port_defaults_to_PostgreSQLs()
     {
         var database = DatabaseSettings.Read("device-telemetry", Sections.WithPassword("pg.example"));
 
         Assert.Equal("pg.example", database.Server);
-        Assert.Equal(5432, database.PooledPort);
-        Assert.Equal(5432, database.DirectPort);
+        Assert.Equal(5432, database.Port);
         Assert.Equal("ubisum_device_telemetry", database.DatabaseName);
         Assert.Equal("id_device_telemetry", database.RuntimeRole.Name);
         Assert.Equal(Sections.Path, database.Path);
     }
 
     [Fact]
-    public void The_ports_are_read()
+    public void The_port_is_read()
     {
         var database = DatabaseSettings.Read(
             "incident",
-            Sections.Of(
-                ("Server", "pg"), ("PooledPort", "6432"), ("DirectPort", "5432"),
-                ("Authentication", "Password"), ("Password", "secret")));
+            Sections.Of(("Server", "pg"), ("Port", "55432"), ("Authentication", "Password"), ("Password", "secret")));
 
-        Assert.Equal(6432, database.PooledPort);
-        Assert.Equal(5432, database.DirectPort);
+        Assert.Equal(55432, database.Port);
     }
 
     [Theory]
@@ -102,9 +98,9 @@ public sealed class DatabaseSettingsTests
     [InlineData("-1")]
     public void A_port_out_of_range_is_refused(string port)
     {
-        var refused = Refused(("Server", "pg"), ("PooledPort", port), ("Authentication", "Password"), ("Password", "s"));
+        var refused = Refused(("Server", "pg"), ("Port", port), ("Authentication", "Password"), ("Password", "s"));
 
-        Assert.Contains($"{Sections.Path}:PooledPort is \"{port}\"", refused);
+        Assert.Contains($"{Sections.Path}:Port is \"{port}\"", refused);
     }
 
     [Fact]

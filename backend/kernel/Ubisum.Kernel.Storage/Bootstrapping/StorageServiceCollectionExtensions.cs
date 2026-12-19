@@ -10,24 +10,22 @@ namespace Ubisum.Kernel.Storage;
 /// capability's pooled data source, its automatic migrations off (11.1, rule 2). Called by <c>AddCapability</c>
 /// (plan row 1.11) with the marker the capability's class names.
 /// </summary>
-public static class CapabilityStoreRegistration
+public static class StorageServiceCollectionExtensions
 {
     /// <summary>
     /// The section is read here, at registration, so a section that cannot be used refuses the start before anything
-    /// runs. A marker registered twice — two capabilities naming one marker — is refused too.
+    /// runs. A marker registered twice is refused too.
     /// </summary>
-    /// <typeparam name="TStore">The capability's own marker: <c>IIncidentStore : ICapabilityStore</c>.</typeparam>
+    /// <typeparam name="TStore">The capability's own marker, which names its capability: <c>IIncidentStore</c>.</typeparam>
     /// <param name="services">The host's services.</param>
-    /// <param name="capability">The capability's name as in its IDs (2.5).</param>
     /// <param name="section">The capability's database section.</param>
     public static IServiceCollection AddCapabilityStore<TStore>(
         this IServiceCollection services,
-        string capability,
         IConfigurationSection section)
         where TStore : class, ICapabilityStore
     {
         ArgumentNullException.ThrowIfNull(services);
-        var database = DatabaseSettings.Read(capability, section);
+        var database = DatabaseSettings.Read(TStore.Capability, section);
         ThrowIfUnsupported(database);
         ThrowIfRegistered<TStore>(services);
 

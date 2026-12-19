@@ -3,40 +3,21 @@ using Npgsql;
 namespace Ubisum.Kernel.Storage;
 
 /// <summary>
-/// A capability's data sources on its runtime role (Kernel spec 5.11): one, or a pooled and a direct one. Built once per
-/// capability and disposed with the host's services, which closes their pools. <see cref="Direct"/> is
-/// <see cref="Pooled"/> when the ports are equal (the POC).
+/// A capability's data source on its runtime role (Kernel spec 5.11), under two names. A consumer takes
+/// <see cref="Pooled"/> for work that fits one transaction and <see cref="Direct"/> for what keeps a session. In the
+/// POC both are the one data source; the pilot builds the second (the author, 19.12). Built once per capability and
+/// disposed with the host's services, which closes its pool.
 /// </summary>
-public sealed class CapabilityDataSources : IAsyncDisposable
+public sealed class CapabilityDataSources(NpgsqlDataSource dataSource) : IAsyncDisposable
 {
-    private CapabilityDataSources(NpgsqlDataSource pooled, NpgsqlDataSource direct)
-    {
-        Pooled = pooled;
-        Direct = direct;
-    }
-
-    /// <summary>The units of work and the reads (and, in the POC, everything else).</summary>
-    public NpgsqlDataSource Pooled { get; }
+    /// <summary>The units of work and the reads.</summary>
+    public NpgsqlDataSource Pooled => dataSource;
 
     /// <summary>What keeps a session: Wolverine's background agents.</summary>
-    public NpgsqlDataSource Direct { get; }
+    public NpgsqlDataSource Direct => dataSource;
 
-    public static CapabilityDataSources Create(CapabilityDatabase database)
-    {
-        var pooled = NpgsqlDataSource.Create(DataSourcePlan.PooledConnectionString(database));
-        return DataSourcePlan.LayoutOf(database) switch
-        {
-            DataSourceLayout.One => new CapabilityDataSources(pooled, pooled),
-            _ => new CapabilityDataSources(pooled, NpgsqlDataSource.Create(DataSourcePlan.DirectConnectionString(database))),
-        };
-    }
+    public static CapabilityDataSources Create(CapabilityDatabase database) =>
+        new(NpgsqlDataSource.Create(DataSourcePlan.ConnectionString(database)));
 
-    public async ValueTask DisposeAsync()
-    {
-        await Pooled.DisposeAsync();
-        if (!ReferenceEquals(Direct, Pooled))
-        {
-            await Direct.DisposeAsync();
-        }
-    }
+    public ValueTask DisposeAsync() => dataSource.DisposeAsync();
 }

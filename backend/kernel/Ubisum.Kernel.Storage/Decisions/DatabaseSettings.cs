@@ -4,8 +4,9 @@ using Microsoft.Extensions.Configuration;
 namespace Ubisum.Kernel.Storage;
 
 /// <summary>
-/// Reads a capability's database section (Kernel spec 5.6 item 5, 5.7, 5.11). Pure: it reads the section's values and
-/// opens nothing. A section that cannot be used refuses the start with its path (the author, 19.12):
+/// Reads a capability's database section (Kernel spec 5.6 item 5, 5.7, 5.11): <c>Server</c>, <c>Port</c> (5432 by
+/// default), <c>Authentication</c> and its credential. Pure: it reads the
+/// section's values and opens nothing. A section that cannot be used refuses the start with its path (the author, 19.12):
 /// <list type="table">
 /// <listheader><term><c>Authentication</c></term><description>Requires; refused when</description></listheader>
 /// <item><term>absent or <c>EntraToken</c></term><description><c>ClientId</c>; it is missing, or a <c>Password</c> is set (never silently ignored)</description></item>
@@ -14,7 +15,7 @@ namespace Ubisum.Kernel.Storage;
 /// </summary>
 public static class DatabaseSettings
 {
-    /// <summary>PostgreSQL's port, past PgBouncer; the default of both ports (5.11).</summary>
+    /// <summary>PostgreSQL's port: the default (5.11).</summary>
     public const int PostgreSqlPort = 5432;
 
     /// <param name="capability">The capability's name as in its IDs (2.5).</param>
@@ -28,8 +29,7 @@ public static class DatabaseSettings
             Capability = capability,
             Path = section.Path,
             Server = Required(section, "Server"),
-            PooledPort = ReadPort(section, "PooledPort"),
-            DirectPort = ReadPort(section, "DirectPort"),
+            Port = ReadPort(section, "Port"),
             Authentication = authentication,
             ClientId = Value(section, "ClientId"),
             Password = Value(section, "Password"),
