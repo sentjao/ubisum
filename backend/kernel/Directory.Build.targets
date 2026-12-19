@@ -5,7 +5,9 @@
        the rest is decided here, the same by hand and in CI:
        - no baseline: the package is only checked against itself;
        - the baseline's major.minor equals version.json's: the strict mode, so a patch adds no public API (CP0002);
-       - a raised minor: the ordinary check, additions allowed, a break refused;
+       - a raised minor: the ordinary check, additions allowed; a break is refused unless the package's
+         CompatibilitySuppressions.xml lists it, which only below 1.0 and on the author's word (Wire 0.7, Storage 0.2,
+         Diagnostics 0.2), the file made and deleted as for a major;
        - a raised major: the ordinary check too, so each break is listed in the package's CompatibilitySuppressions.xml,
          generated before the push (dotnet pack <package> -p:KernelBaselineVersion=<the feed's latest>
          -p:ApiCompatGenerateSuppressionFile=true) and committed with the break; after the major is published the SDK
