@@ -23,7 +23,7 @@ public interface IEntraStore : ICapabilityStore
     static string ICapabilityStore.Capability => "entra-one";
 }
 
-/// <summary>The unit of work's capability, shared by <c>UnitOfWorksTests</c> (Kernel spec 5.2).</summary>
+/// <summary>The unit of work's capability, shared by <c>UnitOfWorkExecutorTests</c> (Kernel spec 5.2).</summary>
 public interface IWorkStore : ICapabilityStore
 {
     static string ICapabilityStore.Capability => "work-one";
