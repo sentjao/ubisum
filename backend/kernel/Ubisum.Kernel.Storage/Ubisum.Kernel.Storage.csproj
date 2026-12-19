@@ -2,7 +2,8 @@
 
   <!-- A capability's storage (Kernel spec 5): its Marten store and its data source. 0.1 (plan row 1.8a) holds the
        store's marker, the capability's database section, its data source and the store's registration; 0.2 (1.8b) the
-       Entra token; 0.3 (1.9) the unit of work. The role's and the database's names come from Ubisum.Kernel.Lease
+       Entra token; 0.3 (1.9) the unit of work; 0.4 (1.10) the processed table. The role's and the database's names
+       come from Ubisum.Kernel.Lease
        (PgRole, Kernel spec 5.7); the input's Message<T> from Ubisum.Kernel (2.1). -->
   <PropertyGroup>
     <Description>The Kernel's storage: a capability's Marten store, its marker, its data source and its unit of work.</Description>
