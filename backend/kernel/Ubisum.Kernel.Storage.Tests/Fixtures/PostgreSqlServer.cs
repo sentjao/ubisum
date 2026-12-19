@@ -54,8 +54,9 @@ public sealed class PostgreSqlServer : IAsyncLifetime
             .Value;
 
     /// <summary>
-    /// The test's stand-in for the start's migration (plan row 1.12): the tables <paramref name="tables"/> declares,
-    /// made as the database's owner.
+    /// The test's stand-in for the start's migration (plan row 1.12): the tables <paramref name="tables"/> declares
+    /// and the Kernel's own (the processed table, Kernel spec 4.5), as the capability's store declares them, made as
+    /// the database's owner.
     /// </summary>
     public async Task CreateTablesAsync<TStore>(Action<StoreOptions> tables)
         where TStore : ICapabilityStore
@@ -64,6 +65,7 @@ public sealed class PostgreSqlServer : IAsyncLifetime
         using var store = DocumentStore.For(options =>
         {
             options.Connection(DataSourcePlan.ConnectionString(database));
+            ProcessedTable.DeclareIn(options);
             tables(options);
         });
         await store.Storage.ApplyAllConfiguredChangesToDatabaseAsync();
