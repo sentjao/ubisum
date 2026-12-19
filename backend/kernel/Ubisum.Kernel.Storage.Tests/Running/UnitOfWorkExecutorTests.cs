@@ -12,17 +12,17 @@ namespace Ubisum.Kernel.Storage.Tests;
 /// The unit of work on PostgreSQL 18 (Kernel spec 5.2, 4.3 step 7): one <c>ExecuteAsync</c> begins, runs the work,
 /// commits once and returns the outcome; real refusals and real conflicts as Marten 9.64.1 throws them.
 /// </summary>
-public sealed class UnitOfWorksTests(PostgreSqlServer server) : IAsyncLifetime
+public sealed class UnitOfWorkExecutorTests(PostgreSqlServer server) : IAsyncLifetime
 {
     private static readonly Guid DeviceId = new("3f2a9c1e-7b4d-4e8a-9c21-5d6f0a1b2c3d");
 
-    private readonly ListLogger<UnitOfWorks<IWorkStore>> _log = new();
+    private readonly ListLogger<UnitOfWorkExecutor<IWorkStore>> _log = new();
 
     private ServiceProvider _provider = null!;
 
-    private CancellationToken Budget => TestContext.Current.CancellationToken;
+    private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
-    private UnitOfWorks<IWorkStore> UnitOfWorks => _provider.GetRequiredService<UnitOfWorks<IWorkStore>>();
+    private UnitOfWorkExecutor<IWorkStore> Executor => _provider.GetRequiredService<UnitOfWorkExecutor<IWorkStore>>();
 
     public async ValueTask InitializeAsync()
     {
@@ -33,7 +33,7 @@ public sealed class UnitOfWorksTests(PostgreSqlServer server) : IAsyncLifetime
             options.Storage.ExtendedSchemaObjects.Add(KeysTable());
         });
         _provider = new ServiceCollection()
-            .AddSingleton<ILogger<UnitOfWorks<IWorkStore>>>(_log)
+            .AddSingleton<ILogger<UnitOfWorkExecutor<IWorkStore>>>(_log)
             .AddCapabilityStore<IWorkStore>(server.Section())
             .BuildServiceProvider();
     }
@@ -45,7 +45,7 @@ public sealed class UnitOfWorksTests(PostgreSqlServer server) : IAsyncLifetime
     {
         var note = new Note(Guid.NewGuid(), "committed");
 
-        var outcome = await UnitOfWorks.ExecuteAsync(Input(), Store(note), Budget);
+        var outcome = await Executor.ExecuteAsync(Input(), Store(note), CancellationToken);
 
         Assert.IsType<CommitOutcome.Committed>(outcome);
         Assert.Equal(note, await LoadAsync(note.Id));
@@ -59,7 +59,7 @@ public sealed class UnitOfWorksTests(PostgreSqlServer server) : IAsyncLifetime
     {
         var note = new Note(Guid.NewGuid(), "a job's");
 
-        var outcome = await UnitOfWorks.ExecuteAsync("retention", "notes", Store(note), Budget);
+        var outcome = await Executor.ExecuteAsync("retention", "notes", Store(note), CancellationToken);
 
         Assert.IsType<CommitOutcome.Committed>(outcome);
         Assert.Equal(note, await LoadAsync(note.Id));
@@ -72,14 +72,14 @@ public sealed class UnitOfWorksTests(PostgreSqlServer server) : IAsyncLifetime
         var note = new Note(Guid.NewGuid(), "never written");
         var bug = new InvalidOperationException("a bug in the decision");
 
-        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => UnitOfWorks.ExecuteAsync(
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => Executor.ExecuteAsync(
             Input(),
             (unitOfWork, _) =>
             {
                 unitOfWork.Session.Store(note);
                 throw bug;
             },
-            Budget));
+            CancellationToken));
 
         Assert.Same(bug, thrown);
         Assert.Null(await LoadAsync(note.Id));
@@ -92,30 +92,30 @@ public sealed class UnitOfWorksTests(PostgreSqlServer server) : IAsyncLifetime
         var note = new Note(Guid.NewGuid(), "outer");
         var inner = Input();
 
-        var nested = await Assert.ThrowsAsync<NestedUnitOfWorkException>(() => UnitOfWorks.ExecuteAsync(
+        var nested = await Assert.ThrowsAsync<NestedUnitOfWorkException>(() => Executor.ExecuteAsync(
             "timer-sweep",
             "due fires",
-            async (unitOfWork, budget) =>
+            async (unitOfWork, cancellationToken) =>
             {
                 unitOfWork.Session.Store(note);
-                await UnitOfWorks.ExecuteAsync(inner, Store(new Note(Guid.NewGuid(), "inner")), budget);
+                await Executor.ExecuteAsync(inner, Store(new Note(Guid.NewGuid(), "inner")), cancellationToken);
             },
-            Budget));
+            CancellationToken));
 
         Assert.Equal("job timer-sweep on due fires", nested.Outer);
         Assert.Equal($"input Ubisum.Kernel.Storage.Tests.Note {inner.Id}", nested.Inner);
         Assert.Null(await LoadAsync(note.Id));
         Assert.IsType<CommitOutcome.Committed>(
-            await UnitOfWorks.ExecuteAsync(Input(), Store(new Note(Guid.NewGuid(), "after")), Budget));
+            await Executor.ExecuteAsync(Input(), Store(new Note(Guid.NewGuid(), "after")), CancellationToken));
     }
 
     [Fact]
     public async Task A_document_inserted_twice_is_a_version_conflict_found_by_Marten_itself()
     {
         var note = new Note(Guid.NewGuid(), "inserted twice");
-        await UnitOfWorks.ExecuteAsync(Input(), Insert(note), Budget);
+        await Executor.ExecuteAsync(Input(), Insert(note), CancellationToken);
 
-        var outcome = await UnitOfWorks.ExecuteAsync(Input(), Insert(note with { Text = "the twin" }), Budget);
+        var outcome = await Executor.ExecuteAsync(Input(), Insert(note with { Text = "the twin" }), CancellationToken);
 
         var conflict = Assert.IsType<CommitOutcome.VersionConflict>(outcome);
         Assert.IsType<DocumentAlreadyExistsException>(conflict.Exception);
@@ -126,9 +126,10 @@ public sealed class UnitOfWorksTests(PostgreSqlServer server) : IAsyncLifetime
     public async Task A_real_unique_violation_is_refused_with_the_server_s_refusal()
     {
         var key = Guid.NewGuid().ToString();
-        await UnitOfWorks.ExecuteAsync(Input(), Sql("insert into work_keys (key) values (?)", key), Budget);
+        var insert = Sql("insert into work_keys (key) values (?)", key);
+        await Executor.ExecuteAsync(Input(), insert, CancellationToken);
 
-        var outcome = await UnitOfWorks.ExecuteAsync(Input(), Sql("insert into work_keys (key) values (?)", key), Budget);
+        var outcome = await Executor.ExecuteAsync(Input(), insert, CancellationToken);
 
         var refused = Assert.IsType<CommitOutcome.Refused>(outcome);
         Assert.Equal(PostgresErrorCodes.UniqueViolation, refused.Server.SqlState);
@@ -142,16 +143,16 @@ public sealed class UnitOfWorksTests(PostgreSqlServer server) : IAsyncLifetime
     public async Task A_real_version_conflict_on_a_stream_is_a_version_conflict()
     {
         var stream = Guid.NewGuid();
-        await UnitOfWorks.ExecuteAsync(Input(), Start(stream), Budget);
+        await Executor.ExecuteAsync(Input(), Start(stream), CancellationToken);
 
-        var outcome = await UnitOfWorks.ExecuteAsync(
+        var outcome = await Executor.ExecuteAsync(
             Input(),
             (unitOfWork, _) =>
             {
                 unitOfWork.Session.Events.Append(stream, 5, new NoteWritten("on a stale version"));
                 return Task.CompletedTask;
             },
-            Budget);
+            CancellationToken);
 
         Assert.IsType<CommitOutcome.VersionConflict>(outcome);
         Assert.Equal(1, (await StreamStateAsync(stream))!.Version);
@@ -162,9 +163,9 @@ public sealed class UnitOfWorksTests(PostgreSqlServer server) : IAsyncLifetime
     public async Task A_stream_started_twice_is_a_version_conflict()
     {
         var stream = Guid.NewGuid();
-        await UnitOfWorks.ExecuteAsync(Input(), Start(stream), Budget);
+        await Executor.ExecuteAsync(Input(), Start(stream), CancellationToken);
 
-        var outcome = await UnitOfWorks.ExecuteAsync(Input(), Start(stream), Budget);
+        var outcome = await Executor.ExecuteAsync(Input(), Start(stream), CancellationToken);
 
         Assert.IsType<CommitOutcome.VersionConflict>(outcome);
     }
@@ -173,18 +174,18 @@ public sealed class UnitOfWorksTests(PostgreSqlServer server) : IAsyncLifetime
     public async Task A_budget_cancelled_at_the_commit_is_unknown_never_assumed_rolled_back()
     {
         var note = new Note(Guid.NewGuid(), "cancelled");
-        using var budget = new CancellationTokenSource();
-        await budget.CancelAsync();
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
 
-        var outcome = await UnitOfWorks.ExecuteAsync(Input(), Store(note), budget.Token);
+        var outcome = await Executor.ExecuteAsync(Input(), Store(note), cancellation.Token);
 
         Assert.IsType<CommitOutcome.Unknown>(outcome);
         Assert.Equal((LogLevel.Warning, 4203), (_log.Lines[^1].Level, _log.Lines[^1].EventId));
     }
 
     [Fact]
-    public void The_unit_of_works_are_registered_with_the_store() =>
-        Assert.Same(UnitOfWorks, _provider.GetRequiredService<UnitOfWorks<IWorkStore>>());
+    public void The_executor_is_registered_with_the_store() =>
+        Assert.Same(Executor, _provider.GetRequiredService<UnitOfWorkExecutor<IWorkStore>>());
 
     private static Message<Note> Input()
     {
@@ -231,12 +232,12 @@ public sealed class UnitOfWorksTests(PostgreSqlServer server) : IAsyncLifetime
     private async Task<Note?> LoadAsync(Guid id)
     {
         await using var session = _provider.GetRequiredService<IWorkStore>().QuerySession();
-        return await session.LoadAsync<Note>(id, Budget);
+        return await session.LoadAsync<Note>(id, CancellationToken);
     }
 
     private async Task<JasperFx.Events.StreamState?> StreamStateAsync(Guid stream)
     {
         await using var session = _provider.GetRequiredService<IWorkStore>().QuerySession();
-        return await session.Events.FetchStreamStateAsync(stream, Budget);
+        return await session.Events.FetchStreamStateAsync(stream, CancellationToken);
     }
 }

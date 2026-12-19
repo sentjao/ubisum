@@ -11,7 +11,7 @@ namespace Ubisum.Kernel.Storage.Tests;
 /// <summary>
 /// The commit's outcome from what Marten threw (Kernel spec 4.3 step 7; the author, 19.12): the known list explicit
 /// and narrow, everything else unknown. The exceptions are built as Marten 9.64.1 builds them; the integration tests
-/// (<c>UnitOfWorksTests</c>) meet the real ones.
+/// (<c>UnitOfWorkExecutorTests</c>) meet the real ones.
 /// </summary>
 public sealed class CommitClassificationTests
 {

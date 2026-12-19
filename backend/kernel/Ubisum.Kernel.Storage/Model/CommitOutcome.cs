@@ -4,7 +4,7 @@ namespace Ubisum.Kernel.Storage;
 
 /// <summary>
 /// What a unit of work's one commit came to (Kernel spec 5.2 item 9, 4.3 step 7; the author, 19.12): returned by
-/// <c>UnitOfWorks.ExecuteAsync</c>, never thrown. The set is closed: the constructor is private, so only the four
+/// <c>UnitOfWorkExecutor.ExecuteAsync</c>, never thrown. The set is closed: the constructor is private, so only the four
 /// nested cases derive. The owner switches over them with a <c>default</c> that throws
 /// <see cref="System.Diagnostics.UnreachableException"/>, as over an enum.
 /// </summary>
