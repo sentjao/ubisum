@@ -18,8 +18,9 @@ public static class CapabilityHostingExtensions
 {
     /// <summary>
     /// Makes the capability, which only declares, and registers its store from its database section
-    /// (<c>Capabilities:&lt;key&gt;:Database</c>), itself as a singleton <see cref="Capability"/>, and its lease and start's
-    /// migration — the DDL identity's credential from the section's <c>Ddl</c> (1.12b, the author, 20.12). The
+    /// (<c>Capabilities:&lt;key&gt;:Database</c>), itself as a singleton <see cref="Capability"/>, and its lease, start's
+    /// migration and post-lease steps — the DDL identity's credential from the section's <c>Ddl</c> (1.12b, the author,
+    /// 20.12); its steps found by its type (1.12c). The
     /// first capability also registers the host's one lease service and reads the process's generation from the
     /// host's configuration (Kernel spec 4.11; the author, 19.12). Everything is refused here, at registration, before
     /// anything is added or runs: the same capability added twice and two capabilities of one name by
@@ -43,7 +44,10 @@ public static class CapabilityHostingExtensions
         var ddl = DdlSettings.Read(database, section);
         capability.AddStore(builder.Services, section);
         builder.Services.AddSingleton<Capability>(capability);
-        builder.Services.AddSingleton(services => new LeasedCapability(capability.Name, database, ddl, capability.StoreIn(services)));
+        builder.Services.AddSingleton(services => new LeasedCapability<TCapability>(capability.Name, database, ddl, capability.StoreIn(services)));
+        builder.Services.AddSingleton(services => new HostedCapability(
+            services.GetRequiredService<LeasedCapability<TCapability>>(),
+            services.GetRequiredService<IExclusiveMigrationSteps<TCapability>>()));
         AddLeasesOnce(builder.Services, process);
         return builder;
     }
@@ -77,13 +81,14 @@ public static class CapabilityHostingExtensions
     private static uint DrawStartNumber() => (uint)Random.Shared.NextInt64(1L << 32);
 
     /// <summary>
-    /// The host's one lease service over every capability; added again, nothing changes. A host may register its
-    /// own <see cref="IExclusiveMigrationSteps"/> first — a test's.
+    /// The host's one lease service over every capability, and every capability's post-lease steps by one open-generic
+    /// registration; added again, nothing changes. A test registers one capability's own steps by a closed
+    /// <see cref="IExclusiveMigrationSteps{TCapability}"/>, before or after: it wins over the open generic.
     /// </summary>
     private static void AddLeasesOnce(IServiceCollection services, HostProcess process)
     {
         services.TryAddSingleton(process);
-        services.TryAddSingleton<IExclusiveMigrationSteps, ExclusiveMigrationSteps>();
+        services.TryAddSingleton(typeof(IExclusiveMigrationSteps<>), typeof(ExclusiveMigrationSteps<>));
         services.AddHostedService<CapabilityLeases>();
     }
 }

@@ -6,7 +6,7 @@ namespace Ubisum.Kernel.Hosting;
 /// <summary>
 /// The host's log lines, source-generated (Kernel spec 8.1 item 2), as the lease's <c>LeaseLog</c> (4100–4199) and
 /// Storage's <c>StorageLog</c> (4200–4299): each event its own method and <c>EventId</c> in 4300–4399 — 4300s the start
-/// step, 4310s the lease's task, 4320s the start's migration. A method's name ends with its level. Each line names its capability: the lease's own
+/// step, 4310s the lease's task, 4320s the start's migration, 4330s post-lease step 0. A method's name ends with its level. Each line names its capability: the lease's own
 /// lines do not.
 /// </summary>
 internal static partial class HostingLog
@@ -82,8 +82,30 @@ internal static partial class HostingLog
         Message = "{Capability}: {Object}: {What}: skipped")]
     public static partial void DifferenceSkippedInfo(this ILogger log, string capability, string @object, string what);
 
-    /// <summary>One change the start's migration applied, after its commit.</summary>
+    /// <summary>One change a migration applied — at start or in step 0 — after its commit.</summary>
     [LoggerMessage(EventId = 4326, Level = LogLevel.Debug,
         Message = "{Capability}: {Object}: {What}: applied")]
     public static partial void ChangeAppliedDebug(this ILogger log, string capability, string @object, string what);
+
+    /// <summary>Post-lease step 0 applied its changes in one transaction (4.11, the handover, step 5; plan row 1.12c).</summary>
+    [LoggerMessage(EventId = 4330, Level = LogLevel.Information,
+        Message = "{Capability}: step 0: {Count} changes")]
+    public static partial void StepZeroAppliedInfo(this ILogger log, string capability, int count);
+
+    /// <summary>Post-lease step 0 found nothing to apply (only the default privileges, set again).</summary>
+    [LoggerMessage(EventId = 4331, Level = LogLevel.Information,
+        Message = "{Capability}: step 0: no changes")]
+    public static partial void StepZeroNoChangesInfo(this ILogger log, string capability);
+
+    /// <summary>A transient failure of step 0: the whole step runs again after the pause (row 1.12c, point 3).</summary>
+    [LoggerMessage(EventId = 4332, Level = LogLevel.Warning,
+        Message = "{Capability}: step 0 failed ({Failure}); retry {Attempt} of {Retries} in {Seconds} s")]
+    public static partial void StepZeroRetryWarning(
+        this ILogger log,
+        string capability,
+        string failure,
+        int attempt,
+        int retries,
+        double seconds,
+        Exception exception);
 }
