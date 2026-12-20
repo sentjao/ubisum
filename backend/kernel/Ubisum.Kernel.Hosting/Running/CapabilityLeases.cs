@@ -17,30 +17,28 @@ namespace Ubisum.Kernel.Hosting;
 /// (<see cref="StartMigration"/>, 11.1, plan row 1.12b). A failure fails the host's start, before <c>/ready</c>, and
 /// leaves nothing open.</item>
 /// <item><see cref="StartAsync"/>: the leases in the background, one task per capability, concurrently (each its own
-/// database and its own handover). Admitted, a task holds its lease until the stop; stale, it ends and the replica
-/// waits to be stopped.</item>
+/// database and its own handover). Admitted after its own post-lease steps (step 0, <see cref="StepZero"/>, plan row
+/// 1.12c), a task holds its lease until the stop; stale, it ends and the replica waits to be stopped.</item>
 /// <item><see cref="StoppingAsync"/>: the tasks cancelled — a candidate stops trying; an admitted lease is kept.</item>
 /// <item><see cref="StoppedAsync"/>: each admitted lease released (the heartbeat, then the shared lock), then the
 /// lease's connections.</item>
 /// </list>
 /// A task that ends otherwise stops the host with its own exit code (<see cref="LeaseEnd"/>).
 /// </summary>
-/// <param name="capabilities">The capabilities the host carries, in the order they were added.</param>
+/// <param name="capabilities">The capabilities the host carries, in the order they were added, each with its own post-lease steps.</param>
 /// <param name="process">The process: its generation and identity.</param>
 /// <param name="credentials">
 /// The capabilities' Entra credentials: the lease's one token per capability at start; the DDL identity's at each
 /// opening of its connection.
 /// </param>
-/// <param name="steps">The leader's post-lease steps.</param>
 /// <param name="lifetime">The host's stop, asked when a lease's task ends.</param>
 /// <param name="log">The host's own lines, each naming its capability.</param>
 /// <param name="leaseLog">The lease's own lines.</param>
 /// <param name="time">The lease's pauses and heartbeat (Kernel spec 3.1).</param>
 internal sealed class CapabilityLeases(
-    IEnumerable<LeasedCapability> capabilities,
+    IEnumerable<HostedCapability> capabilities,
     HostProcess process,
     IDatabaseCredentials credentials,
-    IExclusiveMigrationSteps steps,
     IHostApplicationLifetime lifetime,
     ILogger<CapabilityLeases> log,
     ILogger<CapabilityLease> leaseLog,
@@ -107,22 +105,22 @@ internal sealed class CapabilityLeases(
         }
     }
 
-    private async Task<HostedLease> StartLeaseAsync(LeasedCapability capability, CancellationToken cancellationToken)
+    private async Task<HostedLease> StartLeaseAsync(HostedCapability capability, CancellationToken cancellationToken)
     {
         try
         {
-            var connectionString = await _connectionStrings.ForAsync(capability.Database, cancellationToken);
+            var connectionString = await _connectionStrings.ForAsync(capability.Capability.Database, cancellationToken);
             var lease = await HostedLease.OpenAsync(
                 capability.Name,
                 connectionString,
                 process,
-                steps,
+                capability.Steps,
                 leaseLog,
                 time,
                 cancellationToken);
             var own = process.Generation;
             log.GenerationRegisteredInfo(capability.Name, own.Stamp, own.Revision, own.AppVersion);
-            await MigrateOrReleaseAsync(capability, lease, cancellationToken);
+            await MigrateOrReleaseAsync(capability.Capability, lease, cancellationToken);
             return lease;
         }
         catch (Exception failed) when (failed is not OperationCanceledException)

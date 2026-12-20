@@ -6,7 +6,7 @@ internal enum SchemaChangeKind
     /// <summary>Expanding, unknown to the old revision: applied at the start, in the delta's one transaction.</summary>
     AtStart,
 
-    /// <summary>Restricting what the old revision still writes: left for post-lease step 0 (plan row 1.12c); <c>Information</c>.</summary>
+    /// <summary>Restricting what the old revision still writes: left for post-lease step 0 (plan row 1.12c), <c>Information</c> at start.</summary>
     AtStepZero,
 
     /// <summary>A change of an existing item — a drop and an add; ours go under a new name: skipped, <c>Warning</c>.</summary>
@@ -21,12 +21,13 @@ internal enum SchemaChangeKind
 
 /// <summary>
 /// One difference sorted (Kernel spec 11.1; row 1.12b, point 4): what it is, where it goes, and for
-/// <see cref="SchemaChangeKind.AtStart"/> its SQL, from Weasel's writers.
+/// <see cref="SchemaChangeKind.AtStart"/> and <see cref="SchemaChangeKind.AtStepZero"/> its SQL, from Weasel's writers
+/// (row 1.12c).
 /// </summary>
 /// <param name="Kind">Where it goes.</param>
 /// <param name="Object">The object it belongs to, qualified: <c>public.mt_doc_widget</c>.</param>
 /// <param name="What">What it is, for its line: <c>the new column "name"</c>.</param>
-/// <param name="Sql">The SQL that applies it, for <see cref="SchemaChangeKind.AtStart"/> only.</param>
+/// <param name="Sql">The SQL that applies it, for <see cref="SchemaChangeKind.AtStart"/> and <see cref="SchemaChangeKind.AtStepZero"/> only.</param>
 internal sealed record SchemaChange(SchemaChangeKind Kind, string Object, string What, string? Sql = null)
 {
     public override string ToString() => $"{Object}: {What}";

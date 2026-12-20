@@ -23,7 +23,8 @@ namespace Ubisum.Kernel.Hosting;
 /// </list>
 /// Outside the table (flagged, the author's review): a view, a trigger, a type, an extension or a stored procedure is
 /// skipped with a <c>Warning</c>. Pure: it reads the models and writes text through Weasel's writers, opening nothing;
-/// the same function serves post-lease step 0 (plan row 1.12c).
+/// the same function serves post-lease step 0 (plan row 1.12c), which applies the items of both first rows again and
+/// those of the third: each carries its SQL.
 /// </summary>
 internal static class SchemaChangeSorting
 {
@@ -32,7 +33,9 @@ internal static class SchemaChangeSorting
 
     /// <summary>
     /// Every difference of <paramref name="deltas"/>, in the order its SQL runs: the missing schemas first, then each
-    /// object's items in the deltas' order, the foreign keys to tables created later last.
+    /// object's items in the deltas' order — those taken at start before those left for step 0, so that step 0, which
+    /// applies both, never adds a constraint before the table or column it needs — the foreign keys to tables created
+    /// later last.
     /// </summary>
     /// <param name="deltas">Weasel's deltas of the capability's objects, read on the DDL connection.</param>
     /// <param name="migrator">The store's migrator, whose writers write the SQL.</param>
@@ -53,7 +56,7 @@ internal static class SchemaChangeSorting
                     deferred.AddRange(DeferredForeignKeys(table, migrator));
                     break;
                 case TableDelta table:
-                    objects.AddRange(ExistingTable(table));
+                    objects.AddRange(ExistingTable(table, migrator));
                     break;
                 case FunctionDelta function:
                     objects.Add(Function(function, migrator));
@@ -67,7 +70,13 @@ internal static class SchemaChangeSorting
             }
         }
 
-        return [.. schemas, .. objects, .. deferred];
+        return
+        [
+            .. schemas,
+            .. objects.Where(change => change.Kind != SchemaChangeKind.AtStepZero),
+            .. objects.Where(change => change.Kind == SchemaChangeKind.AtStepZero),
+            .. deferred,
+        ];
     }
 
     // A whole new table with its indexes and constraints, unknown to the old revision. A concurrent index cannot be
@@ -92,7 +101,7 @@ internal static class SchemaChangeSorting
             ? [AtStart(NameOf(delta.Expected), "the new table's foreign keys to tables created after it", Write(writer => delta.WriteDeferredForeignKeys(migrator, writer)))]
             : [];
 
-    private static IReadOnlyList<SchemaChange> ExistingTable(TableDelta delta)
+    private static IReadOnlyList<SchemaChange> ExistingTable(TableDelta delta, Migrator migrator)
     {
         var expected = delta.Expected;
         var actual = delta.Actual!;
@@ -101,7 +110,7 @@ internal static class SchemaChangeSorting
         [
             .. Columns(name, expected, actual),
             .. Indexes(name, expected, actual),
-            .. ForeignKeys(name, expected, actual),
+            .. ForeignKeys(name, expected, actual, migrator),
             .. Checks(name, expected, actual),
         ];
         if (delta.PrimaryKeyDifference != SchemaPatchDifference.None)
@@ -158,9 +167,10 @@ internal static class SchemaChangeSorting
             var existing = Find(actual.Indexes, index.Name, item => item.Name);
             if (existing is null)
             {
+                var sql = index.ToCreateSql(expected, concurrently: false);
                 yield return index.IsUnique
-                    ? AtStepZero(name, $"the new unique index \"{index.Name}\"")
-                    : AtStart(name, $"the new index \"{index.Name}\"", index.ToCreateSql(expected, concurrently: false));
+                    ? AtStepZero(name, $"the new unique index \"{index.Name}\"", sql)
+                    : AtStart(name, $"the new index \"{index.Name}\"", sql);
             }
             else if (!index.Matches(existing, expected))
             {
@@ -175,14 +185,14 @@ internal static class SchemaChangeSorting
         }
     }
 
-    private static IEnumerable<SchemaChange> ForeignKeys(string name, Table expected, Table actual)
+    private static IEnumerable<SchemaChange> ForeignKeys(string name, Table expected, Table actual, Migrator migrator)
     {
         foreach (var key in expected.ForeignKeys)
         {
             var existing = Find(actual.ForeignKeys, key.Name, item => item.Name);
             if (existing is null)
             {
-                yield return AtStepZero(name, $"the new foreign key \"{key.Name}\"");
+                yield return AtStepZero(name, $"the new foreign key \"{key.Name}\"", Write(writer => key.WriteAddStatement(expected, writer)));
             }
             else if (!key.Equals(existing))
             {
@@ -204,7 +214,7 @@ internal static class SchemaChangeSorting
             var existing = Find(actual.CheckConstraints, check.Name, item => item.Name);
             if (existing is null)
             {
-                yield return AtStepZero(name, $"the new check \"{check.Name}\"");
+                yield return AtStepZero(name, $"the new check \"{check.Name}\"", CheckSql(expected, check));
             }
             else if (!check.Matches(existing))
             {
@@ -212,6 +222,10 @@ internal static class SchemaChangeSorting
             }
         }
     }
+
+    // As Weasel's own delta writes a missing check (TableDelta.writeCheckConstraintUpdates): its declaration is internal.
+    private static string CheckSql(Table table, TableCheckConstraint check) =>
+        $"alter table {table.Identifier} add CONSTRAINT {SchemaUtils.QuoteName(check.Name, SchemaUtils.IdentifierUsage.General)} CHECK ({check.Expression});";
 
     // A changed function is replaced at step 0: Weasel's replacement drops it, and the old revision still calls it.
     private static SchemaChange Function(FunctionDelta delta, Migrator migrator)
@@ -224,7 +238,7 @@ internal static class SchemaChangeSorting
 
         return delta.Actual is null
             ? AtStart(name, "the new function", Write(writer => delta.Expected.WriteCreateStatement(migrator, writer)))
-            : AtStepZero(name, "the function changed");
+            : AtStepZero(name, "the function changed", Write(writer => delta.WriteUpdate(migrator, writer)));
     }
 
     private static SchemaChange OutsideTheTable(ISchemaObjectDelta delta) =>
@@ -247,7 +261,8 @@ internal static class SchemaChangeSorting
     private static SchemaChange AtStart(string name, string what, string sql) =>
         new(SchemaChangeKind.AtStart, name, what, sql);
 
-    private static SchemaChange AtStepZero(string name, string what) => new(SchemaChangeKind.AtStepZero, name, what);
+    private static SchemaChange AtStepZero(string name, string what, string sql) =>
+        new(SchemaChangeKind.AtStepZero, name, what, sql);
 
     private static SchemaChange SkippedChange(string name, string what) => new(SchemaChangeKind.SkippedChange, name, what);
 
