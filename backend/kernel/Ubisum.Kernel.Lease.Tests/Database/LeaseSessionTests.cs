@@ -122,13 +122,29 @@ public sealed class LeaseSessionTests(PostgreSqlServer server)
         await using var a = await LeaseProcess.OpenAsync(capability, "A1");
         await using var b = await LeaseProcess.OpenAsync(capability, "B1");
         await a.Lease.TryTakeAsync(LeaseMode.Exclusive, Token);
+        var backend = a.Lease.Backend;
 
         await a.Lease.EndAsync();
         await a.Lease.EndAsync();
 
         Assert.False(a.Lease.IsOpen);
+        await WaitUntilGoneAsync(capability, backend);
         await using var taken = await b.Lease.TryTakeAsync(LeaseMode.Exclusive, Token);
         Assert.NotNull(taken);
+    }
+
+    // The client's close returns before the server's backend has gone and freed its locks (#102's flaky run): wait for
+    // it, bounded at 5 s.
+    private static async Task WaitUntilGoneAsync(TestCapability capability, int backend)
+    {
+        await using var admin = await capability.OpenAsAdminAsync();
+        var query = $"SELECT pid::text FROM pg_catalog.pg_stat_activity WHERE pid = {backend}";
+        for (var attempt = 0; attempt < 50 && (await Sql.ColumnAsync(admin, query)).Count > 0; attempt++)
+        {
+            await Task.Delay(100, Token);
+        }
+
+        Assert.Empty(await Sql.ColumnAsync(admin, query));
     }
 
     [Fact]
