@@ -21,29 +21,38 @@ public sealed class GenerationHistory(LeaseSession lease) : IGenerationHistory, 
     }
 
     public Task<CurrentGeneration?> ReadCurrentAsync(CancellationToken cancellationToken) =>
-        lease.CallAsync(
-            async (connection, token) =>
-            {
-                await using var command = new NpgsqlCommand(
-                    """
-                    SELECT stamp, state
-                      FROM kernel.kernel_generations
-                     WHERE state IN ('Activating', 'Active')
-                     ORDER BY stamp DESC
-                     LIMIT 1
-                    """,
-                    connection);
-                await using var reader = await command.ExecuteReaderAsync(token);
-                if (!await reader.ReadAsync(token))
-                {
-                    return null;
-                }
+        lease.CallAsync(ReadCurrentOnAsync, cancellationToken);
 
-                var stamp = GenerationStamp.Parse(reader.GetString(reader.GetOrdinal("stamp")));
-                var state = Enum.Parse<GenerationState>(reader.GetString(reader.GetOrdinal("state")));
-                return new CurrentGeneration(stamp, state);
-            },
-            cancellationToken);
+    /// <summary>
+    /// The current generation — the newest row Activating or Active, null when there is none — read on
+    /// <paramref name="connection"/>: the lease's one reader of it, also run by the start's migration on its DDL
+    /// connection under the migration lock (Kernel spec 11.1, the re-read; the author, 20.12).
+    /// </summary>
+    /// <param name="connection">An open connection to the capability's database, as either of its roles.</param>
+    public static async Task<CurrentGeneration?> ReadCurrentOnAsync(
+        NpgsqlConnection connection,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT stamp, state
+              FROM kernel.kernel_generations
+             WHERE state IN ('Activating', 'Active')
+             ORDER BY stamp DESC
+             LIMIT 1
+            """,
+            connection);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            return null;
+        }
+
+        var stamp = GenerationStamp.Parse(reader.GetString(reader.GetOrdinal("stamp")));
+        var state = Enum.Parse<GenerationState>(reader.GetString(reader.GetOrdinal("state")));
+        return new CurrentGeneration(stamp, state);
+    }
 
     /// <summary>
     /// One transaction, inside one call: the older current generation first, then its own — so that at no commit are

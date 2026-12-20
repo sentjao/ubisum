@@ -44,4 +44,26 @@ public sealed class RegistrationTests
         Assert.Equal(
             $"the stamp {Stamps.Own} is older than the current generation {Stamps.Newer}",
             Registration.FindRefusal(Own, "core--own", new CurrentGeneration(Stamps.Newer, GenerationState.Active)));
+
+    [Fact]
+    public void Under_the_migration_lock_no_current_generation_lets_the_migration_go_on() =>
+        Assert.Null(Registration.FindNewerGeneration(Own, current: null));
+
+    [Fact]
+    public void Under_the_migration_lock_an_older_current_generation_lets_the_migration_go_on() =>
+        Assert.Null(Registration.FindNewerGeneration(Own, new CurrentGeneration(Stamps.Older, GenerationState.Active)));
+
+    [Theory]
+    [InlineData(GenerationState.Activating)]
+    [InlineData(GenerationState.Active)]
+    public void Under_the_migration_lock_its_own_current_generation_lets_the_migration_go_on(GenerationState state) =>
+        Assert.Null(Registration.FindNewerGeneration(Own, new CurrentGeneration(Stamps.Own, state)));
+
+    [Theory]
+    [InlineData(GenerationState.Activating)]
+    [InlineData(GenerationState.Active)]
+    public void Under_the_migration_lock_a_newer_current_generation_changes_nothing(GenerationState state) =>
+        Assert.Equal(
+            $"a newer generation is current ({Stamps.Newer} {state}): the stamp {Stamps.Own} changes nothing in the schema",
+            Registration.FindNewerGeneration(Own, new CurrentGeneration(Stamps.Newer, state)));
 }
