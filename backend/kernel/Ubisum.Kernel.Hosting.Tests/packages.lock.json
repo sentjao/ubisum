@@ -693,6 +693,7 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.Hosting.Abstractions": "[10.0.16, )",
+          "Polly.Core": "[8.9.1, )",
           "Ubisum.Kernel.Storage": "[1.0.0, )"
         }
       },

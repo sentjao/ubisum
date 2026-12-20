@@ -86,7 +86,7 @@ public sealed class CapabilityHostingExtensionsTests
         await using var provider = builder.Services.BuildServiceProvider();
         Assert.Equal(
             ["device-connectivity", "incident"],
-            provider.GetServices<LeasedCapability>().Select(capability => capability.Name));
+            provider.GetServices<HostedCapability>().Select(capability => capability.Name));
     }
 
     [Fact]
@@ -97,7 +97,7 @@ public sealed class CapabilityHostingExtensionsTests
         builder.AddCapability<Incident>();
 
         await using var provider = builder.Services.BuildServiceProvider();
-        var capability = Assert.Single(provider.GetServices<LeasedCapability>());
+        var capability = Assert.Single(provider.GetServices<HostedCapability>()).Capability;
         Assert.Equal("Capabilities:incident:Database:Ddl", capability.Ddl.Path);
         Assert.Equal("ddl-secret", capability.Ddl.Password);
         Assert.Equal("id_incident_ddl", capability.Ddl.Role.Name);
@@ -132,6 +132,48 @@ public sealed class CapabilityHostingExtensionsTests
     }
 
     private const string Stamp = "20261216T0700000000000Z";
+
+    [Fact]
+    public async Task Each_capability_has_its_own_post_lease_steps_from_one_open_generic_registration()
+    {
+        var builder = BuilderWith([.. DatabaseSection("device_connectivity"), .. DatabaseSection("incident")]);
+
+        builder
+            .AddCapability<DeviceConnectivity>()
+            .AddCapability<Incident>();
+
+        Assert.Single(builder.Services, descriptor => descriptor.ServiceType == typeof(IExclusiveMigrationSteps<>));
+        await using var provider = builder.Services.BuildServiceProvider();
+        var hosted = provider.GetServices<HostedCapability>().ToList();
+        Assert.IsType<ExclusiveMigrationSteps<DeviceConnectivity>>(hosted[0].Steps);
+        Assert.IsType<ExclusiveMigrationSteps<Incident>>(hosted[1].Steps);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_capabilitys_own_closed_registration_wins_over_the_open_generic_before_or_after_it(bool before)
+    {
+        var builder = BuilderWith([.. DatabaseSection("device_connectivity"), .. DatabaseSection("incident")]);
+
+        if (before)
+        {
+            builder.Services.AddSingleton<IExclusiveMigrationSteps<Incident>, FailingSteps<Incident>>();
+        }
+
+        builder
+            .AddCapability<DeviceConnectivity>()
+            .AddCapability<Incident>();
+        if (!before)
+        {
+            builder.Services.AddSingleton<IExclusiveMigrationSteps<Incident>, FailingSteps<Incident>>();
+        }
+
+        await using var provider = builder.Services.BuildServiceProvider();
+        var hosted = provider.GetServices<HostedCapability>().ToList();
+        Assert.IsType<ExclusiveMigrationSteps<DeviceConnectivity>>(hosted[0].Steps);
+        Assert.IsType<FailingSteps<Incident>>(hosted[1].Steps);
+    }
 
     private static HostApplicationBuilder BuilderWith(params (string Key, string Value)[] settings)
     {

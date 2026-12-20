@@ -105,35 +105,87 @@ public sealed class SchemaChangeSortingTests
     // --- restricting what the old revision writes: post-lease step 0
 
     [Fact]
-    public void A_new_unique_index_on_an_existing_table_is_left_for_step_zero()
+    public void A_new_unique_index_on_an_existing_table_is_left_for_step_zero_with_its_SQL_never_concurrently()
     {
         var expected = Widgets();
-        expected.Indexes.Add(new IndexDefinition("ux_widgets_name") { Columns = ["name"], IsUnique = true });
+        expected.Indexes.Add(new IndexDefinition("ux_widgets_name") { Columns = ["name"], IsUnique = true, IsConcurrent = true });
 
-        AssertOne(SchemaChangeKind.AtStepZero, "s.widgets: the new unique index \"ux_widgets_name\"", new TableDelta(expected, Widgets()));
+        var sql = AssertStepZero("s.widgets: the new unique index \"ux_widgets_name\"", new TableDelta(expected, Widgets()));
+
+        Assert.Contains("CREATE UNIQUE INDEX ux_widgets_name ON s.widgets", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("CONCURRENTLY", sql, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void A_new_foreign_key_on_an_existing_table_is_left_for_step_zero()
+    public void A_new_foreign_key_on_an_existing_table_is_left_for_step_zero_with_its_SQL()
     {
-        AssertOne(
-            SchemaChangeKind.AtStepZero,
+        var sql = AssertStepZero(
             "s.widgets: the new foreign key \"fk_widgets_owner\"",
             new TableDelta(WidgetsWithOwner(linkedTo: "s.owners"), WidgetsWithOwner()));
+
+        Assert.Contains("ALTER TABLE s.widgets", sql, StringComparison.Ordinal);
+        Assert.Contains("ADD CONSTRAINT fk_widgets_owner FOREIGN KEY(owner_id)", sql, StringComparison.Ordinal);
+        Assert.Contains("REFERENCES s.owners(id)", sql, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void A_new_check_on_an_existing_table_is_left_for_step_zero()
+    public void A_new_check_on_an_existing_table_is_left_for_step_zero_with_its_SQL()
     {
         var expected = Widgets();
         expected.CheckConstraints.Add(new TableCheckConstraint("ck_widgets_name", "length(name) > 0"));
 
-        AssertOne(SchemaChangeKind.AtStepZero, "s.widgets: the new check \"ck_widgets_name\"", new TableDelta(expected, Widgets()));
+        var sql = AssertStepZero("s.widgets: the new check \"ck_widgets_name\"", new TableDelta(expected, Widgets()));
+
+        Assert.Equal("alter table s.widgets add CONSTRAINT ck_widgets_name CHECK (length(name) > 0);", sql);
     }
 
     [Fact]
-    public void A_changed_function_is_left_for_step_zero() =>
-        AssertOne(SchemaChangeKind.AtStepZero, "s.widget_count: the function changed", new FunctionDelta(CountFunction("2"), CountFunction("1")));
+    public void A_changed_function_is_left_for_step_zero_as_a_drop_and_a_create()
+    {
+        var sql = AssertStepZero("s.widget_count: the function changed", new FunctionDelta(CountFunction("2"), CountFunction("1")));
+
+        Assert.Contains("drop function", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("SELECT 2", sql, StringComparison.Ordinal);
+        Assert.True(
+            sql.IndexOf("drop function", StringComparison.OrdinalIgnoreCase) < sql.IndexOf("SELECT 2", StringComparison.Ordinal),
+            sql);
+    }
+
+    // --- the order step 0 applies them in
+
+    [Fact]
+    public void The_changes_taken_at_start_come_before_those_left_for_step_zero_and_the_deferred_foreign_keys_last()
+    {
+        var widgets = Widgets();
+        widgets.AddColumn("colour", "text");
+        widgets.Indexes.Add(new IndexDefinition("ux_widgets_name") { Columns = ["name"], IsUnique = true });
+        var first = new Table("s.first");
+        first.AddColumn("id", "uuid").AsPrimaryKey();
+        first.AddColumn("second_id", "uuid").ForeignKeyTo("s.second", "id", "fk_first_second");
+        var second = new Table("s.second");
+        second.AddColumn("id", "uuid").AsPrimaryKey();
+
+        var migration = new SchemaMigration(
+        [
+            new TableDelta(widgets, Widgets()),
+            new FunctionDelta(CountFunction("2"), CountFunction("1")),
+            new TableDelta(first, null),
+            new TableDelta(second, null),
+        ]);
+
+        var changes = SchemaChangeSorting.Sort(migration.Deltas, Migrator);
+
+        Assert.Equal(
+            [
+                "s.widgets: the new column \"colour\"",
+                "s.first: the new table",
+                "s.second: the new table",
+                "s.widgets: the new unique index \"ux_widgets_name\"",
+                "s.widget_count: the function changed",
+                "s.first: the new table's foreign keys to tables created after it",
+            ],
+            changes.Select(change => change.ToString()));
+    }
 
     // --- a column that cannot be added: the start refused
 
@@ -255,6 +307,15 @@ public sealed class SchemaChangeSortingTests
         Assert.Equal(kind, change.Kind);
         Assert.Equal(text, change.ToString());
         Assert.Null(change.Sql);
+    }
+
+    /// <summary>The one change, left for step 0 and carrying its SQL (row 1.12c): its SQL.</summary>
+    private static string AssertStepZero(string text, ISchemaObjectDelta delta)
+    {
+        var change = Assert.Single(Sort(delta));
+        Assert.Equal(SchemaChangeKind.AtStepZero, change.Kind);
+        Assert.Equal(text, change.ToString());
+        return Assert.IsType<string>(change.Sql);
     }
 
     /// <summary>The test's table as both sides know it: <c>s.widgets (id uuid primary key, name …)</c>.</summary>
