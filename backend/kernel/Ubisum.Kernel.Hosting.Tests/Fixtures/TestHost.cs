@@ -71,7 +71,7 @@ internal sealed class TestHost(IHost host, ListLoggerProvider log) : IAsyncDispo
         }
     }
 
-    // The generation as our Bicep and the platform set it; the section in the Password mode.
+    // The generation as our Bicep and the platform set it; the section in the Password mode, for both roles.
     private static Dictionary<string, string?> Settings(
         PostgreSqlServer server,
         string capability,
@@ -89,6 +89,7 @@ internal sealed class TestHost(IHost host, ListLoggerProvider log) : IAsyncDispo
             [DatabaseKey(capability, "Port")] = server.Port.ToString(System.Globalization.CultureInfo.InvariantCulture),
             [DatabaseKey(capability, "Authentication")] = "Password",
             [DatabaseKey(capability, "Password")] = PostgreSqlServer.Password,
+            [DatabaseKey(capability, "Ddl:Password")] = PostgreSqlServer.Password,
         };
         foreach (var (key, value) in overrides)
         {

@@ -75,6 +75,7 @@ public sealed class TestDatabase(PostgreSqlServer server, string capability)
         {
             await Sql.ExecuteAsync(onServer, $"CREATE ROLE {RuntimeRole} LOGIN PASSWORD '{PostgreSqlServer.Password}'");
             await Sql.ExecuteAsync(onServer, $"CREATE ROLE {DdlRole} LOGIN PASSWORD '{PostgreSqlServer.Password}'");
+            await Sql.ExecuteAsync(onServer, $"ALTER ROLE {DdlRole} SET lock_timeout = '5s'");   // the roles step's (5.10)
             await Sql.ExecuteAsync(onServer, $"CREATE DATABASE {Name} OWNER {DdlRole}");
             await Sql.ExecuteAsync(onServer, $"REVOKE CONNECT ON DATABASE {Name} FROM PUBLIC");
             await Sql.ExecuteAsync(onServer, $"GRANT CONNECT ON DATABASE {Name} TO {RuntimeRole}, {DdlRole}");
@@ -86,15 +87,41 @@ public sealed class TestDatabase(PostgreSqlServer server, string capability)
         await new ReaperFunction(RuntimeRole).EnsureAsync(admin, TestContext.Current.CancellationToken);
     }
 
+    /// <summary>Statements run as the DDL role, as an earlier release's migration would have run them.</summary>
+    public async Task ExecuteAsDdlRoleAsync(string sql)
+    {
+        await using var admin = await server.OpenAsAdminAsync(Name);
+        await Sql.ExecuteAsync(admin, $"SET ROLE {DdlRole}");
+        await Sql.ExecuteAsync(admin, sql);
+    }
+
+    /// <summary>The capability's runtime role on its database, as Marten's data source signs in.</summary>
+    public async Task<NpgsqlConnection> OpenAsRuntimeRoleAsync()
+    {
+        await using var admin = await server.OpenAsAdminAsync(Name);
+        var settings = new NpgsqlConnectionStringBuilder(admin.ConnectionString)
+        {
+            Username = RuntimeRole.Name,
+            Password = PostgreSqlServer.Password,
+        };
+        var connection = new NpgsqlConnection(settings.ConnectionString);
+        await connection.OpenAsync(TestContext.Current.CancellationToken);
+        return connection;
+    }
+
+    /// <summary>The administrator on the database: a test's own session, as another start's would be.</summary>
+    public Task<NpgsqlConnection> OpenAsAdminAsync() => server.OpenAsAdminAsync(Name);
+
+    /// <summary>One column of rows as text, read as the administrator.</summary>
+    public async Task<List<string>> ColumnAsync(string sql)
+    {
+        await using var admin = await server.OpenAsAdminAsync(Name);
+        return await Sql.ColumnAsync(admin, sql);
+    }
+
     private async Task ExecuteAsync(string sql)
     {
         await using var admin = await server.OpenAsAdminAsync(Name);
         await Sql.ExecuteAsync(admin, sql);
-    }
-
-    private async Task<List<string>> ColumnAsync(string sql)
-    {
-        await using var admin = await server.OpenAsAdminAsync(Name);
-        return await Sql.ColumnAsync(admin, sql);
     }
 }

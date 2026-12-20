@@ -26,7 +26,7 @@ public sealed class CapabilityLeasesTests(PostgreSqlServer server)
         Assert.Equal("Active", await database.StateOfAsync(Stamps.Own));
         Assert.Equal(["ShareLock"], await database.AdvisoryLocksAsync());
         Assert.Equal(
-            [4302, 4141, 4180, 4181],
+            [4302, 4320, 4141, 4180, 4181],
             host.Log.Lines.Where(line => line.EventId is >= 4100 and < 4400 && line.Level == LogLevel.Information)
                 .Select(line => line.EventId));
     }
@@ -97,6 +97,7 @@ public sealed class CapabilityLeasesTests(PostgreSqlServer server)
             .ReturnsAsync(new AccessToken(PostgreSqlServer.Password, DateTimeOffset.UtcNow.AddHours(1)));
         var credentials = new Mock<IDatabaseCredentials>(MockBehavior.Strict);
         credentials.Setup(c => c.For("client-entra")).Returns(credential.Object);
+        credentials.Setup(c => c.For("client-entra-ddl")).Returns(Credentials.Giving(PostgreSqlServer.Password).Object);
         await using var host = TestHost.Of<EntraLease>(
             server,
             Stamps.Own,
@@ -106,6 +107,8 @@ public sealed class CapabilityLeasesTests(PostgreSqlServer server)
                 (TestHost.DatabaseKey("entra-lease", "Authentication"), null),
                 (TestHost.DatabaseKey("entra-lease", "Password"), null),
                 (TestHost.DatabaseKey("entra-lease", "ClientId"), "client-entra"),
+                (TestHost.DatabaseKey("entra-lease", "Ddl:Password"), null),
+                (TestHost.DatabaseKey("entra-lease", "Ddl:ClientId"), "client-entra-ddl"),
             ]);
 
         await host.StartAsync();
