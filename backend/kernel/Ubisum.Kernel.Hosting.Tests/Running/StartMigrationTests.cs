@@ -109,8 +109,8 @@ public sealed class StartMigrationTests(PostgreSqlServer server)
         await using var host = TestHost.Of<UniqueIndex>(
             server,
             Stamps.Own,
-            before: Release<IUniqueIndexStore>(Widgets(table =>
-                table.Indexes.Add(new IndexDefinition("ux_widgets_name") { Columns = ["name"], IsUnique = true }))));
+            before: NoSteps<UniqueIndex>.With(Release<IUniqueIndexStore>(Widgets(table =>
+                table.Indexes.Add(new IndexDefinition("ux_widgets_name") { Columns = ["name"], IsUnique = true })))));
 
         await host.StartAsync();
 
@@ -124,7 +124,10 @@ public sealed class StartMigrationTests(PostgreSqlServer server)
     {
         var database = await server.CreateCapabilityAsync("changed-function");
         await StartAndStopAsync<ChangedFunction>(Release<IChangedFunctionStore>(WidgetCount(1)));
-        await using var host = TestHost.Of<ChangedFunction>(server, Stamps.Own, before: Release<IChangedFunctionStore>(WidgetCount(2)));
+        await using var host = TestHost.Of<ChangedFunction>(
+            server,
+            Stamps.Own,
+            before: NoSteps<ChangedFunction>.With(Release<IChangedFunctionStore>(WidgetCount(2))));
 
         await host.StartAsync();
 

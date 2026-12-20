@@ -52,7 +52,7 @@ public sealed class CapabilityLeasesExitTests : IDisposable
         await using var host = TestHost.Of<FailingStep>(
             _server,
             Stamps.Own,
-            before: builder => builder.Services.AddSingleton<IExclusiveMigrationSteps, FailingSteps>());
+            before: builder => builder.Services.AddSingleton<IExclusiveMigrationSteps<FailingStep>, FailingSteps<FailingStep>>());
         await host.StartAsync();
 
         await host.WaitForShutdownAsync();

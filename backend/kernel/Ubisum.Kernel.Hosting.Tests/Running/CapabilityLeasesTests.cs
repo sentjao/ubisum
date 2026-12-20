@@ -26,7 +26,7 @@ public sealed class CapabilityLeasesTests(PostgreSqlServer server)
         Assert.Equal("Active", await database.StateOfAsync(Stamps.Own));
         Assert.Equal(["ShareLock"], await database.AdvisoryLocksAsync());
         Assert.Equal(
-            [4302, 4320, 4141, 4180, 4181],
+            [4302, 4320, 4141, 4180, 4331, 4181],   // step 0 (1.12c) between Activating and Active
             host.Log.Lines.Where(line => line.EventId is >= 4100 and < 4400 && line.Level == LogLevel.Information)
                 .Select(line => line.EventId));
     }
