@@ -18,13 +18,15 @@ public static class CapabilityHostingExtensions
 {
     /// <summary>
     /// Makes the capability, which only declares, and registers its store from its database section
-    /// (<c>Capabilities:&lt;key&gt;:Database</c>), itself as a singleton <see cref="Capability"/>, and its lease. The
+    /// (<c>Capabilities:&lt;key&gt;:Database</c>), itself as a singleton <see cref="Capability"/>, and its lease and start's
+    /// migration — the DDL identity's credential from the section's <c>Ddl</c> (1.12b, the author, 20.12). The
     /// first capability also registers the host's one lease service and reads the process's generation from the
     /// host's configuration (Kernel spec 4.11; the author, 19.12). Everything is refused here, at registration, before
     /// anything is added or runs: the same capability added twice and two capabilities of one name by
     /// <see cref="InvalidOperationException"/>; a generation that cannot be read by
     /// <see cref="InvalidGenerationSettingsException"/>, naming the key; a section that cannot be used and a name that
-    /// is not a capability's, by Storage, with the section's path.
+    /// is not a capability's, by Storage, with the section's path; a <c>Ddl</c> sub-section that cannot be used by
+    /// Storage's <see cref="InvalidDatabaseSettingsException"/>, naming its key.
     /// </summary>
     /// <typeparam name="TCapability">The capability: <c>Incident</c>.</typeparam>
     /// <param name="builder">The host's builder: <c>HostApplicationBuilder</c> or <c>WebApplicationBuilder</c>.</param>
@@ -36,10 +38,12 @@ public static class CapabilityHostingExtensions
         ThrowIfRefused(builder.Services, capability);
         var process = ReadProcessOnce(builder);
 
-        var database = builder.Configuration.GetSection(CapabilitySection.DatabasePath(capability.Name));
-        capability.AddStore(builder.Services, database);
+        var section = builder.Configuration.GetSection(CapabilitySection.DatabasePath(capability.Name));
+        var database = DatabaseSettings.Read(capability.Name, section);
+        var ddl = DdlSettings.Read(database, section);
+        capability.AddStore(builder.Services, section);
         builder.Services.AddSingleton<Capability>(capability);
-        builder.Services.AddSingleton(new LeasedCapability(capability.Name, DatabaseSettings.Read(capability.Name, database)));
+        builder.Services.AddSingleton(services => new LeasedCapability(capability.Name, database, ddl, capability.StoreIn(services)));
         AddLeasesOnce(builder.Services, process);
         return builder;
     }
