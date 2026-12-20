@@ -13,8 +13,9 @@ namespace Ubisum.Kernel.Hosting;
 /// precedes Orleans and Wolverine, and the release follows their drain, whatever the order of <c>Program.cs</c>'s lines.
 /// <list type="bullet">
 /// <item><see cref="StartingAsync"/>: the start step — the revision's name once, then each capability one at a time:
-/// the lease's connection opened, the generation registered. A failure fails the host's start, before <c>/ready</c>,
-/// and leaves nothing open.</item>
+/// the lease's connection opened, the generation registered, the capability's database migrated on its DDL connection
+/// (<see cref="StartMigration"/>, 11.1, plan row 1.12b). A failure fails the host's start, before <c>/ready</c>, and
+/// leaves nothing open.</item>
 /// <item><see cref="StartAsync"/>: the leases in the background, one task per capability, concurrently (each its own
 /// database and its own handover). Admitted, a task holds its lease until the stop; stale, it ends and the replica
 /// waits to be stopped.</item>
@@ -26,7 +27,10 @@ namespace Ubisum.Kernel.Hosting;
 /// </summary>
 /// <param name="capabilities">The capabilities the host carries, in the order they were added.</param>
 /// <param name="process">The process: its generation and identity.</param>
-/// <param name="credentials">The capabilities' Entra credentials: one token per capability at start.</param>
+/// <param name="credentials">
+/// The capabilities' Entra credentials: the lease's one token per capability at start; the DDL identity's at each
+/// opening of its connection.
+/// </param>
 /// <param name="steps">The leader's post-lease steps.</param>
 /// <param name="lifetime">The host's stop, asked when a lease's task ends.</param>
 /// <param name="log">The host's own lines, each naming its capability.</param>
@@ -43,6 +47,7 @@ internal sealed class CapabilityLeases(
     TimeProvider time) : IHostedLifecycleService, IAsyncDisposable
 {
     private readonly LeaseConnectionStrings _connectionStrings = new(credentials);
+    private readonly StartMigration _migration = new(process, credentials, log, time);
     private readonly List<HostedLease> _leases = [];
     private readonly List<Task> _runs = [];
 
@@ -117,11 +122,26 @@ internal sealed class CapabilityLeases(
                 cancellationToken);
             var own = process.Generation;
             log.GenerationRegisteredInfo(capability.Name, own.Stamp, own.Revision, own.AppVersion);
+            await MigrateOrReleaseAsync(capability, lease, cancellationToken);
             return lease;
         }
         catch (Exception failed) when (failed is not OperationCanceledException)
         {
             log.StartStepFailedCritical(capability.Name, failed);
+            throw;
+        }
+    }
+
+    // The lease is not yet among the leases the release disposes: a failed migration disposes it here.
+    private async Task MigrateOrReleaseAsync(LeasedCapability capability, HostedLease lease, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _migration.RunAsync(capability, cancellationToken);
+        }
+        catch
+        {
+            await lease.DisposeAsync();
             throw;
         }
     }

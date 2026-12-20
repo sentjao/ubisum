@@ -1,3 +1,4 @@
+using Marten;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Ubisum.Kernel.Storage;
@@ -25,6 +26,9 @@ public abstract class Capability
 
     /// <summary>Registers the capability's store from its database section, through Storage's <c>AddCapabilityStore</c>.</summary>
     internal abstract void AddStore(IServiceCollection services, IConfigurationSection database);
+
+    /// <summary>The capability's store, as the host's services built it: the start's migration applies its objects.</summary>
+    internal abstract IDocumentStore StoreIn(IServiceProvider services);
 }
 
 /// <summary>
@@ -45,4 +49,6 @@ public abstract class Capability<TStore> : Capability
     /// <summary>Known here without reflection: the class names <typeparamref name="TStore"/>.</summary>
     internal sealed override void AddStore(IServiceCollection services, IConfigurationSection database) =>
         services.AddCapabilityStore<TStore>(database);
+
+    internal sealed override IDocumentStore StoreIn(IServiceProvider services) => services.GetRequiredService<TStore>();
 }

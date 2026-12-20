@@ -70,7 +70,7 @@ public sealed class CapabilityHostingExtensionsTests
     }
 
     [Fact]
-    public void The_host_runs_one_lease_service_for_every_capability_and_reads_its_process_once()
+    public async Task The_host_runs_one_lease_service_for_every_capability_and_reads_its_process_once()
     {
         var builder = BuilderWith([.. DatabaseSection("device_connectivity"), .. DatabaseSection("incident")]);
 
@@ -83,12 +83,39 @@ public sealed class CapabilityHostingExtensionsTests
         Assert.Equal(
             new OwnGeneration(GenerationStamp.Parse(Stamp), "core--g1", "core--g1", "1.0.0"),
             ((HostProcess)process.ImplementationInstance!).Generation);
+        await using var provider = builder.Services.BuildServiceProvider();
         Assert.Equal(
             ["device-connectivity", "incident"],
-            builder.Services
-                .Select(descriptor => descriptor.ImplementationInstance)
-                .OfType<LeasedCapability>()
-                .Select(capability => capability.Name));
+            provider.GetServices<LeasedCapability>().Select(capability => capability.Name));
+    }
+
+    [Fact]
+    public async Task The_DDL_role_signs_in_with_the_Ddl_sub_section_and_the_runtimes_server()
+    {
+        var builder = BuilderWith(DatabaseSection("incident", server: "db.test"));
+
+        builder.AddCapability<Incident>();
+
+        await using var provider = builder.Services.BuildServiceProvider();
+        var capability = Assert.Single(provider.GetServices<LeasedCapability>());
+        Assert.Equal("Capabilities:incident:Database:Ddl", capability.Ddl.Path);
+        Assert.Equal("ddl-secret", capability.Ddl.Password);
+        Assert.Equal("id_incident_ddl", capability.Ddl.Role.Name);
+        Assert.Equal("db.test", capability.Ddl.Runtime.Server);
+        Assert.Same(provider.GetRequiredService<IIncidentStore>(), capability.Store);
+    }
+
+    [Fact]
+    public void A_Ddl_sub_section_that_cannot_be_used_is_refused_naming_its_key_and_adds_nothing()
+    {
+        var builder = BuilderWith(DatabaseSection("incident"));
+        builder.Configuration["Capabilities:incident:Database:Ddl:Password"] = null;
+        var registrations = builder.Services.Count;
+
+        var refused = Assert.Throws<InvalidDatabaseSettingsException>(() => builder.AddCapability<Incident>());
+
+        Assert.EndsWith("(Capabilities:incident:Database:Ddl:Password)", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(registrations, builder.Services.Count);
     }
 
     [Fact]
@@ -129,5 +156,6 @@ public sealed class CapabilityHostingExtensionsTests
         ($"Capabilities:{key}:Database:Server", server),
         ($"Capabilities:{key}:Database:Authentication", "Password"),
         ($"Capabilities:{key}:Database:Password", "secret"),
+        ($"Capabilities:{key}:Database:Ddl:Password", "ddl-secret"),
     ];
 }
