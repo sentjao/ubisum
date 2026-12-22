@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Ubisum.Kernel.Lease;
@@ -22,6 +23,16 @@ internal sealed class TestHost(IHost host, ListLoggerProvider log) : IAsyncDispo
     /// <summary>A capability's gate, as its callers find it: by its store's marker.</summary>
     public ICapabilityAdmission<TStore> GateOf<TStore>()
         where TStore : class => host.Services.GetRequiredService<ICapabilityAdmission<TStore>>();
+
+    /// <summary>What <c>/ready</c> would answer (10.4), asked without HTTP: this host has no port.</summary>
+    public async Task<HealthStatus> ReadinessAsync()
+    {
+        var checks = host.Services.GetRequiredService<HealthCheckService>();
+        var report = await checks.CheckHealthAsync(
+            check => check.Tags.Contains(KernelProbesExtensions.ReadyTag),
+            TestContext.Current.CancellationToken);
+        return report.Status;
+    }
 
     /// <summary>
     /// What <paramref name="look"/> sees at the host's own <c>StopApplication</c>, before any service hears of the stop;
