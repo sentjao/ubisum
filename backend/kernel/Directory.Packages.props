@@ -42,6 +42,9 @@
     <!-- The capability's Entra token (Kernel spec 5.7; plan row 1.8b): ManagedIdentityCredential. Since 1.21 the package
          is a shim and its types live in Azure.Core 1.53, which brings MSAL. -->
     <PackageVersion Include="Azure.Identity" Version="1.21.0" />
+    <!-- /ready's check (Kernel spec 10.4; the author, 22.12): AddApplicationLifecycleHealthCheck, the host's own start and
+         stop. The rest of the health checks is in ASP.NET Core's shared framework. -->
+    <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks.Common" Version="10.11.1" />
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <!-- The tests' mocks (Kernel spec 7.7): an I/O boundary's interface, mocked where a unit test needs it. -->
     <PackageVersion Include="Moq" Version="4.21.0" />

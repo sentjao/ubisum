@@ -5,13 +5,19 @@
        the lease run in the host by one Kernel service, the lease's one token at start and the exit codes; 0.3 (1.12b) the
        migration at start on the DDL role's connection; 0.4 (1.12c) post-lease step 0, a capability's steps found by its
        type, and Polly.Core for step 0's retry; 0.5 (1.13) each capability's gate, opened at the admission and closed at
-       the stop. Npgsql, Azure.Core, Marten and Weasel come through Storage. The probes come in 1.15. -->
+       the stop; 0.6 (1.15) the platform's probes, /ready and /alive (10.4), so ASP.NET Core's shared framework, which
+       also holds Microsoft.Extensions.Hosting.Abstractions (NU1510 refuses a reference to it). Npgsql, Azure.Core, Marten
+       and Weasel come through Storage. -->
   <PropertyGroup>
     <Description>The Kernel's hosting: a capability's class, Capability&lt;TStore&gt;, the host's AddCapability and its leases.</Description>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.Common" />
     <PackageReference Include="Polly.Core" />
   </ItemGroup>
 

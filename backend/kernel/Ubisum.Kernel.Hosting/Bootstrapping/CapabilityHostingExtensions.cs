@@ -1,5 +1,4 @@
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Ubisum.Kernel.Lease;
 using Ubisum.Kernel.Storage;
@@ -21,8 +20,9 @@ public static class CapabilityHostingExtensions
     /// (<c>Capabilities:&lt;key&gt;:Database</c>), itself as a singleton <see cref="Capability"/>, its gate as
     /// <see cref="ICapabilityAdmission{TStore}"/> (1.13), and its lease, start's migration and post-lease steps — the DDL
     /// identity's credential from the section's <c>Ddl</c> (1.12b, the author, 20.12); its steps found by its type
-    /// (1.12c). The first capability also registers the host's one lease service and reads the process's generation from the
-    /// host's configuration (Kernel spec 4.11; the author, 19.12). Everything is refused here, at registration, before
+    /// (1.12c). The first capability also registers the host's one lease service, reads the process's generation from the
+    /// host's configuration (Kernel spec 4.11; the author, 19.12) and registers <c>/ready</c>'s check, which the host opens
+    /// by <see cref="KernelProbesExtensions.MapKernelProbes"/> (10.4). Everything is refused here, at registration, before
     /// anything is added or runs: the same capability added twice and two capabilities of one name by
     /// <see cref="InvalidOperationException"/>; a generation that cannot be read by
     /// <see cref="InvalidGenerationSettingsException"/>, naming the key; a section that cannot be used and a name that
@@ -50,7 +50,7 @@ public static class CapabilityHostingExtensions
             services.GetRequiredService<LeasedCapability<TCapability>>(),
             services.GetRequiredService<IExclusiveMigrationSteps<TCapability>>(),
             admission));
-        AddLeasesOnce(builder.Services, process);
+        AddHostServicesOnce(builder.Services, process);
         return builder;
     }
 
@@ -83,14 +83,21 @@ public static class CapabilityHostingExtensions
     private static uint DrawStartNumber() => (uint)Random.Shared.NextInt64(1L << 32);
 
     /// <summary>
-    /// The host's one lease service over every capability, and every capability's post-lease steps by one open-generic
-    /// registration; added again, nothing changes. A test registers one capability's own steps by a closed
-    /// <see cref="IExclusiveMigrationSteps{TCapability}"/>, before or after: it wins over the open generic.
+    /// What a host has once, with its first capability, whose mark is the registered process: the one lease service over
+    /// every capability, every capability's post-lease steps by one open-generic registration, and <c>/ready</c>'s check.
+    /// A test registers one capability's own steps by a closed <see cref="IExclusiveMigrationSteps{TCapability}"/>, before
+    /// or after: it wins over the open generic.
     /// </summary>
-    private static void AddLeasesOnce(IServiceCollection services, HostProcess process)
+    private static void AddHostServicesOnce(IServiceCollection services, HostProcess process)
     {
-        services.TryAddSingleton(process);
-        services.TryAddSingleton(typeof(IExclusiveMigrationSteps<>), typeof(ExclusiveMigrationSteps<>));
+        if (services.Any(descriptor => descriptor.ServiceType == typeof(HostProcess)))
+        {
+            return;
+        }
+
+        services.AddSingleton(process);
+        services.AddSingleton(typeof(IExclusiveMigrationSteps<>), typeof(ExclusiveMigrationSteps<>));
         services.AddHostedService<CapabilityLeases>();
+        services.AddReadinessCheck();
     }
 }
