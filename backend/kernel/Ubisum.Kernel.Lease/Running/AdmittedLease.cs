@@ -4,9 +4,9 @@ namespace Ubisum.Kernel.Lease;
 
 /// <summary>
 /// The lease of an admitted replica (Kernel spec 4.11, the lease, items 2 and 6): its shared lock, checked by the
-/// heartbeat every 2 s for as long as it is held. The gate opens on it; <see cref="LeaseLost"/> closes the gate and
-/// ends the process. Disposed at the stop, after the proven drain (10.4): the heartbeat stopped first, then the shared
-/// lock released.
+/// heartbeat every 2 s for as long as it is held. The gate opens on it (<see cref="CapabilityAdmission.Open"/>);
+/// <see cref="LeaseLost"/> closes the gate and ends the process. Disposed at the stop, after every service's own (10.4;
+/// the author, 22.12: no proven drain): the heartbeat stopped first, then the shared lock released.
 /// </summary>
 public sealed class AdmittedLease : IAsyncDisposable
 {
@@ -27,7 +27,7 @@ public sealed class AdmittedLease : IAsyncDisposable
 
     /// <summary>
     /// Cancelled when the heartbeat finds the lease lost: the session has ended, and the server has freed its lock.
-    /// The process closes its gate at once and exits (4.11, the lease, item 6).
+    /// The process's gate is closed from that moment, and the process exits (4.11, the lease, item 6).
     /// </summary>
     public CancellationToken LeaseLost => _heartbeat.LeaseLost;
 
