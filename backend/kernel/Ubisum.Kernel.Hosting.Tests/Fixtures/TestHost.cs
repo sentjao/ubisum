@@ -19,6 +19,22 @@ internal sealed class TestHost(IHost host, ListLoggerProvider log) : IAsyncDispo
 
     public ListLoggerProvider Log => log;
 
+    /// <summary>A capability's gate, as its callers find it: by its store's marker.</summary>
+    public ICapabilityAdmission<TStore> GateOf<TStore>()
+        where TStore : class => host.Services.GetRequiredService<ICapabilityAdmission<TStore>>();
+
+    /// <summary>
+    /// What <paramref name="look"/> sees at the host's own <c>StopApplication</c>, before any service hears of the stop;
+    /// null while the stop has not been asked. Called before the start.
+    /// </summary>
+    public Func<T?> AtStopApplication<T>(Func<T> look)
+        where T : struct
+    {
+        T? seen = null;
+        host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping.Register(() => seen = look());
+        return () => seen;
+    }
+
     /// <summary>
     /// A host of <typeparamref name="TCapability"/> in the generation <paramref name="stamp"/>.
     /// <paramref name="before"/> runs before <c>AddCapability</c>, as a line above it in <c>Program.cs</c>;

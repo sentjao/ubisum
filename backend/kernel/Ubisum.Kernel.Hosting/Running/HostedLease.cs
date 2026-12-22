@@ -7,23 +7,31 @@ namespace Ubisum.Kernel.Hosting;
 /// <summary>
 /// One capability's lease in this host (Kernel spec 4.11, the lease, items 1–3 and 6; 11.1 item 1): its connection,
 /// opened and its generation registered at the start step; its run in the background, a candidate until admitted, then
-/// the admitted lease held until the stop; its release. It owns the lease's connection until it is disposed.
+/// the gate opened and the admitted lease held until the stop; its release. It owns the lease's connection until it is
+/// disposed.
 /// </summary>
 internal sealed class HostedLease : IAsyncDisposable
 {
     private readonly NpgsqlConnection _connection;
     private readonly LeaseSession _session;
     private readonly CapabilityLease _lease;
+    private readonly CapabilityAdmission _admission;
 
     // Set by the run once admitted; read only by the disposal, after the run has ended.
     private AdmittedLease? _admitted;
 
-    private HostedLease(string capability, NpgsqlConnection connection, LeaseSession session, CapabilityLease lease)
+    private HostedLease(
+        string capability,
+        NpgsqlConnection connection,
+        LeaseSession session,
+        CapabilityLease lease,
+        CapabilityAdmission admission)
     {
         Capability = capability;
         _connection = connection;
         _session = session;
         _lease = lease;
+        _admission = admission;
     }
 
     /// <summary>The capability's name, as its lines name it.</summary>
@@ -38,6 +46,7 @@ internal sealed class HostedLease : IAsyncDisposable
     /// <param name="connectionString">The capability's database under its runtime role, signed in.</param>
     /// <param name="process">The process: its generation and its identity.</param>
     /// <param name="steps">The leader's post-lease steps.</param>
+    /// <param name="admission">The capability's gate, opened by the run at the admission.</param>
     /// <param name="log">The lease's own lines.</param>
     /// <param name="time">The lease's pauses and heartbeat (Kernel spec 3.1).</param>
     /// <param name="cancellationToken">The host's start.</param>
@@ -46,6 +55,7 @@ internal sealed class HostedLease : IAsyncDisposable
         string connectionString,
         HostProcess process,
         IExclusiveMigrationSteps steps,
+        CapabilityAdmission admission,
         ILogger log,
         TimeProvider time,
         CancellationToken cancellationToken)
@@ -55,7 +65,8 @@ internal sealed class HostedLease : IAsyncDisposable
         var connection = await opener.OpenAsync(cancellationToken);
         var session = new LeaseSession(connection, identity, log);
         var history = new GenerationHistory(session);
-        var hosted = new HostedLease(capability, connection, session, LeaseOf(session, history, process, steps, log, time));
+        var lease = LeaseOf(session, history, process, steps, log, time);
+        var hosted = new HostedLease(capability, connection, session, lease, admission);
         try
         {
             await history.RegisterAsync(process.Generation, cancellationToken);
@@ -69,8 +80,9 @@ internal sealed class HostedLease : IAsyncDisposable
     }
 
     /// <summary>
-    /// Runs until the host's stop: a candidate until admitted, then the admitted lease held until the stop — kept for
-    /// <see cref="DisposeAsync"/>. Stale, it returns at once: it holds nothing and waits to be stopped.
+    /// Runs until the host's stop: a candidate until admitted, then the gate opened and the admitted lease held until the
+    /// stop — kept for <see cref="DisposeAsync"/>. Stale, it returns at once: it holds nothing, its gate never opens, and
+    /// it waits to be stopped.
     /// </summary>
     /// <exception cref="LeaseLostException">The lease is lost; its own line said what was seen.</exception>
     public async Task RunAsync(CancellationToken stopping)
@@ -82,6 +94,7 @@ internal sealed class HostedLease : IAsyncDisposable
         }
 
         _admitted = outcome.Lease!;
+        _admission.Open(_admitted.LeaseLost);
         await HoldUntilStoppedAsync(_admitted, stopping);
     }
 

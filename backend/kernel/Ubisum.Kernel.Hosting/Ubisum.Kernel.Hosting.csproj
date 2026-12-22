@@ -4,8 +4,8 @@
        (plan row 1.11) holds the capability's name and its store, registered through Ubisum.Kernel.Storage; 0.2 (1.12a)
        the lease run in the host by one Kernel service, the lease's one token at start and the exit codes; 0.3 (1.12b) the
        migration at start on the DDL role's connection; 0.4 (1.12c) post-lease step 0, a capability's steps found by its
-       type, and Polly.Core for step 0's retry. Npgsql, Azure.Core, Marten and Weasel come through Storage. The probes
-       come in 1.15. -->
+       type, and Polly.Core for step 0's retry; 0.5 (1.13) each capability's gate, opened at the admission and closed at
+       the stop. Npgsql, Azure.Core, Marten and Weasel come through Storage. The probes come in 1.15. -->
   <PropertyGroup>
     <Description>The Kernel's hosting: a capability's class, Capability&lt;TStore&gt;, the host's AddCapability and its leases.</Description>
   </PropertyGroup>

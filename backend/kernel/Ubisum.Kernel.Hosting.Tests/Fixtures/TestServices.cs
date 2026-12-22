@@ -31,6 +31,36 @@ internal sealed class StartProbe(TestDatabase database, GenerationStamp stamp) :
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }
 
+/// <summary>
+/// A plain service whose stop looks at its capability's gate and database: the gate's two answers and the advisory
+/// locks held at that moment.
+/// </summary>
+internal sealed class StopProbe(TestDatabase database, ICapabilityAdmission gate) : IHostedService
+{
+    public bool? IsOpenAtStop { get; private set; }
+
+    public bool? MayReadAtStop { get; private set; }
+
+    public IReadOnlyList<string> LocksAtStop { get; private set; } = [];
+
+    public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+        IsOpenAtStop = gate.IsOpen;
+        MayReadAtStop = gate.WaitAsync(cancellationToken).IsCompletedSuccessfully;
+        LocksAtStop = await database.AdvisoryLocksAsync();
+    }
+}
+
+/// <summary>The test's action as a service's start: after the start step, before the leases' runs.</summary>
+internal sealed class OnStart(Func<Task> action) : IHostedService
+{
+    public Task StartAsync(CancellationToken cancellationToken) => action();
+
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
 /// <summary>A post-lease step that fails: the test's substitute for a failed migration step.</summary>
 internal sealed class FailingSteps<TCapability> : IExclusiveMigrationSteps<TCapability>
     where TCapability : Capability

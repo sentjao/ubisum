@@ -18,10 +18,10 @@ public static class CapabilityHostingExtensions
 {
     /// <summary>
     /// Makes the capability, which only declares, and registers its store from its database section
-    /// (<c>Capabilities:&lt;key&gt;:Database</c>), itself as a singleton <see cref="Capability"/>, and its lease, start's
-    /// migration and post-lease steps — the DDL identity's credential from the section's <c>Ddl</c> (1.12b, the author,
-    /// 20.12); its steps found by its type (1.12c). The
-    /// first capability also registers the host's one lease service and reads the process's generation from the
+    /// (<c>Capabilities:&lt;key&gt;:Database</c>), itself as a singleton <see cref="Capability"/>, its gate as
+    /// <see cref="ICapabilityAdmission{TStore}"/> (1.13), and its lease, start's migration and post-lease steps — the DDL
+    /// identity's credential from the section's <c>Ddl</c> (1.12b, the author, 20.12); its steps found by its type
+    /// (1.12c). The first capability also registers the host's one lease service and reads the process's generation from the
     /// host's configuration (Kernel spec 4.11; the author, 19.12). Everything is refused here, at registration, before
     /// anything is added or runs: the same capability added twice and two capabilities of one name by
     /// <see cref="InvalidOperationException"/>; a generation that cannot be read by
@@ -43,11 +43,13 @@ public static class CapabilityHostingExtensions
         var database = DatabaseSettings.Read(capability.Name, section);
         var ddl = DdlSettings.Read(database, section);
         capability.AddStore(builder.Services, section);
+        var admission = capability.AddAdmission(builder.Services);
         builder.Services.AddSingleton<Capability>(capability);
         builder.Services.AddSingleton(services => new LeasedCapability<TCapability>(capability.Name, database, ddl, capability.StoreIn(services)));
         builder.Services.AddSingleton(services => new HostedCapability(
             services.GetRequiredService<LeasedCapability<TCapability>>(),
-            services.GetRequiredService<IExclusiveMigrationSteps<TCapability>>()));
+            services.GetRequiredService<IExclusiveMigrationSteps<TCapability>>(),
+            admission));
         AddLeasesOnce(builder.Services, process);
         return builder;
     }
