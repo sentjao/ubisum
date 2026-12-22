@@ -9,8 +9,8 @@ namespace Ubisum.Kernel.Storage;
 /// <summary>
 /// Registers a capability's Marten store under its marker (Kernel spec 5.6, item 1): Marten's separate store on the
 /// capability's pooled data source, its automatic migrations off (11.1, rule 2), the Kernel's processed table among its
-/// schema objects (4.5), its <see cref="UnitOfWorkExecutor{TStore}"/> (5.2) and its
-/// <see cref="ProcessedMessages{TStore}"/>. Called by <c>AddCapability</c> (plan row 1.11) with the marker the
+/// schema objects (4.5), its <see cref="UnitOfWorkExecutor{TStore}"/> (5.2), its
+/// <see cref="ProcessedMessages{TStore}"/> and its <see cref="StateSnapshots{TStore}"/> (5.3). Called by <c>AddCapability</c> (plan row 1.11) with the marker the
 /// capability's class names.
 /// </summary>
 public static class StorageServiceCollectionExtensions
@@ -40,6 +40,9 @@ public static class StorageServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<UnitOfWorkExecutor<TStore>>();
         services.AddSingleton<ProcessedMessages<TStore>>();
+        services.AddSingleton(provider => new StateSnapshots<TStore>(
+            provider.GetRequiredService<TStore>(),
+            provider.GetRequiredKeyedService<CapabilityDataSources>(typeof(TStore))));
         return services;
     }
 
