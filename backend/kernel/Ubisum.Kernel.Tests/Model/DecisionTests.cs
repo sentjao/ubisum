@@ -21,16 +21,14 @@ public sealed class DecisionTests
     private static readonly Guid S13 = new("01935b6e-1c2d-7a00-8000-000000000013");
 
     [Fact]
-    public void An_append_to_an_existing_stream_and_a_new_stream_in_one_decision()
+    public void Appends_to_two_streams_in_one_decision()
     {
         var accepted = Decision<CounterEvent>.Accept()
-            .Append(S12, expectedVersion: 7, new Reset())
-            .Start(S13, new CountedUp(1), new CountedUp(2));
+            .Append(S12, new Reset())
+            .Append(S13, new CountedUp(1), new CountedUp(2));
 
         Assert.Equal([S12, S13], accepted.Writes.Select(w => w.StreamId));
-        Assert.Equal(7, accepted.Writes[0].ExpectedVersion);
-        Assert.False(accepted.Writes[0].StartsStream);
-        Assert.True(accepted.Writes[1].StartsStream);
+        Assert.Equal([new Reset()], accepted.Writes[0].Events);
         Assert.Equal(2, accepted.Writes[1].Events.Count);
         Assert.Empty(accepted.QuarantinedParts);
         Assert.Null(accepted.AlreadySoCode);
@@ -41,7 +39,7 @@ public sealed class DecisionTests
     {
         var empty = Decision<CounterEvent>.Accept();
 
-        _ = empty.Append(S12, 7, new Reset());
+        _ = empty.Append(S12, new Reset());
 
         Assert.Empty(empty.Writes);
     }
@@ -49,21 +47,15 @@ public sealed class DecisionTests
     [Fact]
     public void Two_writes_to_one_stream_are_refused() =>
         Assert.Throws<InvalidOperationException>(() =>
-            Decision<CounterEvent>.Accept().Append(S12, 7, new Reset()).Start(S12, new Reset()));
+            Decision<CounterEvent>.Accept().Append(S12, new Reset()).Append(S12, new Reset()));
 
     [Fact]
     public void A_write_without_events_is_refused() =>
-        Assert.Throws<ArgumentException>(() => Decision<CounterEvent>.Accept().Append(S12, 7));
+        Assert.Throws<ArgumentException>(() => Decision<CounterEvent>.Accept().Append(S12));
 
     [Fact]
     public void A_write_to_the_empty_stream_is_refused() =>
-        Assert.Throws<ArgumentException>(() => Decision<CounterEvent>.Accept().Start(Guid.Empty, new Reset()));
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(-1)]
-    public void An_append_needs_the_version_of_an_existing_stream(long version) =>
-        Assert.Throws<ArgumentOutOfRangeException>(() => Decision<CounterEvent>.Accept().Append(S12, version, new Reset()));
+        Assert.Throws<ArgumentException>(() => Decision<CounterEvent>.Accept().Append(Guid.Empty, new Reset()));
 
     [Fact]
     public void Already_so_writes_nothing()
@@ -77,13 +69,13 @@ public sealed class DecisionTests
     [Fact]
     public void A_write_after_already_so_is_refused() =>
         Assert.Throws<InvalidOperationException>(() =>
-            Decision<CounterEvent>.AlreadySo(CounterCode.AlreadyZero).Append(S12, 7, new Reset()));
+            Decision<CounterEvent>.AlreadySo(CounterCode.AlreadyZero).Append(S12, new Reset()));
 
     [Fact]
     public void A_part_is_quarantined_beside_a_write()
     {
         var accepted = Decision<CounterEvent>.Accept()
-            .Append(S12, 7, new Reset())
+            .Append(S12, new Reset())
             .QuarantinePart("items[4]", "seq after INCIDENT_CLOSED 12");
 
         var part = Assert.Single(accepted.QuarantinedParts);

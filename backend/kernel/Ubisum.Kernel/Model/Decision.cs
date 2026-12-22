@@ -3,7 +3,7 @@ namespace Ubisum.Kernel;
 /// <summary>
 /// What a decider decided on one input (Kernel spec 4.1, 4.9): <see cref="Accepted{TEvent}"/>,
 /// <see cref="Rejected{TEvent}"/> (commands only) or <see cref="Quarantined{TEvent}"/> (facts only). Made only by the
-/// factories below — <c>Decision&lt;IncidentEvent&gt;.Accept().Append(…).Start(…)</c> — so the hierarchy is closed
+/// factories below — <c>Decision&lt;IncidentEvent&gt;.Accept().Append(…).Append(…)</c> — so the hierarchy is closed
 /// outside the Kernel. A code — a refusal's or an "already so" — is a <see cref="DecisionCode"/> made from a member of
 /// the capability's code enum (4.1).
 /// </summary>
@@ -14,7 +14,7 @@ public abstract record Decision<TEvent>
     {
     }
 
-    /// <summary>An acceptance that writes nothing yet; add the writes with <c>Append</c> and <c>Start</c>.</summary>
+    /// <summary>An acceptance that writes nothing yet; add the writes with <c>Append</c>.</summary>
     public static Accepted<TEvent> Accept() => new([], [], null);
 
     /// <summary>A goal already reached: accepted with nothing to write and the capability's code (4.1).</summary>

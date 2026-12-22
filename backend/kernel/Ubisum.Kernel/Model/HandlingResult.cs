@@ -1,0 +1,33 @@
+namespace Ubisum.Kernel;
+
+/// <summary>
+/// The runner's answer to its caller (Kernel spec 4.3; the author, 22.12): one closed set for every capability, with no
+/// capability's data in it — a <see cref="Decision{TEvent}"/>, with its events, never leaves its capability. A code is
+/// its literal, since the caller does not know the capability's code enum. A failure is always an exception, never a
+/// sixth case (9.2). The caller switches over the cases with a <c>default</c> that throws
+/// <see cref="System.Diagnostics.UnreachableException"/>.
+/// </summary>
+public abstract record HandlingResult
+{
+    private HandlingResult()
+    {
+    }
+
+    /// <summary>Accepted and committed.</summary>
+    public sealed record Done : HandlingResult;
+
+    /// <summary>The same input was committed before (step 0, or a twin met at the commit): nothing was done again.</summary>
+    public sealed record AlreadyDone : HandlingResult;
+
+    /// <summary>The goal held already (4.1): accepted, with nothing to write.</summary>
+    /// <param name="Code">The capability's code, as its literal.</param>
+    public sealed record AlreadySo(string Code) : HandlingResult;
+
+    /// <summary>A command that cannot be done and has not been (4.1).</summary>
+    /// <param name="Code">The capability's code, as its literal.</param>
+    public sealed record Rejected(string Code) : HandlingResult;
+
+    /// <summary>A fact quarantined whole (4.9).</summary>
+    /// <param name="Reason">A diagnostic, not a code for the app.</param>
+    public sealed record Quarantined(string Reason) : HandlingResult;
+}

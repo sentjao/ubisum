@@ -23,20 +23,15 @@ public sealed record Accepted<TEvent> : Decision<TEvent>
     /// <summary>The capability's code when the goal already holds (4.1); only with no writes.</summary>
     public DecisionCode? AlreadySoCode { get; }
 
-    /// <summary>Events appended to a stream the decision read, at the version it saw — checked at the commit (4.3 step 6).</summary>
-    public Accepted<TEvent> Append(Guid streamId, long expectedVersion, params IEnumerable<TEvent> events)
+    /// <summary>
+    /// Events appended to a stream: the decision's own, or a new one with its ID from
+    /// <see cref="DecisionContext.NewStreamId"/> (4.9). The decider never says a version, nor whether the stream exists
+    /// (4.3 step 1; the author, 22.12): the runner sets the version it loaded and creates a stream that is not there.
+    /// </summary>
+    public Accepted<TEvent> Append(Guid streamId, params IEnumerable<TEvent> events)
     {
         ArgumentNullException.ThrowIfNull(events);
-        if (expectedVersion <= 0)
-            throw new ArgumentOutOfRangeException(nameof(expectedVersion), expectedVersion, "An existing stream has a version.");
-        return With(new StreamWrite<TEvent>(streamId, expectedVersion, [.. events]));
-    }
-
-    /// <summary>A new stream, its ID from <see cref="DecisionContext.NewStreamId"/> (4.9).</summary>
-    public Accepted<TEvent> Start(Guid streamId, params IEnumerable<TEvent> events)
-    {
-        ArgumentNullException.ThrowIfNull(events);
-        return With(new StreamWrite<TEvent>(streamId, null, [.. events]));
+        return With(new StreamWrite<TEvent>(streamId, [.. events]));
     }
 
     /// <summary>A part of the input quarantined beside the writes (4.9), at its path in the received envelope.</summary>
