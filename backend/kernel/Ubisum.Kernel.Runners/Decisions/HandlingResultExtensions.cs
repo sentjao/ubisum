@@ -17,6 +17,7 @@ internal static class HandlingResultExtensions
             HandlingResult.AlreadyDone => Outcome.Duplicate,
             HandlingResult.Rejected => Outcome.Refused,
             HandlingResult.Quarantined => Outcome.Quarantined,
+            HandlingResult.KeyReused => Outcome.KeyReused,
             _ => throw new UnreachableException(),
         };
 }

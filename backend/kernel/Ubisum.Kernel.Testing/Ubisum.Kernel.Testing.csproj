@@ -5,7 +5,6 @@
        A library, not a test project: xUnit's core and its assertions, without the runner that xunit.v3 brings. -->
   <PropertyGroup>
     <Description>The Kernel's test kit: the runner's guarantees as an abstract test class.</Description>
-    <KernelFirstRelease>true</KernelFirstRelease>
   </PropertyGroup>
 
   <ItemGroup>

@@ -171,9 +171,10 @@ public abstract class GuaranteeTests<TStore>
         var input = Command(10);
         await CommandAsync(counter, input);
 
-        await Assert.ThrowsAsync<KeyReusedException>(() =>
-            CommandAsync(counter, input with { Body = new RaiseCounter(20), RequestHash = [2] }));
+        var result = await CommandAsync(counter, input with { Body = new RaiseCounter(20), RequestHash = [2] });
 
+        Assert.Equal(new HandlingResult.KeyReused(typeof(RaiseCounter).FullName!), result);
+        Assert.Single(Decider.Calls);
         Assert.Equal([10], await MovesAsync(counter));
     }
 

@@ -12,6 +12,7 @@ public sealed class HandlingResultExtensionsTests
         { new HandlingResult.AlreadyDone(), Outcome.Duplicate },
         { new HandlingResult.Rejected("OverLimit"), Outcome.Refused },
         { new HandlingResult.Quarantined("a bug"), Outcome.Quarantined },
+        { new HandlingResult.KeyReused("Ubisum.Another"), Outcome.KeyReused },
     };
 
     [Theory]

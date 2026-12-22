@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Ubisum.Kernel.Diagnostics;
 
 namespace Ubisum.Kernel.Runners;
 
@@ -25,5 +26,24 @@ internal static partial class RunnersLog
         string actor,
         TimeSpan elapsed,
         Exception failure);
+
+    /// <summary>
+    /// The outcome line of an input whose <c>Id</c> was already used for another request (4.5): the app's bug, so a
+    /// <c>Warning</c>. Answered, not thrown.
+    /// </summary>
+    [LoggerMessage(EventId = 4401, Level = LogLevel.Warning,
+        Message = "{Capability} handled {InputType} {MessageId}: {Outcome} in {Elapsed}; the Id is already a {StoredType}'s, "
+                  + "with another type or body")]
+    public static partial void KeyReusedWarn(
+        this ILogger log,
+        string capability,
+        string inputType,
+        Guid messageId,
+        Guid correlationId,
+        Guid causationId,
+        string actor,
+        Outcome outcome,
+        TimeSpan elapsed,
+        string storedType);
 #pragma warning restore SYSLIB1015
 }

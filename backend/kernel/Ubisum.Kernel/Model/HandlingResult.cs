@@ -3,8 +3,8 @@ namespace Ubisum.Kernel;
 /// <summary>
 /// The runner's answer to its caller (Kernel spec 4.3; the author, 22.12): one closed set for every capability, with no
 /// capability's data in it — a <see cref="Decision{TEvent}"/>, with its events, never leaves its capability. A code is
-/// its literal, since the caller does not know the capability's code enum. A failure is always an exception, never a
-/// sixth case (9.2). The caller switches over the cases with a <c>default</c> that throws
+/// its literal, since the caller does not know the capability's code enum. What the runner answered is a value, final for
+/// this input; no answer is an exception (9.2). The caller switches over the cases with a <c>default</c> that throws
 /// <see cref="System.Diagnostics.UnreachableException"/>.
 /// </summary>
 public abstract record HandlingResult
@@ -30,4 +30,14 @@ public abstract record HandlingResult
     /// <summary>A fact quarantined whole (4.9).</summary>
     /// <param name="Reason">A diagnostic, not a code for the app.</param>
     public sealed record Quarantined(string Reason) : HandlingResult;
+
+    /// <summary>
+    /// The input's <c>Id</c> was already used for another request, with another input type or another body (4.5; HLD
+    /// 11.4): the app's bug, never "already done". The client gets 422 (9.2).
+    /// </summary>
+    /// <param name="StoredType">
+    /// The input type of the request committed under this <c>Id</c>; a diagnostic, equal to the one received when only
+    /// the body differs.
+    /// </param>
+    public sealed record KeyReused(string StoredType) : HandlingResult;
 }

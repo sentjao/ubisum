@@ -13,6 +13,10 @@ namespace Ubisum.Kernel.Runners;
 /// all and one outcome line. <c>Runners.Orleans</c> and <c>Runners.Wolverine</c> only take the input in and report the
 /// result. It keeps no state between inputs. One per capability, bound to it by its store's marker.
 /// </summary>
+/// <remarks>
+/// The two entries take no <see cref="CancellationToken"/>, on purpose: a received input is handled to its end though its
+/// sender has left (4.3; 4.11, rule 14). The only token is the budget's, made inside. A test holds it.
+/// </remarks>
 /// <typeparam name="TStore">The capability's store marker: <c>IIncidentStore</c>.</typeparam>
 public sealed class InputRunner<TStore>(
     StateSnapshots<TStore> snapshots,
@@ -32,7 +36,6 @@ public sealed class InputRunner<TStore>(
     /// <param name="decider">The stream's decider.</param>
     /// <param name="streamId">The stream the receiving runner set (HLD 7.6): the grain's key.</param>
     /// <param name="input">The command.</param>
-    /// <exception cref="KeyReusedException">The <c>Id</c> was used for another request.</exception>
     /// <exception cref="TransientHandlingException">Not ended; the same input may be sent again.</exception>
     public Task<HandlingResult> CommandAsync<TState, TEvent, T>(
         IDecider<TState, TEvent> decider,
@@ -45,7 +48,6 @@ public sealed class InputRunner<TStore>(
     /// <param name="decider">The stream's decider.</param>
     /// <param name="streamId">The stream the receiving runner set (HLD 7.6): the grain's key.</param>
     /// <param name="input">The fact.</param>
-    /// <exception cref="KeyReusedException">The <c>Id</c> was used for another input.</exception>
     /// <exception cref="TransientHandlingException">Not ended; the same input may be sent again.</exception>
     public Task<HandlingResult> FactAsync<TState, TEvent, T>(
         IDecider<TState, TEvent> decider,
@@ -78,7 +80,7 @@ public sealed class InputRunner<TStore>(
             var result = await HandleInBudgetAsync(handling);
             var outcome = result.ToOutcome();
             activity.SetOutcome(outcome);
-            log.Handled(TStore.Capability, handling.Input, outcome, time.GetElapsedTime(started));
+            LogAnswer(handling.Input, result, outcome, time.GetElapsedTime(started));
             return result;
         }
         catch (Exception failure)
@@ -248,6 +250,28 @@ public sealed class InputRunner<TStore>(
         var winner = await processed.ReadAsync(snapshot.Connection, input.Id, cancellationToken);
         return AlreadyProcessed.AnswerOf(winner, input)
                ?? throw new TransientHandlingException($"The row of {input.Id}'s twin is gone", twin.Exception);
+    }
+
+    /// <summary>The outcome line; a reused key's is a <c>Warning</c> with the stored type, for it is the app's bug (4.5).</summary>
+    private void LogAnswer<T>(Message<T> input, HandlingResult result, Outcome outcome, TimeSpan elapsed)
+    {
+        if (result is HandlingResult.KeyReused reused)
+        {
+            log.KeyReusedWarn(
+                TStore.Capability,
+                typeof(T).FullName!,
+                input.Id.Value,
+                input.CorrelationId.Value,
+                input.CausationId.Value,
+                input.Actor.ToString(),
+                outcome,
+                elapsed,
+                reused.StoredType);
+        }
+        else
+        {
+            log.Handled(TStore.Capability, input, outcome, elapsed);
+        }
     }
 
     private void LogFailure<T>(Message<T> input, TimeSpan elapsed, Exception failure) =>
