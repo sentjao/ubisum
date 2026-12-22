@@ -184,6 +184,48 @@ public sealed class UnitOfWorkExecutorTests(PostgreSqlServer server) : IAsyncLif
     }
 
     [Fact]
+    public async Task A_snapshot_sees_the_database_as_of_its_first_read_and_writes_nothing()
+    {
+        var (first, second) = (Guid.NewGuid(), Guid.NewGuid());
+        await Executor.ExecuteAsync(Input(), Append(first, 0), CancellationToken);
+        await using var snapshot = await _provider.GetRequiredService<StateSnapshots<IWorkStore>>().OpenAsync(CancellationToken);
+
+        var before = await snapshot.LoadStreamAsync(first, CancellationToken);
+        Assert.IsType<CommitOutcome.Committed>(await Executor.ExecuteAsync(Input(), Append(first, 1), CancellationToken));
+        Assert.IsType<CommitOutcome.Committed>(await Executor.ExecuteAsync(Input(), Append(second, 0), CancellationToken));
+
+        Assert.Equal((1, 1), (before.Version, before.Events.Count));
+        Assert.Equal(1, (await snapshot.LoadStreamAsync(first, CancellationToken)).Version);
+        Assert.Equal(0, (await snapshot.LoadStreamAsync(second, CancellationToken)).Version);
+        await using var write = new NpgsqlCommand("insert into work_keys (key) values ('never')", snapshot.Connection);
+        var refused = await Assert.ThrowsAsync<PostgresException>(() => write.ExecuteNonQueryAsync(CancellationToken));
+        Assert.Equal(PostgresErrorCodes.ReadOnlySqlTransaction, refused.SqlState);
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(0, false)]
+    [InlineData(2, false)]
+    public async Task A_stream_read_and_not_written_is_confirmed_at_the_commit(long loaded, bool committed)
+    {
+        var stream = Guid.NewGuid();
+        await Executor.ExecuteAsync(Input(), Append(stream, 0), CancellationToken);
+
+        var outcome = await Executor.ExecuteAsync(
+            Input(),
+            (unitOfWork, _) =>
+            {
+                unitOfWork.ConfirmVersion(stream, loaded);
+                return Task.CompletedTask;
+            },
+            CancellationToken);
+
+        Assert.Equal(committed, outcome is CommitOutcome.Committed);
+        Assert.Equal(!committed, outcome is CommitOutcome.VersionConflict);
+        Assert.Equal(1, (await StreamStateAsync(stream))!.Version);
+    }
+
+    [Fact]
     public void The_executor_is_registered_with_the_store() =>
         Assert.Same(Executor, _provider.GetRequiredService<UnitOfWorkExecutor<IWorkStore>>());
 
@@ -218,6 +260,13 @@ public sealed class UnitOfWorkExecutorTests(PostgreSqlServer server) : IAsyncLif
         (unitOfWork, _) =>
         {
             unitOfWork.Session.Events.StartStream(stream, new NoteWritten("the first"));
+            return Task.CompletedTask;
+        };
+
+    private static Func<UnitOfWork, CancellationToken, Task> Append(Guid stream, long loadedVersion) =>
+        (unitOfWork, _) =>
+        {
+            unitOfWork.Append(stream, loadedVersion, [new NoteWritten("the runner's")]);
             return Task.CompletedTask;
         };
 

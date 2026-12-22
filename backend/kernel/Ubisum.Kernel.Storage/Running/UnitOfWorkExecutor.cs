@@ -8,7 +8,8 @@ namespace Ubisum.Kernel.Storage;
 /// The only way to run a unit of work in a capability's store (Kernel spec 5.2; the author, 19.12): one
 /// <c>ExecuteAsync</c> begins, runs the owner's work, commits once through Marten and disposes, so a commit can be
 /// neither forgotten nor made twice. Bound to the capability by its store's marker and registered with it by
-/// <c>AddCapabilityStore&lt;TStore&gt;</c>. Referenced only by the two runners and the job base (5.12, rule 7).
+/// <c>AddCapabilityStore&lt;TStore&gt;</c>. Referenced only by the runners' common steps (<c>Ubisum.Kernel.Runners</c>) and the
+/// job base (5.12, rule 7).
 /// </summary>
 /// <typeparam name="TStore">The capability's store marker: <c>IIncidentStore</c>.</typeparam>
 public sealed class UnitOfWorkExecutor<TStore>(
