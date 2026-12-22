@@ -1,26 +1,26 @@
 namespace Ubisum.Kernel;
 
 /// <summary>
-/// Accepted (Kernel spec 4.1, 4.9): the writes, one per stream, and the parts of the input to quarantine; with no
-/// writes it may carry an "already so" code. Immutable: each step returns a new acceptance, so every step is a whole
-/// decision and is checked at once.
+/// Accepted (Kernel spec 4.1, 4.9): the events to append, one entry per stream, and the parts of the input to
+/// quarantine; with no events it may carry an "already so" code. Immutable: each step returns a new acceptance, so every
+/// step is a whole decision and is checked at once.
 /// </summary>
 public sealed record Accepted<TEvent> : Decision<TEvent>
 {
-    internal Accepted(IReadOnlyList<StreamWrite<TEvent>> writes, IReadOnlyList<QuarantinedPart> quarantinedParts, DecisionCode? alreadySo)
+    internal Accepted(IReadOnlyList<EventsToAppend<TEvent>> appends, IReadOnlyList<QuarantinedPart> quarantinedParts, DecisionCode? alreadySo)
     {
-        Writes = writes;
+        Appends = appends;
         QuarantinedParts = quarantinedParts;
         AlreadySoCode = alreadySo;
     }
 
     /// <summary>One per stream, in the order the decider gave them.</summary>
-    public IReadOnlyList<StreamWrite<TEvent>> Writes { get; }
+    public IReadOnlyList<EventsToAppend<TEvent>> Appends { get; }
 
     /// <summary>The parts never processed further, each with its reason (4.9).</summary>
     public IReadOnlyList<QuarantinedPart> QuarantinedParts { get; }
 
-    /// <summary>The capability's code when the goal already holds (4.1); only with no writes.</summary>
+    /// <summary>The capability's code when the goal already holds (4.1); only with no events.</summary>
     public DecisionCode? AlreadySoCode { get; }
 
     /// <summary>
@@ -31,19 +31,19 @@ public sealed record Accepted<TEvent> : Decision<TEvent>
     public Accepted<TEvent> Append(Guid streamId, params IEnumerable<TEvent> events)
     {
         ArgumentNullException.ThrowIfNull(events);
-        return With(new StreamWrite<TEvent>(streamId, [.. events]));
+        return With(new EventsToAppend<TEvent>(streamId, [.. events]));
     }
 
     /// <summary>A part of the input quarantined beside the writes (4.9), at its path in the received envelope.</summary>
     public Accepted<TEvent> QuarantinePart(string path, string reason) =>
-        new(Writes, [.. QuarantinedParts, new QuarantinedPart(path, reason)], AlreadySoCode);
+        new(Appends, [.. QuarantinedParts, new QuarantinedPart(path, reason)], AlreadySoCode);
 
-    private Accepted<TEvent> With(StreamWrite<TEvent> write)
+    private Accepted<TEvent> With(EventsToAppend<TEvent> append)
     {
         if (AlreadySoCode is not null)
             throw new InvalidOperationException("\"Already so\" means nothing to write (4.1).");
-        if (Writes.Any(w => w.StreamId == write.StreamId))
-            throw new InvalidOperationException($"One write per stream (4.9); {write.StreamId} has one already.");
-        return new Accepted<TEvent>([.. Writes, write], QuarantinedParts, AlreadySoCode);
+        if (Appends.Any(a => a.StreamId == append.StreamId))
+            throw new InvalidOperationException($"One append per stream (4.9); {append.StreamId} has one already.");
+        return new Accepted<TEvent>([.. Appends, append], QuarantinedParts, AlreadySoCode);
     }
 }

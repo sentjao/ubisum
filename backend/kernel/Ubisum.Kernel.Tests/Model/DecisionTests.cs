@@ -27,9 +27,9 @@ public sealed class DecisionTests
             .Append(S12, new Reset())
             .Append(S13, new CountedUp(1), new CountedUp(2));
 
-        Assert.Equal([S12, S13], accepted.Writes.Select(w => w.StreamId));
-        Assert.Equal([new Reset()], accepted.Writes[0].Events);
-        Assert.Equal(2, accepted.Writes[1].Events.Count);
+        Assert.Equal([S12, S13], accepted.Appends.Select(w => w.StreamId));
+        Assert.Equal([new Reset()], accepted.Appends[0].Events);
+        Assert.Equal(2, accepted.Appends[1].Events.Count);
         Assert.Empty(accepted.QuarantinedParts);
         Assert.Null(accepted.AlreadySoCode);
     }
@@ -41,7 +41,7 @@ public sealed class DecisionTests
 
         _ = empty.Append(S12, new Reset());
 
-        Assert.Empty(empty.Writes);
+        Assert.Empty(empty.Appends);
     }
 
     [Fact]
@@ -62,7 +62,7 @@ public sealed class DecisionTests
     {
         var accepted = Decision<CounterEvent>.AlreadySo(CounterCode.AlreadyZero);
 
-        Assert.Empty(accepted.Writes);
+        Assert.Empty(accepted.Appends);
         Assert.Equal(DecisionCode.Of(CounterCode.AlreadyZero), accepted.AlreadySoCode);
     }
 
@@ -80,7 +80,7 @@ public sealed class DecisionTests
 
         var part = Assert.Single(accepted.QuarantinedParts);
         Assert.Equal("items[4]", part.Path);
-        Assert.Single(accepted.Writes);
+        Assert.Single(accepted.Appends);
     }
 
     [Theory]

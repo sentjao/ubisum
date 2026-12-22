@@ -76,7 +76,7 @@ public sealed class InputRunner<TStore>(
         try
         {
             var result = await HandleInBudgetAsync(handling);
-            var outcome = HandlingResults.OutcomeOf(result);
+            var outcome = result.ToOutcome();
             activity.SetOutcome(outcome);
             log.Handled(TStore.Capability, handling.Input, outcome, time.GetElapsedTime(started));
             return result;
@@ -110,30 +110,29 @@ public sealed class InputRunner<TStore>(
     /// </summary>
     private async Task<HandlingResult> DecideUntilCommittedAsync<TState, TEvent, T>(
         Handling<TState, TEvent, T> handling,
-        CancellationToken budget)
+        CancellationToken cancellationToken)
         where TEvent : notnull
     {
-        for (var attempt = 1; ; attempt++)
+        CommitOutcome.VersionConflict? conflict = null;
+        for (var attempt = 0; attempt < MaxAttempts; attempt++)
         {
-            var (processedRow, stream) = await LoadAsync(handling, budget);
+            var (processedRow, stream) = await LoadAsync(handling, cancellationToken);
             if (AlreadyProcessed.AnswerOf(processedRow, handling.Input) is { } answer)
             {
                 return answer;
             }
 
-            var (result, outcome) = await DecideAndCommitAsync(handling, stream, budget);
-            if (outcome is not CommitOutcome.VersionConflict conflict)
+            var (result, outcome) = await DecideAndCommitAsync(handling, stream, cancellationToken);
+            conflict = outcome as CommitOutcome.VersionConflict;
+            if (conflict is null)
             {
-                return await AnswerAsync(result, outcome, handling.Input, budget);
-            }
-
-            if (attempt == MaxAttempts)
-            {
-                throw new TransientHandlingException(
-                    $"{handling.Input.Id} met a version conflict in each of its {MaxAttempts} attempts (Kernel spec 4.3)",
-                    conflict.Exception);
+                return await AnswerAsync(result, outcome, handling.Input, cancellationToken);
             }
         }
+
+        throw new TransientHandlingException(
+            $"{handling.Input.Id} met a version conflict in each of its {MaxAttempts} attempts (Kernel spec 4.3)",
+            conflict!.Exception);
     }
 
     /// <summary>
@@ -142,14 +141,14 @@ public sealed class InputRunner<TStore>(
     /// </summary>
     private async Task<(ProcessedRow? Processed, LoadedStream Stream)> LoadAsync<TState, TEvent, T>(
         Handling<TState, TEvent, T> handling,
-        CancellationToken budget)
+        CancellationToken cancellationToken)
         where TEvent : notnull
     {
-        await using var snapshot = await snapshots.OpenAsync(budget);
+        await using var snapshot = await snapshots.OpenAsync(cancellationToken);
         var row = handling.Kind == InputKind.Command
-            ? await processed.ReadAsync(snapshot.Connection, handling.Input.Id, budget)
+            ? await processed.ReadAsync(snapshot.Connection, handling.Input.Id, cancellationToken)
             : null;
-        return (row, await snapshot.LoadStreamAsync(handling.StreamId, budget));
+        return (row, await snapshot.LoadStreamAsync(handling.StreamId, cancellationToken));
     }
 
     /// <summary>
@@ -159,7 +158,7 @@ public sealed class InputRunner<TStore>(
     private async Task<(HandlingResult Result, CommitOutcome Outcome)> DecideAndCommitAsync<TState, TEvent, T>(
         Handling<TState, TEvent, T> handling,
         LoadedStream stream,
-        CancellationToken budget)
+        CancellationToken cancellationToken)
         where TEvent : notnull
     {
         HandlingResult? result = null;
@@ -170,7 +169,7 @@ public sealed class InputRunner<TStore>(
                 result = DecideInto(unitOfWork, handling, stream);
                 return Task.CompletedTask;
             },
-            budget);
+            cancellationToken);
         return (result ?? throw new UnreachableException(), outcome);
     }
 
@@ -184,7 +183,7 @@ public sealed class InputRunner<TStore>(
         var context = new DecisionContext(handling.Input, handling.StreamId, handling.Kind, newStreamIds.Next);
         var state = StateFolding.StateOf(handling.Decider, stream.Events);
         var decision = handling.Decider.Decide(state, handling.Input, context);
-        var result = HandlingResults.Of(decision, handling.Kind);
+        var result = decision.ToHandlingResult(handling.Kind);
         if (decision is Accepted<TEvent> accepted)
         {
             Queue(unitOfWork, StreamCommits.Of(accepted, stream, newStreamIds.Given));
@@ -214,14 +213,14 @@ public sealed class InputRunner<TStore>(
         HandlingResult result,
         CommitOutcome outcome,
         Message<T> input,
-        CancellationToken budget)
+        CancellationToken cancellationToken)
     {
         switch (outcome)
         {
             case CommitOutcome.Committed:
                 return result;
             case CommitOutcome.Refused twin when ProcessedRow.IsTwin(twin):
-                return await AnswerOfTwinAsync(input, twin, budget);
+                return await AnswerOfTwinAsync(input, twin, cancellationToken);
             case CommitOutcome.Refused { Server.SqlState: PostgresErrorCodes.SerializationFailure
                 or PostgresErrorCodes.DeadlockDetected } refused:
                 throw new TransientHandlingException(
@@ -243,10 +242,10 @@ public sealed class InputRunner<TStore>(
     private async Task<HandlingResult> AnswerOfTwinAsync<T>(
         Message<T> input,
         CommitOutcome.Refused twin,
-        CancellationToken budget)
+        CancellationToken cancellationToken)
     {
-        await using var snapshot = await snapshots.OpenAsync(budget);
-        var winner = await processed.ReadAsync(snapshot.Connection, input.Id, budget);
+        await using var snapshot = await snapshots.OpenAsync(cancellationToken);
+        var winner = await processed.ReadAsync(snapshot.Connection, input.Id, cancellationToken);
         return AlreadyProcessed.AnswerOf(winner, input)
                ?? throw new TransientHandlingException($"The row of {input.Id}'s twin is gone", twin.Exception);
     }

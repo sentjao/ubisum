@@ -22,13 +22,13 @@ internal static class StreamCommits
         IReadOnlyCollection<Guid> newStreamIds)
         where TEvent : notnull
     {
-        var writes = accepted.Writes.Select(write => new StreamCommit(
-            write.StreamId,
-            VersionOf(write.StreamId, loaded, newStreamIds),
-            [.. write.Events.Cast<object>()]));
-        return accepted.Writes.Any(write => write.StreamId == loaded.StreamId)
-            ? [.. writes]
-            : [.. writes, new StreamCommit(loaded.StreamId, loaded.Version, [])];
+        var commits = accepted.Appends.Select(append => new StreamCommit(
+            append.StreamId,
+            VersionOf(append.StreamId, loaded, newStreamIds),
+            [.. append.Events.Cast<object>()]));
+        return accepted.Appends.Any(append => append.StreamId == loaded.StreamId)
+            ? [.. commits]
+            : [.. commits, new StreamCommit(loaded.StreamId, loaded.Version, [])];
     }
 
     private static long VersionOf(Guid streamId, LoadedStream loaded, IReadOnlyCollection<Guid> newStreamIds)
