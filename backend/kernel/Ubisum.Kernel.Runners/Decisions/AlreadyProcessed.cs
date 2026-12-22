@@ -9,14 +9,16 @@ namespace Ubisum.Kernel.Runners;
 /// </summary>
 internal static class AlreadyProcessed
 {
-    /// <returns>"Already done", or null when there is no row and the input is to be decided.</returns>
-    /// <exception cref="KeyReusedException">The row is another request's under the same <c>Id</c>.</exception>
+    /// <returns>
+    /// "Already done", or "key reused" when the row is another request's under the same <c>Id</c>; null when there is no
+    /// row and the input is to be decided.
+    /// </returns>
     public static HandlingResult? AnswerOf<T>(ProcessedRow? row, Message<T> input) =>
         ProcessedRow.Check(row, input) switch
         {
             ProcessedCheck.NotProcessed => null,
             ProcessedCheck.AlreadyDone => new HandlingResult.AlreadyDone(),
-            ProcessedCheck.KeyReused => throw new KeyReusedException(input.Id, row!.InputType, typeof(T).FullName!),
+            ProcessedCheck.KeyReused => new HandlingResult.KeyReused(row!.InputType),
             _ => throw new UnreachableException(),
         };
 }

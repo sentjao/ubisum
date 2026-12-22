@@ -17,4 +17,7 @@ public enum Outcome
 
     /// <summary>The handling threw; retried or dead-lettered (chapter 9).</summary>
     Failed = 5,
+
+    /// <summary>The <c>Id</c> was already used for another request (4.5): the app's bug, answered and not handled.</summary>
+    KeyReused = 6,
 }

@@ -5,7 +5,6 @@
        the handling budget and the outcome line. Taken by Runners.Orleans (1.16b) and Runners.Wolverine (slice 2). -->
   <PropertyGroup>
     <Description>The Kernel's runner steps: the life cycle of one input, common to the Orleans and the Wolverine runner.</Description>
-    <KernelFirstRelease>true</KernelFirstRelease>
   </PropertyGroup>
 
   <ItemGroup>

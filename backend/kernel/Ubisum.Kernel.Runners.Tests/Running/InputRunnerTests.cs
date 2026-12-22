@@ -1,3 +1,5 @@
+using System.Reflection;
+using JasperFx;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
@@ -42,7 +44,7 @@ public sealed class InputRunnerTests : IAsyncDisposable
         var failure = await Assert.ThrowsAsync<TransientHandlingException>(
             () => Runner.FactAsync(_decider, _counter, Inputs.Fact(10)));
 
-        Assert.NotNull(failure.InnerException);
+        Assert.IsAssignableFrom<ConcurrencyException>(failure.InnerException);
         Assert.Equal([0, 1, 2], _decider.Calls.Select(call => call.State));
         Assert.Equal([1, 1, 1], await Outside.MovesAsync(_counter, TestContext.Current.CancellationToken));
         var line = Assert.Single(_log.Lines);
@@ -56,8 +58,10 @@ public sealed class InputRunnerTests : IAsyncDisposable
         var input = Inputs.Fact(10);
         _decider.Deciding = _ => _time.Advance(InputRunner<ICounterStore>.HandlingBudget);
 
-        await Assert.ThrowsAsync<TransientHandlingException>(() => Runner.FactAsync(_decider, _counter, input));
+        var failure = await Assert.ThrowsAsync<TransientHandlingException>(
+            () => Runner.FactAsync(_decider, _counter, input));
 
+        Assert.IsAssignableFrom<OperationCanceledException>(failure.InnerException);
         Assert.Empty(await Outside.MovesAsync(_counter, TestContext.Current.CancellationToken));
         Assert.Null(await Outside.ProcessedAsync(input, TestContext.Current.CancellationToken));
     }
@@ -117,6 +121,37 @@ public sealed class InputRunnerTests : IAsyncDisposable
         Assert.Equal(2, _log.Lines.Count);
         Assert.Contains($"counter-one handled {typeof(Counted).FullName} {input.Id}: Accepted", _log.Lines[0].Text, StringComparison.Ordinal);
         Assert.Contains(": Duplicate", _log.Lines[1].Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_reused_key_is_answered_and_its_outcome_line_is_a_warning()
+    {
+        var input = Inputs.Fact(10);
+        await Runner.FactAsync(_decider, _counter, input);
+        var reused = new Message<RaiseCounter>(
+            input.Id, input.CorrelationId, input.CausationId, input.ReceivedAt, input.Actor, new RaiseCounter(20));
+
+        var result = await Runner.CommandAsync(_decider, _counter, reused);
+
+        Assert.Equal(new HandlingResult.KeyReused(typeof(Counted).FullName!), result);
+        var line = _log.Lines[^1];
+        Assert.Equal((LogLevel.Warning, 4401), (line.Level, line.EventId));
+        Assert.Null(line.Exception);
+        Assert.Contains(typeof(Counted).FullName!, line.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_entries_take_no_cancellation_token()
+    {
+        var withToken = typeof(InputRunner<>)
+            .GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Where(method => method.GetParameters().Any(p => p.ParameterType == typeof(CancellationToken)))
+            .Select(method => method.Name);
+
+        Assert.True(
+            !withToken.Any(),
+            "InputRunner's entries take no CancellationToken: a received input is handled to its end though its sender "
+            + "has left, and the only token is the budget's, made inside (Kernel spec 4.3; 4.11, rule 14).");
     }
 
     /// <summary>Writes the input to its own stream and its opposite to a new one.</summary>
