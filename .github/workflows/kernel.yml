@@ -51,6 +51,7 @@ jobs:
           - Ubisum.Kernel.Hosting
           - Ubisum.Kernel.Lease
           - Ubisum.Kernel.Runners
+          - Ubisum.Kernel.Runners.Orleans
           - Ubisum.Kernel.Storage
           - Ubisum.Kernel.Testing
           - Ubisum.Kernel.Wire

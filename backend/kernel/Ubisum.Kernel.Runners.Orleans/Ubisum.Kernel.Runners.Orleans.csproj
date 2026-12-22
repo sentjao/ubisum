@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The runner of the capabilities with grains (Kernel spec 1.6, 2.8 path 2). 0.1 (plan row 1.17) holds how a grain call
+       travels: the message's surrogate, the bodies and the answer as JSON, the exceptions whole. The grain base class
+       comes in 1.16b. -->
+  <PropertyGroup>
+    <Description>The Kernel's Orleans runner: how a message, its answer and an exception travel through a grain call.</Description>
+    <KernelFirstRelease>true</KernelFirstRelease>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Orleans.Sdk" />
+    <PackageReference Include="Microsoft.Orleans.Serialization.SystemTextJson" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ubisum.Kernel\Ubisum.Kernel.csproj" />
+    <ProjectReference Include="..\Ubisum.Kernel.Runners\Ubisum.Kernel.Runners.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ubisum.Kernel.Runners.Orleans.Tests" />
+  </ItemGroup>
+
+</Project>

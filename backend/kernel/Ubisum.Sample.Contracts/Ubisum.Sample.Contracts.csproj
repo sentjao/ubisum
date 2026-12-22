@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A capability's Contracts as the tests of Ubisum.Kernel.Runners.Orleans need them (Kernel spec 1.8, 2.8): an assembly
+       of the right name, which references nothing, Orleans least of all. Never packed. Its name and its types' names are
+       in the binary samples, so they never change. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+</Project>
