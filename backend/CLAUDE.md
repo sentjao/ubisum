@@ -12,8 +12,7 @@ purpose. The session's state and its long rules live in the hand-off.
 2. Look in `C:\src\ubisum\claude-sync\be\` for firmware files newer than the hand-off. If there are any, take them first.
 3. Check each master's size against the hand-off (and its MD5 with `Get-FileHash -Algorithm MD5`) before the first
    edit. Another session (claude.ai, or another Claude Code) may have written in parallel.
-4. `git fetch origin` and `git status`. Note any untracked files that are not ours and leave them alone
-   (`C:\src\ubisum\AGENTS.md` is his).
+4. `git fetch origin` and `git status`. Note any untracked files that are not ours and leave them alone.
 
 ## Working with Shlomo
 - **Reply in Russian, informal "ты"**, even when he writes in English. Documents, code, comments and commit messages
@@ -91,6 +90,11 @@ purpose. The session's state and its long rules live in the hand-off.
   style, not a commandment.
 - A static class only when it is pure (Kernel 1.7). Tests use xUnit.net v3, Moq and `FakeTimeProvider`. xUnit1051:
   pass `TestContext.Current.CancellationToken`.
+- **Tests — his rules (22.12):** unit tests cover as much as possible. Integration tests check how the parts work
+  together, not scenarios (a few scenarios may stay among them): add a check to a test whose host is already up before
+  adding a new host. End-to-end tests are only a few sanity scenarios. Unit and integration tests run in CI/CD, as fast
+  as possible; end-to-end tests run on a later step and are observed, and a merge never depends on them. He does not
+  review tests: the stage's code review does.
 - Packages go through `Directory.Packages.props` (1.7). Each project has a lock file (`packages.lock.json`); a new
   project's lock file is written by its first restore and committed. **Npgsql 9.0.4** until Marten, Weasel and
   Wolverine move to 11 (BE-13).
