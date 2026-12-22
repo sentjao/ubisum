@@ -1,5 +1,6 @@
 using Azure.Core;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using Moq;
 using Ubisum.Kernel.Lease;
@@ -10,7 +11,7 @@ namespace Ubisum.Kernel.Hosting.Tests;
 /// <summary>
 /// The host's leases in a real Generic Host on PostgreSQL 18 (Kernel spec 4.11, the lease; 11.1 item 1; plan row
 /// 1.12a): the start step, the order the host gives it, the refusals, the one token, the handover between hosts; the
-/// capability's gate along the way (plan row 1.13). The exit codes are <see cref="CapabilityLeasesExitTests"/>.
+/// capability's gate along the way (plan row 1.13), and the host's readiness (10.4; plan row 1.15). The exit codes are <see cref="CapabilityLeasesExitTests"/>.
 /// </summary>
 public sealed class CapabilityLeasesTests(PostgreSqlServer server)
 {
@@ -112,6 +113,7 @@ public sealed class CapabilityLeasesTests(PostgreSqlServer server)
         Assert.Equal($"the stamp {Stamps.Own} is older than the current generation {Stamps.Newer}", refused.Message);
         Assert.False(probe.Started);
         Assert.Contains(host.Log.Lines, line => line is { EventId: 4301, Level: LogLevel.Critical });
+        Assert.Equal(HealthStatus.Unhealthy, await host.ReadinessAsync());   // a failed start step: never ready
         await database.WaitUntilNoSessionAsync();
     }
 
@@ -168,6 +170,7 @@ public sealed class CapabilityLeasesTests(PostgreSqlServer server)
         Assert.False(newer.Log.IsAdmitted);
         Assert.False(newer.GateOf<IHandoverStore>().IsOpen);
         Assert.False(reader.IsCompleted);
+        Assert.Equal(HealthStatus.Healthy, await newer.ReadinessAsync());   // a standby: ready without the lease
         Assert.Equal("Registered", await database.StateOfAsync(Stamps.Newer));
 
         await a.StopAsync();

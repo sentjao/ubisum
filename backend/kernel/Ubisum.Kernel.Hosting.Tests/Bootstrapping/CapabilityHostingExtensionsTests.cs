@@ -1,9 +1,12 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Npgsql;
 using Ubisum.Kernel.Lease;
 using Ubisum.Kernel.Storage;
+using static Ubisum.Kernel.Hosting.Tests.HostSettings;
 
 namespace Ubisum.Kernel.Hosting.Tests;
 
@@ -131,8 +134,6 @@ public sealed class CapabilityHostingExtensionsTests
         Assert.Equal(registrations, builder.Services.Count);
     }
 
-    private const string Stamp = "20261216T0700000000000Z";
-
     [Fact]
     public async Task Each_capability_has_its_own_post_lease_steps_from_one_open_generic_registration()
     {
@@ -208,29 +209,24 @@ public sealed class CapabilityHostingExtensionsTests
         Assert.Null(provider.GetService<CapabilityAdmission<IIncidentStore>>());
     }
 
+    [Fact]
+    public async Task One_check_tagged_ready_is_registered_however_many_capabilities()
+    {
+        var builder = BuilderWith([.. DatabaseSection("device_connectivity"), .. DatabaseSection("incident")]);
+
+        builder
+            .AddCapability<DeviceConnectivity>()
+            .AddCapability<Incident>();
+
+        await using var provider = builder.Services.BuildServiceProvider();
+        var checks = provider.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations;
+        Assert.Equal(["ready"], Assert.Single(checks).Tags);
+    }
+
     private static HostApplicationBuilder BuilderWith(params (string Key, string Value)[] settings)
     {
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
-        builder.Configuration.AddInMemoryCollection(
-            [.. Generation, .. settings.Select(setting => KeyValuePair.Create<string, string?>(setting.Key, setting.Value))]);
+        builder.Configuration.AddInMemoryCollection(HostSettings.With(settings));
         return builder;
     }
-
-    /// <summary>The process's generation, as our Bicep and the platform set it.</summary>
-    private static KeyValuePair<string, string?>[] Generation =>
-    [
-        new(GenerationSettings.Stamp, Stamp),
-        new(GenerationSettings.Revision, "core--g1"),
-        new(GenerationSettings.PlatformRevision, "core--g1"),
-        new(GenerationSettings.AppVersion, "1.0.0"),
-    ];
-
-    /// <summary>A usable database section in the Password mode, as the environment's variables would give it.</summary>
-    private static (string Key, string Value)[] DatabaseSection(string key, string server = "localhost") =>
-    [
-        ($"Capabilities:{key}:Database:Server", server),
-        ($"Capabilities:{key}:Database:Authentication", "Password"),
-        ($"Capabilities:{key}:Database:Password", "secret"),
-        ($"Capabilities:{key}:Database:Ddl:Password", "ddl-secret"),
-    ];
 }
