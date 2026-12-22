@@ -1,0 +1,9 @@
+namespace Ubisum.Kernel;
+
+/// <summary>
+/// The handling did not end, and the same input sent again may well succeed (Kernel spec 4.3, 9.3): a third version
+/// conflict in a row, a commit whose outcome is unknown, the handling budget spent. Safe to repeat with the same
+/// <c>Id</c>: if the commit did pass, the repeat is found a duplicate. 503 for an edge's caller (9.2), the retry
+/// schedule for a message (9.3).
+/// </summary>
+public sealed class TransientHandlingException(string message, Exception innerException) : Exception(message, innerException);
