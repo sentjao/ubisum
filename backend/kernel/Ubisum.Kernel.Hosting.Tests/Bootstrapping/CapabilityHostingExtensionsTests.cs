@@ -175,6 +175,39 @@ public sealed class CapabilityHostingExtensionsTests
         Assert.IsType<FailingSteps<Incident>>(hosted[1].Steps);
     }
 
+    [Fact]
+    public async Task Each_capability_has_its_own_gate_the_one_its_lease_opens_found_by_its_stores_marker()
+    {
+        var builder = BuilderWith([.. DatabaseSection("device_connectivity"), .. DatabaseSection("incident")]);
+
+        builder
+            .AddCapability<DeviceConnectivity>()
+            .AddCapability<Incident>();
+
+        await using var provider = builder.Services.BuildServiceProvider();
+        var hosted = provider.GetServices<HostedCapability>().ToList();
+        var deviceConnectivity = provider.GetRequiredService<ICapabilityAdmission<IDeviceConnectivityStore>>();
+        var incident = provider.GetRequiredService<ICapabilityAdmission<IIncidentStore>>();
+        Assert.Same(hosted[0].Admission, deviceConnectivity);
+        Assert.Same(hosted[1].Admission, incident);
+        hosted[1].Admission.Open(CancellationToken.None);
+        Assert.False(deviceConnectivity.IsOpen);
+        Assert.True(incident.IsOpen);
+    }
+
+    [Fact]
+    public async Task The_gate_is_found_only_as_its_capabilitys_interface()
+    {
+        var builder = BuilderWith(DatabaseSection("incident"));
+
+        builder.AddCapability<Incident>();
+
+        await using var provider = builder.Services.BuildServiceProvider();
+        Assert.Null(provider.GetService<ICapabilityAdmission>());        // whose? a host may carry several
+        Assert.Null(provider.GetService<CapabilityAdmission>());         // Open and Close are the host's
+        Assert.Null(provider.GetService<CapabilityAdmission<IIncidentStore>>());
+    }
+
     private static HostApplicationBuilder BuilderWith(params (string Key, string Value)[] settings)
     {
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());

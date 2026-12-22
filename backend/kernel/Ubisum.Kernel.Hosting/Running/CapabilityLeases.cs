@@ -18,14 +18,18 @@ namespace Ubisum.Kernel.Hosting;
 /// leaves nothing open.</item>
 /// <item><see cref="StartAsync"/>: the leases in the background, one task per capability, concurrently (each its own
 /// database and its own handover). Admitted after its own post-lease steps (step 0, <see cref="StepZero"/>, plan row
-/// 1.12c), a task holds its lease until the stop; stale, it ends and the replica waits to be stopped.</item>
-/// <item><see cref="StoppingAsync"/>: the tasks cancelled — a candidate stops trying; an admitted lease is kept.</item>
+/// 1.12c), a task opens its capability's gate (<see cref="CapabilityAdmission"/>, plan row 1.13) and holds its lease
+/// until the stop; stale, it ends and the replica waits to be stopped.</item>
+/// <item><see cref="StoppingAsync"/>: every gate closed, then the tasks cancelled — a candidate stops trying; an
+/// admitted lease is kept.</item>
 /// <item><see cref="StoppedAsync"/>: each admitted lease released (the heartbeat, then the shared lock), then the
 /// lease's connections.</item>
 /// </list>
 /// A task that ends otherwise stops the host with its own exit code (<see cref="LeaseEnd"/>).
 /// </summary>
-/// <param name="capabilities">The capabilities the host carries, in the order they were added, each with its own post-lease steps.</param>
+/// <param name="capabilities">
+/// The capabilities the host carries, in the order they were added, each with its own post-lease steps and its gate.
+/// </param>
 /// <param name="process">The process: its generation and identity.</param>
 /// <param name="credentials">
 /// The capabilities' Entra credentials: the lease's one token per capability at start; the DDL identity's at each
@@ -84,7 +88,7 @@ internal sealed class CapabilityLeases(
 
     public Task StartedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    /// <summary>Before any service's <c>StopAsync</c>: the tasks cancelled; the admitted leases kept.</summary>
+    /// <summary>Before any service's <c>StopAsync</c>: the gates closed, the tasks cancelled; the admitted leases kept.</summary>
     public Task StoppingAsync(CancellationToken cancellationToken) => StopRunsAsync();
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
@@ -115,6 +119,7 @@ internal sealed class CapabilityLeases(
                 connectionString,
                 process,
                 capability.Steps,
+                capability.Admission,
                 leaseLog,
                 time,
                 cancellationToken);
@@ -179,8 +184,14 @@ internal sealed class CapabilityLeases(
         lifetime.StopApplication();
     }
 
+    // The gates first: a task admitted at this very moment finds its gate closed and does not open it.
     private async Task StopRunsAsync()
     {
+        foreach (var capability in capabilities)
+        {
+            capability.Admission.Close();
+        }
+
         await _stop.CancelAsync();
         await Task.WhenAll(_runs);
     }

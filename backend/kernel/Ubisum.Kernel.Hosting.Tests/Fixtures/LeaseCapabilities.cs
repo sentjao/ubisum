@@ -19,6 +19,13 @@ public interface IStartOrderStore : ICapabilityStore
 
 public sealed class StartOrder : Capability<IStartOrderStore>;
 
+public interface IStaleReplicaStore : ICapabilityStore
+{
+    static string ICapabilityStore.Capability => "stale-replica";
+}
+
+public sealed class StaleReplica : Capability<IStaleReplicaStore>;
+
 public interface IForeignRevisionStore : ICapabilityStore
 {
     static string ICapabilityStore.Capability => "foreign-revision";

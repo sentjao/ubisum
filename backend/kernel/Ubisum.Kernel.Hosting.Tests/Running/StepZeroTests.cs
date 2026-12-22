@@ -11,7 +11,8 @@ namespace Ubisum.Kernel.Hosting.Tests;
 /// Post-lease step 0 in a real Generic Host on PostgreSQL 18 (Kernel spec 4.11, the handover, step 5; 11.1; plan row
 /// 1.12c, point 4; the author, 20.12): what the start left for it — a unique index, a foreign key, a check, a changed
 /// function — applied once the lease is had; run again, nothing; an object the start created and lost again before the
-/// admission created again; a transient failure retried; two capabilities in one host. A "release" is the model a host
+/// admission created again; a transient failure retried; two capabilities in one host, each with its own gate (row 1.13).
+/// A "release" is the model a host
 /// starts with; an earlier one is started and stopped first. The failed step's exit is in <see cref="StepZeroExitTests"/>.
 /// </summary>
 public sealed class StepZeroTests(PostgreSqlServer server)
@@ -163,16 +164,27 @@ public sealed class StepZeroTests(PostgreSqlServer server)
         var first = await server.CreateCapabilityAsync("step-zero-first-of-two");
         var second = await server.CreateCapabilityAsync("step-zero-second-of-two");
         await StartAndStopAsync<StepZeroFirstOfTwo>(BothCapabilities(Widgets(), Widgets()), SectionOf(second.Capability));
+        var secondMayGoOn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var host = TestHost.Of<StepZeroFirstOfTwo>(
             server,
             Stamps.Own,
-            BothCapabilities(Widgets(WithUniqueName), Widgets(WithNameCheck)),
+            FirstThenSteps<StepZeroSecondOfTwo>.With(
+                BothCapabilities(Widgets(WithUniqueName), Widgets(WithNameCheck)),
+                () => secondMayGoOn.Task),
             SectionOf(second.Capability));
+        var firstGate = host.GateOf<IStepZeroFirstOfTwoStore>();
+        var secondGate = host.GateOf<IStepZeroSecondOfTwoStore>();
 
         await host.StartAsync();
-        await host.Log.WaitForAsync(line => line.EventId == StepZeroApplied && line.Text.StartsWith(second.Capability, StringComparison.Ordinal));
-        await host.Log.WaitForAsync(line => line.EventId == StepZeroApplied && line.Text.StartsWith(first.Capability + ":", StringComparison.Ordinal));
+        await firstGate.WaitAsync(TestContext.Current.CancellationToken).Bounded();
+        Assert.True(firstGate.IsOpen);
+        Assert.False(secondGate.IsOpen);   // its capability is still in its steps
+        secondMayGoOn.SetResult();
+        await secondGate.WaitAsync(TestContext.Current.CancellationToken).Bounded();
 
+        Assert.True(secondGate.IsOpen);
+        Assert.Contains(host.Log.Lines, line => line.EventId == StepZeroApplied && line.Text.StartsWith(first.Capability + ":", StringComparison.Ordinal));
+        Assert.Contains(host.Log.Lines, line => line.EventId == StepZeroApplied && line.Text.StartsWith(second.Capability + ":", StringComparison.Ordinal));
         Assert.Equal(["ux_widgets_name"], await first.ColumnAsync("SELECT indexname FROM pg_catalog.pg_indexes WHERE indexname = 'ux_widgets_name'"));
         Assert.Empty(await ConstraintAsync(first, "ck_widgets_name"));
         Assert.Equal(["ck_widgets_name"], await ConstraintAsync(second, "ck_widgets_name"));

@@ -1,6 +1,7 @@
 using Marten;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Ubisum.Kernel.Lease;
 using Ubisum.Kernel.Storage;
 
 namespace Ubisum.Kernel.Hosting;
@@ -27,6 +28,12 @@ public abstract class Capability
     /// <summary>Registers the capability's store from its database section, through Storage's <c>AddCapabilityStore</c>.</summary>
     internal abstract void AddStore(IServiceCollection services, IConfigurationSection database);
 
+    /// <summary>
+    /// Makes the capability's gate and registers it for its callers, by the store's marker and as the interface only
+    /// (Kernel spec 4.11; the author, 22.12). The host, which alone opens and closes it, takes it from here.
+    /// </summary>
+    internal abstract CapabilityAdmission AddAdmission(IServiceCollection services);
+
     /// <summary>The capability's store, as the host's services built it: the start's migration applies its objects.</summary>
     internal abstract IDocumentStore StoreIn(IServiceProvider services);
 }
@@ -49,6 +56,13 @@ public abstract class Capability<TStore> : Capability
     /// <summary>Known here without reflection: the class names <typeparamref name="TStore"/>.</summary>
     internal sealed override void AddStore(IServiceCollection services, IConfigurationSection database) =>
         services.AddCapabilityStore<TStore>(database);
+
+    internal sealed override CapabilityAdmission AddAdmission(IServiceCollection services)
+    {
+        var admission = new CapabilityAdmission<TStore>(Name);
+        services.AddSingleton<ICapabilityAdmission<TStore>>(admission);
+        return admission;
+    }
 
     internal sealed override IDocumentStore StoreIn(IServiceProvider services) => services.GetRequiredService<TStore>();
 }

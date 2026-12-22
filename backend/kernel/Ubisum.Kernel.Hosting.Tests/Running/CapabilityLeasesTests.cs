@@ -9,26 +9,56 @@ namespace Ubisum.Kernel.Hosting.Tests;
 
 /// <summary>
 /// The host's leases in a real Generic Host on PostgreSQL 18 (Kernel spec 4.11, the lease; 11.1 item 1; plan row
-/// 1.12a): the start step, the order the host gives it, the refusals, the one token, the handover between hosts. The
-/// exit codes are <see cref="CapabilityLeasesExitTests"/>.
+/// 1.12a): the start step, the order the host gives it, the refusals, the one token, the handover between hosts; the
+/// capability's gate along the way (plan row 1.13). The exit codes are <see cref="CapabilityLeasesExitTests"/>.
 /// </summary>
 public sealed class CapabilityLeasesTests(PostgreSqlServer server)
 {
     [Fact]
-    public async Task One_host_registers_its_generation_leads_activates_and_is_admitted()
+    public async Task One_host_registers_its_generation_leads_activates_and_opens_its_gate()
     {
         var database = await server.CreateCapabilityAsync("one-host");
-        await using var host = TestHost.Of<OneHost>(server, Stamps.Own);
+        TestHost? running = null;
+        bool? openDuringTheSteps = null;
+        await using var host = TestHost.Of<OneHost>(server, Stamps.Own, before: FirstThenSteps<OneHost>.With(_ => { }, LookAtTheGate));
+        running = host;
 
         await host.StartAsync();
-        await host.Log.WaitUntilAdmittedAsync();
+        await host.GateOf<IOneHostStore>().WaitAsync(TestContext.Current.CancellationToken).Bounded();
 
+        Assert.False(openDuringTheSteps);
+        Assert.True(host.GateOf<IOneHostStore>().IsOpen);
         Assert.Equal("Active", await database.StateOfAsync(Stamps.Own));
         Assert.Equal(["ShareLock"], await database.AdvisoryLocksAsync());
         Assert.Equal(
             [4302, 4320, 4141, 4180, 4331, 4181],   // step 0 (1.12c) between Activating and Active
             host.Log.Lines.Where(line => line.EventId is >= 4100 and < 4400 && line.Level == LogLevel.Information)
                 .Select(line => line.EventId));
+
+        Task LookAtTheGate()
+        {
+            openDuringTheSteps = running!.GateOf<IOneHostStore>().IsOpen;
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task A_stale_replicas_gate_never_opens_and_its_stop_refuses_the_waiting_reader()
+    {
+        var database = await server.CreateCapabilityAsync("stale-replica");
+        await using var host = TestHost.Of<StaleReplica>(
+            server,
+            Stamps.Own,
+            before: builder => builder.Services.AddHostedService(_ => new OnStart(() => database.RecordAsync(Stamps.Newer, "Active"))));
+
+        await host.StartAsync();
+        var reader = host.GateOf<IStaleReplicaStore>().WaitAsync(TestContext.Current.CancellationToken);
+        await host.Log.WaitForAsync(line => line.EventId == 4144);
+
+        Assert.False(host.GateOf<IStaleReplicaStore>().IsOpen);
+        Assert.False(reader.IsCompleted);
+        await host.StopAsync();
+        await Assert.ThrowsAsync<CapabilityNotAdmittedException>(() => reader.Bounded());
     }
 
     [Fact]
@@ -134,13 +164,18 @@ public sealed class CapabilityLeasesTests(PostgreSqlServer server)
 
         await newer.StartAsync();
         await newer.Log.WaitForAsync(line => line.EventId == 4145);   // waiting: the older generation holds
+        var reader = newer.GateOf<IHandoverStore>().WaitAsync(TestContext.Current.CancellationToken);
         Assert.False(newer.Log.IsAdmitted);
+        Assert.False(newer.GateOf<IHandoverStore>().IsOpen);
+        Assert.False(reader.IsCompleted);
         Assert.Equal("Registered", await database.StateOfAsync(Stamps.Newer));
 
         await a.StopAsync();
         await b.StopAsync();
-        await newer.Log.WaitUntilAdmittedAsync();
+        await reader.Bounded();
 
+        Assert.True(newer.GateOf<IHandoverStore>().IsOpen);
+        Assert.False(a.GateOf<IHandoverStore>().IsOpen);
         Assert.Equal("Superseded", await database.StateOfAsync(Stamps.Own));
         Assert.Equal("Active", await database.StateOfAsync(Stamps.Newer));
         Assert.Contains(newer.Log.Lines, line => line.EventId == 4141 && line.Text.Contains("LeadTheTakeover", StringComparison.Ordinal));
