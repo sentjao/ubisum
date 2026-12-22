@@ -6,7 +6,7 @@ namespace Ubisum.Kernel.Lease;
 /// <summary>
 /// One capability's lease in one process (Kernel spec 4.11, the lease, items 1–3 and 6), from the registered replica
 /// to its admission: the candidate loop; the leader's activation; the shared lock under the heartbeat. The gate opens
-/// on what this returns (row 1.13).
+/// on what this returns (<see cref="CapabilityAdmission"/>).
 /// </summary>
 /// <param name="session">The lease's session; when it has ended, a failure is the lease lost.</param>
 /// <param name="loop">The candidate loop.</param>
