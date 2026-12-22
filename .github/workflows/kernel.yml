@@ -50,7 +50,9 @@ jobs:
           - Ubisum.Kernel.Diagnostics
           - Ubisum.Kernel.Hosting
           - Ubisum.Kernel.Lease
+          - Ubisum.Kernel.Runners
           - Ubisum.Kernel.Storage
+          - Ubisum.Kernel.Testing
           - Ubisum.Kernel.Wire
     defaults:
       run:

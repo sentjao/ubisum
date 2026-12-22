@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The test kit's own tests: its decider, as pure functions. The kit itself runs in the runners' tests. xUnit.net v3 on
+       Microsoft Testing Platform: run with dotnet run -project Ubisum.Kernel.Testing.Tests. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ubisum.Kernel.Testing\Ubisum.Kernel.Testing.csproj" />
+  </ItemGroup>
+
+</Project>
