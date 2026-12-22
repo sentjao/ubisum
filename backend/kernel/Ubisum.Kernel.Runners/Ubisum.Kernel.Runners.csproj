@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The life cycle of one input, common to both runners (Kernel spec 4.3; the author, 22.12). 0.1 (plan row 1.16a) holds
+       the load in one snapshot, step 0, Decide with the kind's check, the one commit, the repeat after a version conflict,
+       the handling budget and the outcome line. Taken by Runners.Orleans (1.16b) and Runners.Wolverine (slice 2). -->
+  <PropertyGroup>
+    <Description>The Kernel's runner steps: the life cycle of one input, common to the Orleans and the Wolverine runner.</Description>
+    <KernelFirstRelease>true</KernelFirstRelease>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ubisum.Kernel\Ubisum.Kernel.csproj" />
+    <ProjectReference Include="..\Ubisum.Kernel.Diagnostics\Ubisum.Kernel.Diagnostics.csproj" />
+    <ProjectReference Include="..\Ubisum.Kernel.Storage\Ubisum.Kernel.Storage.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ubisum.Kernel.Runners.Tests" />
+  </ItemGroup>
+
+</Project>

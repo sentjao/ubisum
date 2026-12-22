@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- What tests take from the Kernel (Kernel spec 1.6, 4.4), never a host. 0.1 (plan row 1.16a) holds the guarantee
+       kit's first tests: an abstract test class with its own decider, run by every runner's tests and by every service's.
+       A library, not a test project: xUnit's core and its assertions, without the runner that xunit.v3 brings. -->
+  <PropertyGroup>
+    <Description>The Kernel's test kit: the runner's guarantees as an abstract test class.</Description>
+    <KernelFirstRelease>true</KernelFirstRelease>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3.assert" />
+    <PackageReference Include="xunit.v3.extensibility.core" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ubisum.Kernel\Ubisum.Kernel.csproj" />
+    <ProjectReference Include="..\Ubisum.Kernel.Storage\Ubisum.Kernel.Storage.csproj" />
+  </ItemGroup>
+
+</Project>
