@@ -14,9 +14,9 @@ public sealed class CounterDeciderTests
     {
         var accepted = Assert.IsType<Accepted<CounterMoved>>(Decide(3, new RaiseCounter(10)));
 
-        var write = Assert.Single(accepted.Writes);
-        Assert.Equal(CounterId, write.StreamId);
-        Assert.Equal([new CounterMoved(7)], write.Events);
+        var append = Assert.Single(accepted.Appends);
+        Assert.Equal(CounterId, append.StreamId);
+        Assert.Equal([new CounterMoved(7)], append.Events);
     }
 
     [Fact]
@@ -33,7 +33,7 @@ public sealed class CounterDeciderTests
     public void A_fact_moves_the_counter() =>
         Assert.Equal(
             [new CounterMoved(-3)],
-            Assert.Single(Assert.IsType<Accepted<CounterMoved>>(Decide(5, new Counted(-3))).Writes).Events);
+            Assert.Single(Assert.IsType<Accepted<CounterMoved>>(Decide(5, new Counted(-3))).Appends).Events);
 
     [Fact]
     public void An_event_moves_the_state() => Assert.Equal(2, _decider.Evolve(5, new CounterMoved(-3)));

@@ -46,7 +46,7 @@ public sealed class InputRunnerTests : IAsyncDisposable
         Assert.Equal([0, 1, 2], _decider.Calls.Select(call => call.State));
         Assert.Equal([1, 1, 1], await Outside.MovesAsync(_counter, TestContext.Current.CancellationToken));
         var line = Assert.Single(_log.Lines);
-        Assert.Equal((LogLevel.Warning, 4300), (line.Level, line.EventId));
+        Assert.Equal((LogLevel.Warning, 4400), (line.Level, line.EventId));
         Assert.Same(failure, line.Exception);
     }
 

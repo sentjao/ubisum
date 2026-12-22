@@ -1,11 +1,18 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <!-- https://learn.microsoft.com/dotnet/fundamentals/package-validation/diagnostic-ids -->
 <!-- One time only (Kernel spec 1.3, 4.3; BE-64, the author, 22.12): Ubisum.Kernel 0.3 - the runner sets a stream's version
-     and creates a stream that is not there, so Accepted.Append loses expectedVersion, and Accepted.Start,
-     StreamWrite.ExpectedVersion and StreamWrite.StartsStream go; a break accepted below 1.0, with no consumer. Generated
+     and creates a stream that is not there, so Accepted.Append loses expectedVersion and Accepted.Start goes; StreamWrite is
+     renamed EventsToAppend, and Accepted.Writes Appends (his review); a break accepted below 1.0, with no consumer. Generated
      by ApiCompatGenerateSuppressionFile against 0.2.14 packed from main (c068abc). Delete it in the next Kernel PR:
      against 0.3 the suppression is unnecessary, and Package Validation refuses an unnecessary one. -->
 <Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:Ubisum.Kernel.StreamWrite`1</Target>
+    <Left>lib/net10.0/Ubisum.Kernel.dll</Left>
+    <Right>lib/net10.0/Ubisum.Kernel.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:Ubisum.Kernel.Accepted`1.Append(System.Guid,System.Int64,System.Collections.Generic.IEnumerable{`0})</Target>
@@ -15,21 +22,14 @@
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Ubisum.Kernel.Accepted`1.get_Writes</Target>
+    <Left>lib/net10.0/Ubisum.Kernel.dll</Left>
+    <Right>lib/net10.0/Ubisum.Kernel.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:Ubisum.Kernel.Accepted`1.Start(System.Guid,System.Collections.Generic.IEnumerable{`0})</Target>
-    <Left>lib/net10.0/Ubisum.Kernel.dll</Left>
-    <Right>lib/net10.0/Ubisum.Kernel.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:Ubisum.Kernel.StreamWrite`1.get_ExpectedVersion</Target>
-    <Left>lib/net10.0/Ubisum.Kernel.dll</Left>
-    <Right>lib/net10.0/Ubisum.Kernel.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:Ubisum.Kernel.StreamWrite`1.get_StartsStream</Target>
     <Left>lib/net10.0/Ubisum.Kernel.dll</Left>
     <Right>lib/net10.0/Ubisum.Kernel.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>

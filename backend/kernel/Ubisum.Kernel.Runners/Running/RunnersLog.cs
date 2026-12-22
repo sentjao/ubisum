@@ -4,7 +4,7 @@ namespace Ubisum.Kernel.Runners;
 
 /// <summary>
 /// The runner steps' log lines beside the outcome line (Kernel spec 8.1 item 2), each its own <c>EventId</c> in
-/// 4300–4399. A method's name ends with its level.
+/// 4400–4499. A method's name ends with its level.
 /// </summary>
 internal static partial class RunnersLog
 {
@@ -13,7 +13,7 @@ internal static partial class RunnersLog
     /// handler, which alone knows whether a retry follows and writes the one error record (9.1).
     /// </summary>
 #pragma warning disable SYSLIB1015 // The IDs not in the text are fields of the line all the same (8.2 item 3).
-    [LoggerMessage(EventId = 4300, Level = LogLevel.Warning,
+    [LoggerMessage(EventId = 4400, Level = LogLevel.Warning,
         Message = "{Capability} handled {InputType} {MessageId}: Failed in {Elapsed}")]
     public static partial void HandlingFailedWarn(
         this ILogger log,
