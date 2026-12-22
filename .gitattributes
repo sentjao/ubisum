@@ -8,3 +8,6 @@ contracts/device/nanopb/** text eol=lf
 firmware/components/protocol/generated/** text eol=lf
 # SQL the Kernel creates and compares byte by byte (Kernel spec 1.7, 4.11 "The reaper"): LF on every checkout.
 *.sql text eol=lf
+
+# The Kernel's binary golden samples (Kernel spec 1.4, 2.8): bytes, never converted.
+backend/kernel/**/Samples/*.bin binary

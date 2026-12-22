@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- How a grain call travels (Kernel spec 2.8 path 2): over bytes, with Orleans' serializer alone, and one call through
+       a real silo. xUnit.net v3 on Microsoft Testing Platform: the tests are an executable, run with
+       dotnet run -project Ubisum.Kernel.Runners.Orleans.Tests. Samples/ holds the binary samples, never edited (1.4). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.Orleans.Server" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ubisum.Kernel.Runners.Orleans\Ubisum.Kernel.Runners.Orleans.csproj" />
+    <ProjectReference Include="..\Ubisum.Sample.Contracts\Ubisum.Sample.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Samples\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
