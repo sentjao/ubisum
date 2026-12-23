@@ -21,17 +21,16 @@ public static class GrainCallsServiceCollectionExtensions
             return services;
         }
 
-        services.AddSerializer(serializer => serializer.AddJsonSerializer(
-            JsonCarried.Is, JsonCarried.Is, options => options.Configure(UseWireJson)));
+        services.AddSerializer(serializer => serializer
+            .AddJsonSerializer(JsonCarried.IsContract, WireJson.Options)
+            .AddJsonSerializer(JsonCarried.IsHandlingResult, WireJson.Options));
+        services.Configure<JsonCodecOptions>(UseWireEncoder);
         services.AddSingleton<ITypeFilter, HandlingResultTypeFilter>();
         services.Configure<ExceptionSerializationOptions>(options => options.SupportedExceptionTypeFilter = _ => true);
         return services;
     }
 
     /// <summary>Orleans makes the writer itself, so the encoder is given to it too: the options' own would not be used.</summary>
-    private static void UseWireJson(JsonCodecOptions options)
-    {
-        options.SerializerOptions = WireJson.Options;
+    private static void UseWireEncoder(JsonCodecOptions options) =>
         options.WriterOptions = new JsonWriterOptions { Encoder = WireJson.Options.Encoder };
-    }
 }
