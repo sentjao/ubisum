@@ -10,5 +10,5 @@ namespace Ubisum.Kernel.Runners.Orleans;
 internal sealed class HandlingResultTypeFilter : ITypeFilter
 {
     /// <returns>True for the answer; null, "not mine to say", for any other type.</returns>
-    public bool? IsTypeAllowed(Type type) => JsonCarried.IsAnswer(type) ? true : null;
+    public bool? IsTypeAllowed(Type type) => JsonCarried.IsHandlingResult(type) ? true : null;
 }

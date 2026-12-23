@@ -18,11 +18,12 @@ public sealed class GrainCallTests
         await host.StartAsync(TestContext.Current.CancellationToken);
         var grain = host.Services.GetRequiredService<IGrainFactory>().GetGrain<IDoorGrain>(Guid.NewGuid());
 
-        var answer = await grain.ReportAsync(Messages.Full);
-        var failure = await Assert.ThrowsAsync<TransientHandlingException>(() => grain.FailAsync(Messages.Full));
+        var answer = await grain.AnswerWithNoteAsync(Messages.Full);
+        var failure = await Assert.ThrowsAsync<TransientHandlingException>(() => grain.ThrowTransientAsync(Messages.Full));
 
         Assert.Equal(new HandlingResult.AlreadySo("дверь"), answer);
-        Assert.IsType<TimeoutException>(failure.InnerException);
+        var cause = Assert.IsType<TimeoutException>(failure.InnerException);
+        Assert.Equal("the connection to the database timed out", cause.Message);
         var received = Assert.Single(host.Services.GetRequiredService<ReceivedMessages>().All);
         Messages.AssertSame(Messages.Full, received);
         Assert.NotSame(Messages.Full.Body, received.Body);
