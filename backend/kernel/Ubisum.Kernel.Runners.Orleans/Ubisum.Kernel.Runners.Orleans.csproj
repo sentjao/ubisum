@@ -1,11 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- The runner of the capabilities with grains (Kernel spec 1.6, 2.8 path 2). 0.1 (plan row 1.17) holds how a grain call
-       travels: the message's surrogate, the bodies and the answer as JSON, the exceptions whole. The grain base class
-       comes in 1.16b. -->
+       travels: the message's surrogate, the bodies and the answer as JSON, the exceptions whole. 0.2 (plan row 1.16b)
+       adds the grain base class, DecidingGrain (4.2). -->
   <PropertyGroup>
-    <Description>The Kernel's Orleans runner: how a message, its answer and an exception travel through a grain call.</Description>
-    <KernelFirstRelease>true</KernelFirstRelease>
+    <Description>The Kernel's Orleans runner: the grain base class, and how a message, its answer and an exception travel through a grain call.</Description>
   </PropertyGroup>
 
   <ItemGroup>
