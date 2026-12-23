@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The test kit's own tests: its decider, as pure functions. The kit itself runs in the runners' tests. xUnit.net v3 on
+  <!-- The test kit's own tests: its decider, as pure functions, and its architecture rules on grain interfaces made for
+       them. The guarantee kit itself runs in the runners' tests. xUnit.net v3 on
        Microsoft Testing Platform: run with dotnet run -project Ubisum.Kernel.Testing.Tests. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
