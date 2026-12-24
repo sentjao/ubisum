@@ -16,15 +16,13 @@ public static class EnvelopeHttpExtensions
     public static void SetEnvelope(this HttpRequestHeaders headers, Message message, int contractVersion)
     {
         ArgumentNullException.ThrowIfNull(headers);
-        var envelope = EnvelopeHeaders.ToHeaders(message, contractVersion);
-        foreach (var name in EnvelopeHeaders.Names)
+        foreach (var (name, value) in EnvelopeHeaders.ToHeaders(message, contractVersion))
         {
             headers.Remove(name);
-        }
-
-        foreach (var (name, value) in envelope)
-        {
-            headers.Add(name, value);
+            if (value is not null)
+            {
+                headers.Add(name, value);
+            }
         }
     }
 

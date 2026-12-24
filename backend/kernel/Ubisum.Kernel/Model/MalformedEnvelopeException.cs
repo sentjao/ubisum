@@ -8,6 +8,6 @@ namespace Ubisum.Kernel;
 public sealed class MalformedEnvelopeException(IReadOnlyList<BadHeader> headers)
     : Exception($"The message's envelope is refused: {string.Join(", ", headers)}.")
 {
-    /// <summary>Every bad header, in the order of <see cref="EnvelopeHeaders.Names"/>; never empty.</summary>
+    /// <summary>Every bad header, in the order the headers are read; never empty.</summary>
     public IReadOnlyList<BadHeader> Headers { get; } = headers;
 }
