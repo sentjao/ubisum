@@ -22,9 +22,12 @@ public sealed class EnvelopeHeadersTests
         RequestHash = SHA256.HashData(Encoding.UTF8.GetBytes("""{"reason":"Stolen"}""")),
     };
 
-    public static TheoryData<string> EveryHeader => [.. EnvelopeHeaders.Names];
+    private static readonly Message<Heartbeat> OtherInput = OwnerAction with { RequestHash = null };
 
-    public static TheoryData<string> RequiredHeaders => [.. EnvelopeHeaders.Names.Where(name => name != UbiHeaders.RequestHash)];
+    public static TheoryData<string> EveryHeader => [.. EnvelopeHeaders.ToHeaders(OwnerAction, contractVersion: 1).Keys];
+
+    public static TheoryData<string> RequiredHeaders =>
+        [.. EnvelopeHeaders.ToHeaders(OtherInput, contractVersion: 1).Where(header => header.Value is not null).Select(header => header.Key)];
 
     [Fact]
     public void A_message_gives_exactly_the_golden_headers() =>
@@ -42,15 +45,12 @@ public sealed class EnvelopeHeadersTests
     }
 
     [Fact]
-    public void The_names_are_every_header_the_mapping_writes() =>
-        Assert.Equal(EnvelopeHeaders.Names.ToHashSet(), EnvelopeHeaders.ToHeaders(OwnerAction, contractVersion: 1).Keys.ToHashSet());
-
-    [Fact]
-    public void Any_other_input_has_no_request_hash()
+    public void Any_other_input_has_every_header_too_with_no_request_hash()
     {
-        var headers = EnvelopeHeaders.ToHeaders(OwnerAction with { RequestHash = null }, contractVersion: 1);
+        var headers = EnvelopeHeaders.ToHeaders(OtherInput, contractVersion: 1);
 
-        Assert.DoesNotContain(UbiHeaders.RequestHash, headers.Keys);
+        Assert.Equal(Sample().Keys.ToHashSet(), headers.Keys.ToHashSet());
+        Assert.Null(headers[UbiHeaders.RequestHash]);
         Assert.Null(Read(headers).RequestHash);
     }
 
@@ -113,10 +113,11 @@ public sealed class EnvelopeHeadersTests
         return headers;
     }
 
-    private static Dictionary<string, string?[]> AsReceived(IReadOnlyDictionary<string, string> headers) =>
-        headers.ToDictionary(header => header.Key, header => new[] { (string?)header.Value });
+    /// <summary>A null value is a header the sender does not set.</summary>
+    private static Dictionary<string, string?[]> AsReceived(IReadOnlyDictionary<string, string?> headers) =>
+        headers.Where(header => header.Value is not null).ToDictionary(header => header.Key, header => new[] { header.Value });
 
-    private static ReceivedEnvelope Read(IReadOnlyDictionary<string, string> headers) => Read(AsReceived(headers));
+    private static ReceivedEnvelope Read(IReadOnlyDictionary<string, string?> headers) => Read(AsReceived(headers));
 
     private static ReceivedEnvelope Read(Dictionary<string, string?[]> headers) =>
         EnvelopeHeaders.ToReceivedEnvelope(name => headers.GetValueOrDefault(name, []));
@@ -124,7 +125,7 @@ public sealed class EnvelopeHeadersTests
     private static MessageId Id(string text) =>
         MessageId.TryParse(text, out var id) ? id : throw new ArgumentException($"Not an Id: '{text}'.", nameof(text));
 
-    private static Dictionary<string, string> Sample() =>
-        JsonSerializer.Deserialize<Dictionary<string, string>>(
+    private static Dictionary<string, string?> Sample() =>
+        JsonSerializer.Deserialize<Dictionary<string, string?>>(
             File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "WireSamples", "headers.v1.json")), WireJson.StrictForSamples)!;
 }
