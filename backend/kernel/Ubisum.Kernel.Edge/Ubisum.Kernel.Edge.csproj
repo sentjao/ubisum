@@ -6,7 +6,6 @@
        received headers' type. -->
   <PropertyGroup>
     <Description>The Kernel's edges: a message's envelope in the headers of an internal HTTP call.</Description>
-    <KernelFirstRelease>true</KernelFirstRelease>
   </PropertyGroup>
 
   <ItemGroup>
