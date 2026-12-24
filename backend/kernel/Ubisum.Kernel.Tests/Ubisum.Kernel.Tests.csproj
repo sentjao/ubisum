@@ -19,4 +19,10 @@
     <ProjectReference Include="..\Ubisum.Kernel\Ubisum.Kernel.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The golden headers of Wire (Kernel spec 1.4), linked, never copied: the envelope is written in the same form. -->
+    <None Include="..\Ubisum.Kernel.Wire.Tests\Samples\headers.v1.json"
+          Link="WireSamples\headers.v1.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
