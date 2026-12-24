@@ -6,7 +6,6 @@
        Orleans' Sdk for the grain's interfaces and the failure of a call; ASP.NET Core's shared framework. -->
   <PropertyGroup>
     <Description>The Kernel's relays: a capability with grains, and its messages from internal HTTP to their grains.</Description>
-    <KernelFirstRelease>true</KernelFirstRelease>
   </PropertyGroup>
 
   <ItemGroup>
