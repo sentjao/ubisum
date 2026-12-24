@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Ubisum.Kernel;
 
 /// <summary>
@@ -6,7 +8,19 @@ namespace Ubisum.Kernel;
 /// its literal, since the caller does not know the capability's code enum. What the runner answered is a value, final for
 /// this input; no answer is an exception (9.2). The caller switches over the cases with a <c>default</c> that throws
 /// <see cref="System.Diagnostics.UnreachableException"/>.
+/// <para>
+/// In JSON the case is the field <c>result</c>, first in the object, over internal HTTP and in a grain call alike (2.8
+/// path 3; the author, 23.12): <c>{"result":"rejected","code":"no_device"}</c>. An unknown one is a
+/// <see cref="System.Text.Json.JsonException"/>, so a new case is first read everywhere and only then sent.
+/// </para>
 /// </summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "result")]
+[JsonDerivedType(typeof(Done), "done")]
+[JsonDerivedType(typeof(AlreadyDone), "already_done")]
+[JsonDerivedType(typeof(AlreadySo), "already_so")]
+[JsonDerivedType(typeof(Rejected), "rejected")]
+[JsonDerivedType(typeof(Quarantined), "quarantined")]
+[JsonDerivedType(typeof(KeyReused), "key_reused")]
 public abstract record HandlingResult
 {
     private HandlingResult()
