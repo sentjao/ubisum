@@ -6,9 +6,8 @@
        migration at start on the DDL role's connection; 0.4 (1.12c) post-lease step 0, a capability's steps found by its
        type, and Polly.Core for step 0's retry; 0.5 (1.13) each capability's gate, opened at the admission and closed at
        the stop; 0.6 (1.15) the platform's probes, /ready and /alive (10.4), so ASP.NET Core's shared framework, which
-       also holds Microsoft.Extensions.Hosting.Abstractions (NU1510 refuses a reference to it); 0.7 (1.18b) lets a kind of
-       capability, GrainCapability in Ubisum.Kernel.Relays, add its own services to the host. Npgsql, Azure.Core, Marten and
-       Weasel come through Storage. -->
+       also holds Microsoft.Extensions.Hosting.Abstractions (NU1510 refuses a reference to it). Npgsql, Azure.Core, Marten
+       and Weasel come through Storage. -->
   <PropertyGroup>
     <Description>The Kernel's hosting: a capability's class, Capability&lt;TStore&gt;, the host's AddCapability and its leases.</Description>
   </PropertyGroup>

@@ -25,16 +25,6 @@ public abstract class Capability
     /// </summary>
     public abstract string Name { get; }
 
-    /// <summary>
-    /// What a kind of capability adds to its host beside its store, gate and lease (plan row 1.18b): nothing here;
-    /// <c>GrainCapability</c>, in <c>Ubisum.Kernel.Relays</c>, adds the check of its routes. Only the Kernel's own kinds
-    /// override it, and seal it: a capability only declares. Called once per capability.
-    /// </summary>
-    /// <param name="services">The host's services.</param>
-    protected internal virtual void AddKindServices(IServiceCollection services)
-    {
-    }
-
     /// <summary>Registers the capability's store from its database section, through Storage's <c>AddCapabilityStore</c>.</summary>
     internal abstract void AddStore(IServiceCollection services, IConfigurationSection database);
 
