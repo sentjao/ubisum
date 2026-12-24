@@ -52,16 +52,57 @@ public static class EnvelopeHeaders
     public static ReceivedEnvelope Read(Func<string, IReadOnlyList<string?>> valuesOf)
     {
         ArgumentNullException.ThrowIfNull(valuesOf);
-        var headers = new EnvelopeHeaderReader(valuesOf);
-        var envelope = new ReceivedEnvelope(
-            headers.Required<MessageId>(UbiHeaders.MessageId, UbiHeaderFormat.TryParseId),
-            headers.Required<MessageId>(UbiHeaders.CorrelationId, UbiHeaderFormat.TryParseId),
-            headers.Required<MessageId>(UbiHeaders.CausationId, UbiHeaderFormat.TryParseId),
-            headers.Required<DateTimeOffset>(UbiHeaders.ReceivedAt, UbiHeaderFormat.TryParseReceivedAt),
-            headers.Required<Actor>(UbiHeaders.Actor, UbiHeaderFormat.TryParseActor),
-            headers.Required<int>(UbiHeaders.ContractVersion, UbiHeaderFormat.TryParseContractVersion),
-            headers.Optional<byte[]>(UbiHeaders.RequestHash, UbiHeaderFormat.TryParseRequestHash));
-        headers.ThrowIfAnyIsBad();
-        return envelope;
+        var badHeaders = new List<BadHeader>();
+
+        if (!UbiHeaderFormat.TryParseId(Single(UbiHeaders.MessageId), out var id))
+        {
+            AddBad(UbiHeaders.MessageId);
+        }
+
+        if (!UbiHeaderFormat.TryParseId(Single(UbiHeaders.CorrelationId), out var correlationId))
+        {
+            AddBad(UbiHeaders.CorrelationId);
+        }
+
+        if (!UbiHeaderFormat.TryParseId(Single(UbiHeaders.CausationId), out var causationId))
+        {
+            AddBad(UbiHeaders.CausationId);
+        }
+
+        if (!UbiHeaderFormat.TryParseReceivedAt(Single(UbiHeaders.ReceivedAt), out var receivedAt))
+        {
+            AddBad(UbiHeaders.ReceivedAt);
+        }
+
+        if (!UbiHeaderFormat.TryParseActor(Single(UbiHeaders.Actor), out var actor))
+        {
+            AddBad(UbiHeaders.Actor);
+        }
+
+        if (!UbiHeaderFormat.TryParseContractVersion(Single(UbiHeaders.ContractVersion), out var contractVersion))
+        {
+            AddBad(UbiHeaders.ContractVersion);
+        }
+
+        byte[]? requestHash = null;
+        if (IsPresent(UbiHeaders.RequestHash)
+            && !UbiHeaderFormat.TryParseRequestHash(Single(UbiHeaders.RequestHash), out requestHash))
+        {
+            AddBad(UbiHeaders.RequestHash);
+        }
+
+        // No bad header: every value was parsed, so none of them is null.
+        return badHeaders.Count == 0
+            ? new ReceivedEnvelope(id!, correlationId!, causationId!, receivedAt, actor!, contractVersion, requestHash)
+            : throw new MalformedEnvelopeException(badHeaders);
+
+        bool IsPresent(string name) => valuesOf(name).Count > 0;
+
+        // The header's value; null when it is missing or repeated, and no TryParse accepts null.
+        string? Single(string name) => valuesOf(name) is [var value] ? value : null;
+
+        // Not missing: malformed or repeated, also with equal values.
+        void AddBad(string name) =>
+            badHeaders.Add(new BadHeader(name, IsPresent(name) ? HeaderProblem.Malformed : HeaderProblem.Missing));
     }
 }
