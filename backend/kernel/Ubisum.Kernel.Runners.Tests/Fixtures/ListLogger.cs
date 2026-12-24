@@ -7,6 +7,9 @@ internal sealed class ListLogger<T> : ILogger<T>
 {
     private readonly List<(LogLevel Level, int EventId, string Text, Exception? Exception)> _lines = [];
 
+    /// <summary>Run before each line is kept, inside the code that writes it.</summary>
+    public Action? Writing { get; set; }
+
     public IReadOnlyList<(LogLevel Level, int EventId, string Text, Exception? Exception)> Lines
     {
         get
@@ -30,6 +33,7 @@ internal sealed class ListLogger<T> : ILogger<T>
         Exception? exception,
         Func<TState, Exception?, string> formatter)
     {
+        Writing?.Invoke();
         lock (_lines)
         {
             _lines.Add((logLevel, eventId.Id, formatter(state, exception), exception));

@@ -104,6 +104,13 @@ public sealed class InputRunner<TStore>(
             throw new TransientHandlingException(
                 $"The handling of {handling.Input.Id} was cut by its budget of {HandlingBudget} (Kernel spec 5.10)", cut);
         }
+        catch (Exception failure) when (failure is not TransientHandlingException && failure.IsTransientFailure())
+        {
+            throw new TransientHandlingException(
+                $"The handling of {handling.Input.Id} met a transient failure of the database "
+                + $"({failure.ServerSqlState() ?? "no answer from the server"})",
+                failure);
+        }
     }
 
     /// <summary>

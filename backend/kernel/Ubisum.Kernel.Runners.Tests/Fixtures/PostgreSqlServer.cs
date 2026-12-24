@@ -48,6 +48,28 @@ public sealed class PostgreSqlServer : IAsyncLifetime
             .AddInputRunner<ICounterStore>()
             .BuildServiceProvider();
 
+    /// <summary>Ends a connection's backend, as a failover does, and waits until it is gone.</summary>
+    public Task EndBackendAsync(int backend) => ExecuteAsync($"select pg_terminate_backend({backend}, 10000)");
+
+    /// <summary>Until the returned connection is disposed, whoever reads the capability's events waits.</summary>
+    public async Task<IAsyncDisposable> LockEventsAsync()
+    {
+        var connection = await OpenAsync("ubisum_counter_one");
+        await using var command = new NpgsqlCommand("begin; lock table public.mt_events in access exclusive mode", connection);
+        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        return connection;
+    }
+
+    /// <summary>Waits until the backend waits for a lock, then cuts it by PostgreSQL's function <paramref name="cut"/>.</summary>
+    public Task CutWhenBlockedAsync(int backend, string cut) =>
+        ExecuteAsync(
+            $"""
+             do $$ begin
+                 while cardinality(pg_blocking_pids({backend})) = 0 loop perform pg_sleep(0.01); end loop;
+                 perform {cut}({backend});
+             end $$
+             """);
+
     private IConfigurationSection Section() =>
         new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -63,10 +85,18 @@ public sealed class PostgreSqlServer : IAsyncLifetime
 
     private async Task ExecuteAsync(string sql)
     {
-        await using var connection = new NpgsqlConnection(
-            new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Pooling = false }.ConnectionString);
-        await connection.OpenAsync(TestContext.Current.CancellationToken);
+        await using var connection = await OpenAsync("postgres");
         await using var command = new NpgsqlCommand(sql, connection);
         await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>The superuser's own connection, outside the pools.</summary>
+    private async Task<NpgsqlConnection> OpenAsync(string database)
+    {
+        var connection = new NpgsqlConnection(
+            new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Pooling = false, Database = database }
+                .ConnectionString);
+        await connection.OpenAsync(TestContext.Current.CancellationToken);
+        return connection;
     }
 }
