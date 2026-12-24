@@ -45,6 +45,7 @@ public static class CapabilityHostingExtensions
         capability.AddStore(builder.Services, section);
         var admission = capability.AddAdmission(builder.Services);
         builder.Services.AddSingleton<Capability>(capability);
+        capability.AddKindServices(builder.Services);
         builder.Services.AddSingleton(services => new LeasedCapability<TCapability>(capability.Name, database, ddl, capability.StoreIn(services)));
         builder.Services.AddSingleton(services => new HostedCapability(
             services.GetRequiredService<LeasedCapability<TCapability>>(),
