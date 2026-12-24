@@ -48,6 +48,7 @@ jobs:
           - Ubisum.Kernel.Analyzers
           - Ubisum.Kernel.Annotations
           - Ubisum.Kernel.Diagnostics
+          - Ubisum.Kernel.Edge
           - Ubisum.Kernel.Hosting
           - Ubisum.Kernel.Lease
           - Ubisum.Kernel.Runners

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Edge's tests (Kernel spec 2.8 path 3): the envelope on a request's headers and back, without a host. xUnit.net v3
+       on Microsoft Testing Platform: the tests are an executable, run with dotnet run -project Ubisum.Kernel.Edge.Tests. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ubisum.Kernel.Edge\Ubisum.Kernel.Edge.csproj" />
+  </ItemGroup>
+
+</Project>
