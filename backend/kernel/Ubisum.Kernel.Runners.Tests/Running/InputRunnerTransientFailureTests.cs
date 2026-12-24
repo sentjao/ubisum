@@ -73,7 +73,7 @@ public sealed class InputRunnerTransientFailureTests : IAsyncDisposable
         var input = Inputs.Fact(10);
         await Runner.FactAsync(_decider, _counter, input);
         var backend = await PooledBackendAsync();
-        _executorLog.Writing = () => _server.EndBackendAsync(backend).GetAwaiter().GetResult();
+        _executorLog.Writing = () => EndAfterMartensOwnWriteAsync(backend).GetAwaiter().GetResult();
 
         var failure = await FailureOfAsync(input);
 
@@ -106,6 +106,16 @@ public sealed class InputRunnerTransientFailureTests : IAsyncDisposable
         var failing = FailureOfAsync(Inputs.Fact(10));
         await _server.CutWhenBlockedAsync(backend, cut);
         return await failing;
+    }
+
+    /// <summary>
+    /// After a refused commit Marten writes its tombstone stream in the background, on the pool's connection (9.64.1). Cut
+    /// before that write, the connection fails it and leaves the pool, and the runner reads the winner's row on a new one.
+    /// </summary>
+    private async Task EndAfterMartensOwnWriteAsync(int backend)
+    {
+        await _server.WaitForCommitAsync(backend);
+        await _server.EndBackendAsync(backend);
     }
 
     /// <summary>The one connection in this test's own pool, given back to it: the runner's next.</summary>
