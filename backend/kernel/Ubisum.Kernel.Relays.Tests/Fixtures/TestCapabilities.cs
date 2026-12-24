@@ -12,7 +12,7 @@ public interface IDoorsStore : ICapabilityStore
 /// <summary>A capability with grains, with a link of each form.</summary>
 public sealed class Doors : GrainCapability<IDoorsStore>
 {
-    protected override void Relays(RelayMap relays)
+    protected override void MapRelays(RelayMap relays)
     {
         relays.Http<DoorReported, IDoorGrain>(
             path: "/doors/report", current: 1, key: m => m.Body.DeviceId, call: (grain, m) => grain.ReportAsync(m));
@@ -29,7 +29,7 @@ public interface IWindowsStore : ICapabilityStore
 /// <summary>A second one, whose gate the tests leave closed.</summary>
 public sealed class Windows : GrainCapability<IWindowsStore>
 {
-    protected override void Relays(RelayMap relays) =>
+    protected override void MapRelays(RelayMap relays) =>
         relays.Http<DoorReported, IDoorGrain>(
             path: "/windows/report", current: 1, key: m => m.Body.DeviceId, call: (grain, m) => grain.ReportAsync(m));
 }
@@ -42,7 +42,7 @@ public interface IGatesStore : ICapabilityStore
 /// <summary>A third one, with a path of <see cref="Doors"/>.</summary>
 public sealed class Gates : GrainCapability<IGatesStore>
 {
-    protected override void Relays(RelayMap relays) =>
+    protected override void MapRelays(RelayMap relays) =>
         relays.Http<DoorReported, IDoorGrain>(
             path: "/doors/report", current: 1, key: m => m.Body.DeviceId, call: (grain, m) => grain.ReportAsync(m));
 }

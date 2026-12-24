@@ -6,8 +6,8 @@ namespace Ubisum.Kernel.Relays;
 /// <summary>
 /// Which message goes to which grain (Kernel spec 1.10; the author, 23.12). A builder, as EF Core's <c>ModelBuilder</c>,
 /// never a service: the Kernel makes one per capability as the host maps its routes, gives it once to
-/// <see cref="GrainCapability{TStore}"/>'s <c>Relays</c>, reads its links and drops it. A link's rules are
-/// <see cref="HttpLinkRules"/>.
+/// <see cref="GrainCapability{TStore}"/>'s <c>MapRelays</c>, reads its links and drops it. A link's rules are
+/// <see cref="HttpLinkValidator"/>.
 /// </summary>
 public sealed class RelayMap
 {

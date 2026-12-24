@@ -2,7 +2,6 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Orleans;
 using Ubisum.Kernel.Hosting;
@@ -26,21 +25,16 @@ public static class KernelRelaysExtensions
     /// </summary>
     /// <param name="endpoints">The host's application: <c>WebApplication</c>.</param>
     /// <exception cref="InvalidOperationException">
-    /// A link breaks a rule of 1.10, named with its path; the host has no capability with grains; the line is there twice.
+    /// Links break the rules of 1.10, each named with its path; the host has no capability with grains.
     /// </exception>
     public static IEndpointRouteBuilder MapKernelRelays(this IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         var services = endpoints.ServiceProvider;
-        SetMapped(services);
+        var maps = ReadMaps(services);
+        ThrowIfInvalid([.. maps.SelectMany(map => map.Links)]);
 
-        var maps = services.GetServices<Capability>()
-            .OfType<IGrainCapability>()
-            .Select(capability => (Capability: capability, Links: capability.ReadRelays().HttpLinks))
-            .ToList();
-        ThrowIfRefused([.. maps.SelectMany(map => map.Links)]);
-
-        var group = endpoints.MapGroup(HttpLinkRules.InternalPrefix);
+        var group = endpoints.MapGroup(HttpLinkValidator.InternalPrefix);
         var grains = services.GetRequiredService<IGrainFactory>();
         var log = services.GetRequiredService<ILogger<RelayMap>>();
         foreach (var (capability, links) in maps)
@@ -52,33 +46,25 @@ public static class KernelRelaysExtensions
         return endpoints;
     }
 
-    /// <summary>
-    /// The check that the host has its line, once per host, before every other service of the host's: without the line no
-    /// lease is taken and nothing is migrated.
-    /// </summary>
-    internal static void AddRelayRoutesCheck(this IServiceCollection services)
+    /// <summary>The links of every capability with grains; a host without one has written the line by mistake.</summary>
+    private static List<(IGrainCapability Capability, IReadOnlyList<HttpLink> Links)> ReadMaps(IServiceProvider services)
     {
-        if (services.Any(descriptor => descriptor.ServiceType == typeof(RelayRoutes)))
-        {
-            return;
-        }
-
-        services.AddSingleton<RelayRoutes>();
-        services.Insert(0, ServiceDescriptor.Singleton<IHostedService, RelayRoutesCheck>());
+        var maps = services.GetServices<Capability>()
+            .OfType<IGrainCapability>()
+            .Select(capability => (Capability: capability, Links: capability.ReadRelays().HttpLinks))
+            .ToList();
+        return maps.Count > 0
+            ? maps
+            : throw new InvalidOperationException(
+                "app.MapKernelRelays() in a host without a capability with grains: there is nothing to map (Kernel spec 1.10)");
     }
 
-    private static void SetMapped(IServiceProvider services)
+    private static void ThrowIfInvalid(IReadOnlyCollection<HttpLink> links)
     {
-        var routes = services.GetService<RelayRoutes>() ?? throw new InvalidOperationException(
-            "app.MapKernelRelays() in a host without a capability with grains: there is nothing to map (Kernel spec 1.10)");
-        routes.SetMapped();
-    }
-
-    private static void ThrowIfRefused(IReadOnlyCollection<HttpLink> links)
-    {
-        if (HttpLinkRules.FindRefusal(links) is { } refusal)
+        var errors = HttpLinkValidator.Validate(links);
+        if (errors.Count > 0)
         {
-            throw new InvalidOperationException(refusal);
+            throw new InvalidOperationException(string.Join(Environment.NewLine, errors));
         }
     }
 

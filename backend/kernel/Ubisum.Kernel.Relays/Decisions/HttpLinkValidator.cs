@@ -1,16 +1,22 @@
 namespace Ubisum.Kernel.Relays;
 
 /// <summary>Which links a host refuses to start with (Kernel spec 1.10, 6.6; the author, 23.12); pure.</summary>
-internal static class HttpLinkRules
+internal static class HttpLinkValidator
 {
     /// <summary>The route group of every internal endpoint (9.2).</summary>
     public const string InternalPrefix = "/internal";
 
-    /// <summary>Why the host cannot start with <paramref name="links"/>, of all its capabilities, or null when it can.</summary>
-    public static string? FindRefusal(IReadOnlyCollection<HttpLink> links) =>
-        links.Select(FindRefusal).FirstOrDefault(refusal => refusal is not null) ?? FindEqualPaths(links);
+    /// <summary>
+    /// Every reason why the host cannot start with <paramref name="links"/>, of all its capabilities; empty when it can.
+    /// All at once, so that three bad links do not take three starts to find.
+    /// </summary>
+    public static IReadOnlyList<string> Validate(IReadOnlyCollection<HttpLink> links) =>
+        links.SelectMany(FindBadPathOrVersion)
+            .Concat(FindEqualPaths(links))
+            .ToList();
 
-    private static string? FindRefusal(HttpLink link) => FindBadPath(link) ?? FindBadVersion(link);
+    private static IEnumerable<string> FindBadPathOrVersion(HttpLink link) =>
+        new[] { FindBadPath(link), FindBadVersion(link) }.OfType<string>();
 
     /// <summary>
     /// A path is fixed words, <c>/device/batch</c>: with <c>/internal</c> written in it, it would be there twice, and
@@ -41,15 +47,13 @@ internal static class HttpLinkRules
         _ => $"{Named(link)}: the current version of {link.Body.Name} is {link.Current}, and version 1 has no Up step (Kernel spec 6.6)",
     };
 
-    /// <summary>Two links of one path, as the routing compares paths: without regard to case.</summary>
-    private static string? FindEqualPaths(IEnumerable<HttpLink> links)
-    {
-        var equal = links.GroupBy(link => link.Path, StringComparer.OrdinalIgnoreCase).FirstOrDefault(group => group.Count() > 1);
-        return equal is null
-            ? null
-            : $"Two links have one path, \"{equal.Key}\", in {string.Join(" and ", equal.Select(link => link.Capability).Distinct())}: " +
-              "a path leads to one grain's method (Kernel spec 1.10)";
-    }
+    /// <summary>Links of one path, as the routing compares paths: without regard to case.</summary>
+    private static IEnumerable<string> FindEqualPaths(IEnumerable<HttpLink> links) =>
+        links.GroupBy(link => link.Path, StringComparer.OrdinalIgnoreCase)
+            .Where(group => group.Count() > 1)
+            .Select(equal =>
+                $"Two links have one path, \"{equal.Key}\", in {string.Join(" and ", equal.Select(link => link.Capability).Distinct())}: " +
+                "a path leads to one grain's method (Kernel spec 1.10)");
 
     private static string Named(HttpLink link) => $"The link \"{link.Path}\" of {link.Capability}";
 }
