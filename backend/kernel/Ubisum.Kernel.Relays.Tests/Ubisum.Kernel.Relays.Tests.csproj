@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The relays' tests (Kernel spec 1.10, 9.2): the pure decisions as unit tests; the answers over HTTP from one web host
+       with a silo in memory, its gates opened by hand and its lease service taken out, so no database is needed. xUnit.net
+       v3 on Microsoft Testing Platform: the tests are an executable, run with dotnet run -project Ubisum.Kernel.Relays.Tests. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Microsoft.Orleans.Server" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ubisum.Kernel.Relays\Ubisum.Kernel.Relays.csproj" />
+    <ProjectReference Include="..\Ubisum.Kernel.Runners.Orleans\Ubisum.Kernel.Runners.Orleans.csproj" />
+    <ProjectReference Include="..\Ubisum.Sample.Contracts\Ubisum.Sample.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>
