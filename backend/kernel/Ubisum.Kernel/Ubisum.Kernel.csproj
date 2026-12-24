@@ -2,7 +2,8 @@
 
   <!-- The Kernel's core (Kernel spec 1.6): Message / Message<T> first (2.1), the decision model next (4.1). Its first
        version holds only what slice 1 uses. 0.5 (plan row 1.18a) adds the envelope's mapping to the ubi-* headers and
-       back (2.8). Actor and MessageId come from Ubisum.Kernel.Wire. -->
+       back (2.8); 0.6 (1.18b) names the case of a HandlingResult in its JSON. Actor and MessageId come from
+       Ubisum.Kernel.Wire. -->
   <PropertyGroup>
     <Description>The Kernel's core: the message and its envelope, the decision model.</Description>
   </PropertyGroup>

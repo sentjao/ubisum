@@ -1,0 +1,8 @@
+[
+  {"result":"done"},
+  {"result":"already_done"},
+  {"result":"already_so","code":"already_open"},
+  {"result":"rejected","code":"no_device"},
+  {"result":"quarantined","reason":"a reading from the future"},
+  {"result":"key_reused","storedType":"Ubisum.Incident.Contracts.OwnerDecision"}
+]

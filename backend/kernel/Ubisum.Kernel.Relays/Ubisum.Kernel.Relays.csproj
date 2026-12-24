@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The relays (Kernel spec 1.10): the one way from outside a silo to a grain. 0.1 (plan row 1.18b) holds internal
+       HTTP's: GrainCapability with its RelayMap, the route group /internal and its fallback, and HttpRelay, with the
+       answers of 9.2. The caller's token comes with 1.28a, WolverineRelay and the queue at a closed gate with slice 2.
+       Orleans' Sdk for the grain's interfaces and the failure of a call; ASP.NET Core's shared framework. -->
+  <PropertyGroup>
+    <Description>The Kernel's relays: a capability with grains, and its messages from internal HTTP to their grains.</Description>
+    <KernelFirstRelease>true</KernelFirstRelease>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Orleans.Sdk" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ubisum.Kernel.Edge\Ubisum.Kernel.Edge.csproj" />
+    <ProjectReference Include="..\Ubisum.Kernel.Hosting\Ubisum.Kernel.Hosting.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ubisum.Kernel.Relays.Tests" />
+  </ItemGroup>
+
+</Project>
