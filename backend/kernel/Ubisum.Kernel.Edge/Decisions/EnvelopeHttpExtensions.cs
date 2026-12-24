@@ -16,7 +16,7 @@ public static class EnvelopeHttpExtensions
     public static void SetEnvelope(this HttpRequestHeaders headers, Message message, int contractVersion)
     {
         ArgumentNullException.ThrowIfNull(headers);
-        var envelope = EnvelopeHeaders.Write(message, contractVersion);
+        var envelope = EnvelopeHeaders.ToHeaders(message, contractVersion);
         foreach (var name in EnvelopeHeaders.Names)
         {
             headers.Remove(name);
@@ -36,6 +36,6 @@ public static class EnvelopeHttpExtensions
     public static ReceivedEnvelope ReadEnvelope(this IHeaderDictionary headers)
     {
         ArgumentNullException.ThrowIfNull(headers);
-        return EnvelopeHeaders.Read(name => headers[name]);
+        return EnvelopeHeaders.ToReceivedEnvelope(name => headers[name]);
     }
 }
