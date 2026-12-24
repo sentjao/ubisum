@@ -51,6 +51,18 @@ public sealed class PostgreSqlServer : IAsyncLifetime
     /// <summary>Ends a connection's backend, as a failover does, and waits until it is gone.</summary>
     public Task EndBackendAsync(int backend) => ExecuteAsync($"select pg_terminate_backend({backend}, 10000)");
 
+    /// <summary>Waits until the last thing the backend did is a commit; after a refused one it is a rollback.</summary>
+    public Task WaitForCommitAsync(int backend) =>
+        ExecuteAsync(
+            $"""
+             do $$ begin
+                 while not exists (select from pg_stat_activity
+                                   where pid = {backend} and state = 'idle' and query = 'COMMIT') loop
+                     perform pg_sleep(0.01), pg_stat_clear_snapshot();
+                 end loop;
+             end $$
+             """);
+
     /// <summary>Until the returned connection is disposed, whoever reads the capability's events waits.</summary>
     public async Task<IAsyncDisposable> LockEventsAsync()
     {
