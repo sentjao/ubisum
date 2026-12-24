@@ -28,7 +28,7 @@ public sealed class EnvelopeHeadersTests
 
     [Fact]
     public void A_message_gives_exactly_the_golden_headers() =>
-        Assert.Equal(Sample(), EnvelopeHeaders.Write(OwnerAction, contractVersion: 1));
+        Assert.Equal(Sample(), EnvelopeHeaders.ToHeaders(OwnerAction, contractVersion: 1));
 
     [Fact]
     public void The_golden_headers_give_the_message_back()
@@ -43,12 +43,12 @@ public sealed class EnvelopeHeadersTests
 
     [Fact]
     public void The_names_are_every_header_the_mapping_writes() =>
-        Assert.Equal(EnvelopeHeaders.Names.ToHashSet(), EnvelopeHeaders.Write(OwnerAction, contractVersion: 1).Keys.ToHashSet());
+        Assert.Equal(EnvelopeHeaders.Names.ToHashSet(), EnvelopeHeaders.ToHeaders(OwnerAction, contractVersion: 1).Keys.ToHashSet());
 
     [Fact]
     public void Any_other_input_has_no_request_hash()
     {
-        var headers = EnvelopeHeaders.Write(OwnerAction with { RequestHash = null }, contractVersion: 1);
+        var headers = EnvelopeHeaders.ToHeaders(OwnerAction with { RequestHash = null }, contractVersion: 1);
 
         Assert.DoesNotContain(UbiHeaders.RequestHash, headers.Keys);
         Assert.Null(Read(headers).RequestHash);
@@ -56,7 +56,7 @@ public sealed class EnvelopeHeadersTests
 
     [Fact]
     public void The_version_is_the_one_the_sender_passed() =>
-        Assert.Equal(12, Read(EnvelopeHeaders.Write(OwnerAction, contractVersion: 12)).ContractVersion);
+        Assert.Equal(12, Read(EnvelopeHeaders.ToHeaders(OwnerAction, contractVersion: 12)).ContractVersion);
 
     [Theory]
     [MemberData(nameof(RequiredHeaders))]
@@ -119,7 +119,7 @@ public sealed class EnvelopeHeadersTests
     private static ReceivedEnvelope Read(IReadOnlyDictionary<string, string> headers) => Read(AsReceived(headers));
 
     private static ReceivedEnvelope Read(Dictionary<string, string?[]> headers) =>
-        EnvelopeHeaders.Read(name => headers.GetValueOrDefault(name, []));
+        EnvelopeHeaders.ToReceivedEnvelope(name => headers.GetValueOrDefault(name, []));
 
     private static MessageId Id(string text) =>
         MessageId.TryParse(text, out var id) ? id : throw new ArgumentException($"Not an Id: '{text}'.", nameof(text));
