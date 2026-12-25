@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The device protocol's classes (HLD 14.4), for the Gateway and Device connectivity. No code of its own: protoc
+       generates the classes at every build from the files shared with the firmware, read in place, never copied. -->
+  <ItemGroup>
+    <PackageReference Include="Google.Protobuf" />
+    <PackageReference Include="Grpc.Tools" PrivateAssets="all" />
+    <PackageReference Include="Ubisum.Kernel.Protobuf" GeneratePathProperty="true" />
+  </ItemGroup>
+
+  <!-- validate.proto, which the protocol imports, comes from the package that holds its classes (Kernel spec 6.9 item 2). -->
+  <PropertyGroup>
+    <DeviceContract>$(MSBuildThisFileDirectory)..\..\..\..\contracts\device</DeviceContract>
+  </PropertyGroup>
+  <ItemGroup>
+    <Protobuf Include="$(DeviceContract)\ubisum\device\protocol\**\*.proto" ProtoRoot="$(DeviceContract)"
+              AdditionalImportDirs="$(PkgUbisum_Kernel_Protobuf)\protos" GrpcServices="None" />
+  </ItemGroup>
+
+</Project>
