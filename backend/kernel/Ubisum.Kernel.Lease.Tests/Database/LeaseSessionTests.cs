@@ -71,7 +71,7 @@ public sealed class LeaseSessionTests(PostgreSqlServer server)
         Assert.Equal(
             new LeaseObservation(a.Lease.Backend, ["ShareLock"]),
             await a.Lease.ObserveAsync(TimeSpan.FromSeconds(2)),
-            Same);
+            _same);
     }
 
     [Fact]
@@ -82,7 +82,7 @@ public sealed class LeaseSessionTests(PostgreSqlServer server)
         Assert.Equal(
             new LeaseObservation(a.Lease.Backend, []),
             await a.Lease.ObserveAsync(TimeSpan.FromSeconds(2)),
-            Same);
+            _same);
 
         await using var exclusive = await a.Lease.TryTakeAsync(LeaseMode.Exclusive, Token);
         await using var shared = await a.Lease.TryTakeAsync(LeaseMode.Shared, Token);
@@ -91,7 +91,7 @@ public sealed class LeaseSessionTests(PostgreSqlServer server)
         Assert.Equal(
             new LeaseObservation(a.Lease.Backend, ["ExclusiveLock", "ShareLock"]),
             await a.Lease.ObserveAsync(TimeSpan.FromSeconds(2)),
-            Same);
+            _same);
     }
 
     [Fact]
@@ -170,6 +170,6 @@ public sealed class LeaseSessionTests(PostgreSqlServer server)
             (line.Level, line.EventId, line.Text));
     }
 
-    private static readonly IEqualityComparer<LeaseObservation> Same =
+    private static readonly IEqualityComparer<LeaseObservation> _same =
         EqualityComparer<LeaseObservation>.Create((x, y) => x!.Backend == y!.Backend && x.Modes.SequenceEqual(y.Modes));
 }

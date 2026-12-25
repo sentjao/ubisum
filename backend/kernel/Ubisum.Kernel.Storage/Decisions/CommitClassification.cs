@@ -17,7 +17,7 @@ internal static class CommitClassification
     /// SQLSTATE <c>40001</c> (serialization) and <c>40P01</c> (deadlock), by code: class 40 is never matched whole,
     /// since <c>40003</c> ("statement completion unknown") is unknown.
     /// </summary>
-    private static readonly string[] RolledBackClass40 =
+    private static readonly string[] _rolledBackClass40 =
     [
         PostgresErrorCodes.SerializationFailure,
         PostgresErrorCodes.DeadlockDetected,
@@ -79,5 +79,5 @@ internal static class CommitClassification
         };
 
     private static bool IsRolledBack(string sqlState) =>
-        sqlState.StartsWith("23", StringComparison.Ordinal) || RolledBackClass40.Contains(sqlState);
+        sqlState.StartsWith("23", StringComparison.Ordinal) || _rolledBackClass40.Contains(sqlState);
 }

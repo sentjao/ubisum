@@ -7,7 +7,7 @@ namespace Ubisum.Kernel.Storage.Tests;
 /// <summary>The Entra token as the password, taken at each opening (Kernel spec 5.7).</summary>
 public sealed class EntraTokenPasswordTests
 {
-    private static readonly AccessToken Token = new("the-token", DateTimeOffset.UtcNow.AddHours(1));
+    private static readonly AccessToken _token = new("the-token", DateTimeOffset.UtcNow.AddHours(1));
 
     [Fact]
     public async Task An_asynchronous_opening_takes_the_token_for_PostgreSQL()
@@ -15,7 +15,7 @@ public sealed class EntraTokenPasswordTests
         var credential = new Mock<TokenCredential>();
         credential
             .Setup(c => c.GetTokenAsync(It.IsAny<TokenRequestContext>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Token);
+            .ReturnsAsync(_token);
         var cancellation = TestContext.Current.CancellationToken;
 
         var password = await new EntraTokenPassword(credential.Object).TakeAsync(Settings(), cancellation);
@@ -30,7 +30,7 @@ public sealed class EntraTokenPasswordTests
         var credential = new Mock<TokenCredential>();
         credential
             .Setup(c => c.GetToken(It.IsAny<TokenRequestContext>(), It.IsAny<CancellationToken>()))
-            .Returns(Token);
+            .Returns(_token);
 
         var password = new EntraTokenPassword(credential.Object).Take(Settings());
 

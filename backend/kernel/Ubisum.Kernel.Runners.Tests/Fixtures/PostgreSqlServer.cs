@@ -24,14 +24,14 @@ public interface ICounterStore : ICapabilityStore
 /// </summary>
 public sealed class PostgreSqlServer : IAsyncLifetime
 {
-    private const string Password = "runners-test";
+    private const string _password = "runners-test";
 
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18").Build();
 
     public async ValueTask InitializeAsync()
     {
         await _container.StartAsync(TestContext.Current.CancellationToken);
-        await ExecuteAsync($"CREATE ROLE id_counter_one LOGIN PASSWORD '{Password}'");
+        await ExecuteAsync($"CREATE ROLE id_counter_one LOGIN PASSWORD '{_password}'");
         await ExecuteAsync("CREATE DATABASE ubisum_counter_one OWNER id_counter_one");
         await using var services = Services(new ServiceCollection().AddLogging());
         await services.GetRequiredService<ICounterStore>()
@@ -90,7 +90,7 @@ public sealed class PostgreSqlServer : IAsyncLifetime
                 ["Database:Port"] = _container.GetMappedPublicPort(PostgreSqlBuilder.PostgreSqlPort)
                     .ToString(CultureInfo.InvariantCulture),
                 ["Database:Authentication"] = "Password",
-                ["Database:Password"] = Password,
+                ["Database:Password"] = _password,
             })
             .Build()
             .GetSection("Database");

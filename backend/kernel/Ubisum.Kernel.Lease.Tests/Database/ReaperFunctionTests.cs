@@ -10,9 +10,9 @@ namespace Ubisum.Kernel.Lease.Tests;
 /// </summary>
 public sealed class ReaperFunctionTests(PostgreSqlServer server)
 {
-    private static readonly TimeSpan TestSilence = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan LongerThanTheSilence = TimeSpan.FromMilliseconds(1500);
-    private const string Caller = "cap:0000000f:caller";
+    private static readonly TimeSpan _testSilence = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan _longerThanTheSilence = TimeSpan.FromMilliseconds(1500);
+    private const string _caller = "cap:0000000f:caller";
 
     [Fact]
     public async Task Every_session_of_a_silent_holder_is_ended_and_the_try_after_it_finds_the_lock_free()
@@ -22,10 +22,10 @@ public sealed class ReaperFunctionTests(PostgreSqlServer server)
         await using var holder = await capability.OpenAsProcessAsync(ghost);
         await TakeSharedAsync(holder);
         await using var sibling = await capability.OpenAsProcessAsync(ghost);
-        await using var caller = await capability.OpenAsProcessAsync(Caller);
+        await using var caller = await capability.OpenAsProcessAsync(_caller);
         await WaitLongerThanTheSilenceAsync();
 
-        var reaped = await TerminateSilentHoldersAsync(caller, TestSilence);
+        var reaped = await TerminateSilentHoldersAsync(caller, _testSilence);
 
         Assert.Equal(
             new[] { (ghost, holder.ProcessID, "terminated"), (ghost, sibling.ProcessID, "terminated") }.OrderBy(session => session.ProcessID),
@@ -40,11 +40,11 @@ public sealed class ReaperFunctionTests(PostgreSqlServer server)
         var capability = await server.CreateCapabilityAsync();
         await using var holder = await capability.OpenAsProcessAsync("cap:00000002:alive");
         await TakeSharedAsync(holder);
-        await using var caller = await capability.OpenAsProcessAsync(Caller);
+        await using var caller = await capability.OpenAsProcessAsync(_caller);
         await WaitLongerThanTheSilenceAsync();
         await ScalarAsync<int>(holder, "SELECT 1");
 
-        Assert.Empty(await TerminateSilentHoldersAsync(caller, TestSilence));
+        Assert.Empty(await TerminateSilentHoldersAsync(caller, _testSilence));
         Assert.Equal(1, await ScalarAsync<int>(holder, "SELECT 1"));
     }
 
@@ -56,11 +56,11 @@ public sealed class ReaperFunctionTests(PostgreSqlServer server)
         await using var holder = await capability.OpenAsProcessAsync(process);
         await TakeSharedAsync(holder);
         await using var pool = await capability.OpenAsProcessAsync(process);
-        await using var caller = await capability.OpenAsProcessAsync(Caller);
+        await using var caller = await capability.OpenAsProcessAsync(_caller);
         await WaitLongerThanTheSilenceAsync();
         await ScalarAsync<int>(pool, "SELECT 1");
 
-        Assert.Empty(await TerminateSilentHoldersAsync(caller, TestSilence));
+        Assert.Empty(await TerminateSilentHoldersAsync(caller, _testSilence));
         Assert.Equal(1, await ScalarAsync<int>(holder, "SELECT 1"));
     }
 
@@ -74,7 +74,7 @@ public sealed class ReaperFunctionTests(PostgreSqlServer server)
         await using var caller = await capability.OpenAsProcessAsync(me);
         await WaitLongerThanTheSilenceAsync();
 
-        Assert.Empty(await TerminateSilentHoldersAsync(caller, TestSilence));
+        Assert.Empty(await TerminateSilentHoldersAsync(caller, _testSilence));
         Assert.Equal(1, await ScalarAsync<int>(mine, "SELECT 1"));
     }
 
@@ -87,10 +87,10 @@ public sealed class ReaperFunctionTests(PostgreSqlServer server)
         await ExecuteAsync(other, $"SELECT pg_advisory_lock({unchecked((int)AdvisoryLockKeys.Lease)})");   // an int key: the low word alone
         await ExecuteAsync(other, "SELECT pg_advisory_lock(1430407507, 1279607123)");                            // the two words as an (int, int) key
         await using var idle = await capability.OpenAsProcessAsync("cap:00000006:idle");
-        await using var caller = await capability.OpenAsProcessAsync(Caller);
+        await using var caller = await capability.OpenAsProcessAsync(_caller);
         await WaitLongerThanTheSilenceAsync();
 
-        Assert.Empty(await TerminateSilentHoldersAsync(caller, TestSilence));
+        Assert.Empty(await TerminateSilentHoldersAsync(caller, _testSilence));
         Assert.Equal(1, await ScalarAsync<int>(other, "SELECT 1"));
         Assert.Equal(1, await ScalarAsync<int>(idle, "SELECT 1"));
     }
@@ -103,10 +103,10 @@ public sealed class ReaperFunctionTests(PostgreSqlServer server)
         await using var holder = await capability.OpenAsProcessAsync(ghost);
         await TakeSharedAsync(holder);
         Assert.True(await ScalarAsync<bool>(holder, $"SELECT pg_try_advisory_lock({AdvisoryLockKeys.Lease})"), "its own shared lock does not conflict");
-        await using var caller = await capability.OpenAsProcessAsync(Caller);
+        await using var caller = await capability.OpenAsProcessAsync(_caller);
         await WaitLongerThanTheSilenceAsync();
 
-        var only = Assert.Single(await TerminateSilentHoldersAsync(caller, TestSilence));
+        var only = Assert.Single(await TerminateSilentHoldersAsync(caller, _testSilence));
         Assert.Equal((ghost, holder.ProcessID, "terminated"), only);
     }
 
@@ -117,10 +117,10 @@ public sealed class ReaperFunctionTests(PostgreSqlServer server)
         var theirs = await server.CreateCapabilityAsync();
         await using var holder = await theirs.OpenAsProcessAsync("cap:00000008:theirs");
         await TakeSharedAsync(holder);
-        await using var caller = await mine.OpenAsProcessAsync(Caller);
+        await using var caller = await mine.OpenAsProcessAsync(_caller);
         await WaitLongerThanTheSilenceAsync();
 
-        Assert.Empty(await TerminateSilentHoldersAsync(caller, TestSilence));
+        Assert.Empty(await TerminateSilentHoldersAsync(caller, _testSilence));
         Assert.Equal(1, await ScalarAsync<int>(holder, "SELECT 1"));
     }
 
@@ -132,10 +132,10 @@ public sealed class ReaperFunctionTests(PostgreSqlServer server)
         await using var holder = await capability.OpenAsProcessAsync(ghost);
         await TakeSharedAsync(holder);
         await using var ddl = await capability.OpenAsDdlAsync(ghost);
-        await using var caller = await capability.OpenAsProcessAsync(Caller);
+        await using var caller = await capability.OpenAsProcessAsync(_caller);
         await WaitLongerThanTheSilenceAsync();
 
-        var only = Assert.Single(await TerminateSilentHoldersAsync(caller, TestSilence));
+        var only = Assert.Single(await TerminateSilentHoldersAsync(caller, _testSilence));
         Assert.Equal((ghost, holder.ProcessID, "terminated"), only);
     }
 
@@ -189,7 +189,7 @@ public sealed class ReaperFunctionTests(PostgreSqlServer server)
             await Sql.ColumnAsync(admin, $"SELECT (strpos(prosrc, '-- another') > 0)::text FROM pg_proc WHERE oid = to_regprocedure('{Reaper.Signature}')"));
     }
 
-    private static Task WaitLongerThanTheSilenceAsync() => Task.Delay(LongerThanTheSilence, TestContext.Current.CancellationToken);
+    private static Task WaitLongerThanTheSilenceAsync() => Task.Delay(_longerThanTheSilence, TestContext.Current.CancellationToken);
 
     private static Task TakeSharedAsync(NpgsqlConnection connection) =>
         ExecuteAsync(connection, $"SELECT pg_advisory_lock_shared({AdvisoryLockKeys.Lease})");

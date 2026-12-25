@@ -8,7 +8,7 @@ namespace Ubisum.Kernel.Hosting.Tests;
 /// </summary>
 public sealed class MigrationScriptTests
 {
-    private static readonly PgRole Runtime = PgRole.Create("incident", RoleType.RuntimeRole);
+    private static readonly PgRole _runtime = PgRole.Create("incident", RoleType.RuntimeRole);
 
     [Fact]
     public void The_default_privileges_are_four_statements_without_IN_SCHEMA() =>
@@ -19,13 +19,13 @@ public sealed class MigrationScriptTests
                 "ALTER DEFAULT PRIVILEGES GRANT EXECUTE ON FUNCTIONS TO id_incident",
                 "ALTER DEFAULT PRIVILEGES GRANT USAGE ON SCHEMAS TO id_incident",
             ],
-            DefaultPrivileges.For(Runtime));
+            DefaultPrivileges.For(_runtime));
 
     [Fact]
     public void Each_schema_gets_usage_once() =>
         Assert.Equal(
             ["GRANT USAGE ON SCHEMA public TO id_incident", "GRANT USAGE ON SCHEMA incident_extra TO id_incident"],
-            DefaultPrivileges.UsageOn(["public", "incident_extra", "public"], Runtime));
+            DefaultPrivileges.UsageOn(["public", "incident_extra", "public"], _runtime));
 
     [Fact]
     public void The_privileges_go_to_the_runtime_role_only() =>
@@ -40,7 +40,7 @@ public sealed class MigrationScriptTests
             new(SchemaChangeKind.AtStart, "s.widgets", "the new table", "CREATE TABLE s.widgets ();"),
         ];
 
-        var script = MigrationScript.Of(Runtime, ["s"], atStart);
+        var script = MigrationScript.Of(_runtime, ["s"], atStart);
 
         Assert.Equal(
             [
@@ -58,5 +58,5 @@ public sealed class MigrationScriptTests
 
     [Fact]
     public void With_no_change_the_privileges_and_the_usage_are_set_again() =>
-        Assert.Equal(5, MigrationScript.Of(Runtime, ["public"], []).Count);
+        Assert.Equal(5, MigrationScript.Of(_runtime, ["public"], []).Count);
 }

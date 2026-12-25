@@ -6,7 +6,7 @@ namespace Ubisum.Kernel;
 /// </summary>
 public sealed class DecisionContext
 {
-    private readonly Func<Guid> newStreamId;
+    private readonly Func<Guid> _newStreamId;
 
     /// <param name="input">The input decided on; its <c>ReceivedAt</c> is the decision's "now".</param>
     /// <param name="streamId">The stream the receiving runner set (HLD 7.6); never empty.</param>
@@ -24,7 +24,7 @@ public sealed class DecisionContext
         ReceivedAt = input.ReceivedAt;
         StreamId = streamId;
         Kind = kind;
-        this.newStreamId = newStreamId;
+        this._newStreamId = newStreamId;
     }
 
     /// <summary>The decision's "now": the input's <c>ReceivedAt</c>, the same on every retry (3.2).</summary>
@@ -37,7 +37,7 @@ public sealed class DecisionContext
     /// <summary>An ID for a stream the decision starts (<see cref="Accepted{TEvent}.Append"/>, 4.9).</summary>
     public Guid NewStreamId()
     {
-        var id = newStreamId();
+        var id = _newStreamId();
         return id != Guid.Empty ? id : throw new InvalidOperationException("The runner gave an empty stream ID.");
     }
 }

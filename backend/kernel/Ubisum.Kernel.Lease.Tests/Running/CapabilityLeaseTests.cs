@@ -8,7 +8,7 @@ namespace Ubisum.Kernel.Lease.Tests;
 /// </summary>
 public sealed class CapabilityLeaseTests(PostgreSqlServer server)
 {
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan _patience = TimeSpan.FromSeconds(10);
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -63,7 +63,7 @@ public sealed class CapabilityLeaseTests(PostgreSqlServer server)
         await Task.Delay(TimeSpan.FromMilliseconds(600), Token);
         Assert.False(waiting.IsCompleted);
         await oldLease.DisposeAsync();
-        var outcome = await waiting.WaitAsync(Patience, Token);
+        var outcome = await waiting.WaitAsync(_patience, Token);
         await using var newLease = outcome.Lease;
 
         Assert.Equal(AdmissionOutcomeKind.Admitted, outcome.Kind);
@@ -94,11 +94,11 @@ public sealed class CapabilityLeaseTests(PostgreSqlServer server)
         var endless = new EndlessSteps();
         await using var a = await TestReplica.StartAsync(capability, "A1", Stamps.Own, endless);
         var activating = a.Lease.RunUntilAdmittedAsync(Token);
-        await endless.Began.WaitAsync(Patience, Token);
+        await endless.Began.WaitAsync(_patience, Token);
 
         await a.TerminateSessionAsync(capability);
 
-        await Assert.ThrowsAsync<LeaseLostException>(() => activating.WaitAsync(Patience, Token));
+        await Assert.ThrowsAsync<LeaseLostException>(() => activating.WaitAsync(_patience, Token));
         var steps = new CountingSteps();
         await using var b = await TestReplica.StartAsync(capability, "A2", Stamps.Own, steps);
         Assert.Equal(
@@ -121,14 +121,14 @@ public sealed class CapabilityLeaseTests(PostgreSqlServer server)
         await using var leader = await TestReplica.StartAsync(capability, "A1", Stamps.Own, endless);
         using var stopLeader = CancellationTokenSource.CreateLinkedTokenSource(Token);
         var activating = leader.Lease.RunUntilAdmittedAsync(stopLeader.Token);
-        await endless.Began.WaitAsync(Patience, Token);
+        await endless.Began.WaitAsync(_patience, Token);
         await using var waiter = await TestReplica.StartAsync(capability, "A2", Stamps.Own, new CountingSteps());
         var waiting = waiter.Lease.RunUntilAdmittedAsync(Token);
         await Task.Delay(TimeSpan.FromMilliseconds(400), Token);
 
         await waiter.TerminateSessionAsync(capability);
 
-        await Assert.ThrowsAsync<LeaseLostException>(() => waiting.WaitAsync(Patience, Token));
+        await Assert.ThrowsAsync<LeaseLostException>(() => waiting.WaitAsync(_patience, Token));
         Assert.Contains(waiter.Process.Log.Lines, line => (line.Level, line.EventId) == (LogLevel.Error, 4121));
         await stopLeader.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => activating);
@@ -145,7 +145,7 @@ public sealed class CapabilityLeaseTests(PostgreSqlServer server)
 
         await Task.Delay(Timeout.Infinite, lease.LeaseLost)
             .ContinueWith(_ => { }, TaskScheduler.Default)
-            .WaitAsync(Patience, Token);
+            .WaitAsync(_patience, Token);
         Assert.True(lease.LeaseLost.IsCancellationRequested);
     }
 }

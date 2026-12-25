@@ -11,7 +11,7 @@ namespace Ubisum.Kernel.Tests;
 /// </summary>
 public sealed class HandlingResultJsonTests
 {
-    private static readonly HandlingResult[] EveryCase =
+    private static readonly HandlingResult[] _everyCase =
     [
         new HandlingResult.Done(),
         new HandlingResult.AlreadyDone(),
@@ -23,11 +23,11 @@ public sealed class HandlingResultJsonTests
 
     [Fact]
     public void Each_case_gives_exactly_its_committed_line() =>
-        Assert.Equal(Sample(), EveryCase.Select(answer => JsonSerializer.Serialize(answer, WireJson.Options)));
+        Assert.Equal(Sample(), _everyCase.Select(answer => JsonSerializer.Serialize(answer, WireJson.Options)));
 
     [Fact]
     public void The_committed_lines_read_strictly_give_the_cases_back() =>
-        Assert.Equal(EveryCase, Sample().Select(line => JsonSerializer.Deserialize<HandlingResult>(line, WireJson.StrictForSamples)));
+        Assert.Equal(_everyCase, Sample().Select(line => JsonSerializer.Deserialize<HandlingResult>(line, WireJson.StrictForSamples)));
 
     /// <summary>A case without its attribute compiles and fails only when it is first sent.</summary>
     [Fact]
@@ -36,7 +36,7 @@ public sealed class HandlingResultJsonTests
         var cases = typeof(HandlingResult).GetNestedTypes().ToHashSet();
 
         Assert.Equal(cases, typeof(HandlingResult).GetCustomAttributes<JsonDerivedTypeAttribute>().Select(listed => listed.DerivedType).ToHashSet());
-        Assert.Equal(cases, EveryCase.Select(answer => answer.GetType()).ToHashSet());
+        Assert.Equal(cases, _everyCase.Select(answer => answer.GetType()).ToHashSet());
     }
 
     [Theory]

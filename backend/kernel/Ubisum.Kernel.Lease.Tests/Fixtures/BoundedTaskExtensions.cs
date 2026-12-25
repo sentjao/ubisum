@@ -3,7 +3,7 @@ namespace Ubisum.Kernel.Lease.Tests;
 /// <summary>A wait that fails after 30 s instead of hanging the run when what it waits for never comes.</summary>
 internal static class BoundedTaskExtensions
 {
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan _patience = TimeSpan.FromSeconds(30);
 
-    public static Task Bounded(this Task task) => task.WaitAsync(Patience, TestContext.Current.CancellationToken);
+    public static Task Bounded(this Task task) => task.WaitAsync(_patience, TestContext.Current.CancellationToken);
 }

@@ -15,7 +15,7 @@ namespace Ubisum.Kernel.Hosting;
 /// <param name="credentials">The capability's identity's credential: Azure's, or a test's.</param>
 internal sealed class LeaseConnectionStrings(IDatabaseCredentials credentials)
 {
-    private static readonly TokenRequestContext Request = new([DataSourcePlan.EntraTokenScope]);
+    private static readonly TokenRequestContext _request = new([DataSourcePlan.EntraTokenScope]);
 
     /// <summary>The capability's runtime connection string; in the EntraToken mode the credential is asked once here.</summary>
     public async Task<string> ForAsync(CapabilityDatabase database, CancellationToken cancellationToken)
@@ -27,7 +27,7 @@ internal sealed class LeaseConnectionStrings(IDatabaseCredentials credentials)
                 return configured;
 
             case DatabaseAuthenticationMode.EntraToken:
-                var token = await credentials.For(database.ClientId!).GetTokenAsync(Request, cancellationToken);
+                var token = await credentials.For(database.ClientId!).GetTokenAsync(_request, cancellationToken);
                 return new NpgsqlConnectionStringBuilder(configured) { Password = token.Token }.ConnectionString;
 
             default:

@@ -11,7 +11,7 @@ public sealed class EnvelopeHeadersTests
     private sealed record Heartbeat(int Battery);
 
     /// <summary>The sample's message: an owner action, so it has every header.</summary>
-    private static readonly Message<Heartbeat> OwnerAction = new(
+    private static readonly Message<Heartbeat> _ownerAction = new(
         Id("11111111-1111-4111-8111-111111111111"),
         Id("22222222-2222-4222-8222-222222222222"),
         Id("33333333-3333-4333-8333-333333333333"),
@@ -22,32 +22,32 @@ public sealed class EnvelopeHeadersTests
         RequestHash = SHA256.HashData(Encoding.UTF8.GetBytes("""{"reason":"Stolen"}""")),
     };
 
-    private static readonly Message<Heartbeat> OtherInput = OwnerAction with { RequestHash = null };
+    private static readonly Message<Heartbeat> _otherInput = _ownerAction with { RequestHash = null };
 
-    public static TheoryData<string> EveryHeader => [.. EnvelopeHeaders.ToHeaders(OwnerAction, contractVersion: 1).Keys];
+    public static TheoryData<string> EveryHeader => [.. EnvelopeHeaders.ToHeaders(_ownerAction, contractVersion: 1).Keys];
 
     public static TheoryData<string> RequiredHeaders =>
-        [.. EnvelopeHeaders.ToHeaders(OtherInput, contractVersion: 1).Where(header => header.Value is not null).Select(header => header.Key)];
+        [.. EnvelopeHeaders.ToHeaders(_otherInput, contractVersion: 1).Where(header => header.Value is not null).Select(header => header.Key)];
 
     [Fact]
     public void A_message_gives_exactly_the_golden_headers() =>
-        Assert.Equal(Sample(), EnvelopeHeaders.ToHeaders(OwnerAction, contractVersion: 1));
+        Assert.Equal(Sample(), EnvelopeHeaders.ToHeaders(_ownerAction, contractVersion: 1));
 
     [Fact]
     public void The_golden_headers_give_the_message_back()
     {
         var envelope = Read(Sample());
-        var message = envelope.ToMessage(OwnerAction.Body);
+        var message = envelope.ToMessage(_ownerAction.Body);
 
         Assert.Equal(1, envelope.ContractVersion);
-        Assert.Equal(OwnerAction.RequestHash, message.RequestHash);
-        Assert.Equal(OwnerAction, message with { RequestHash = OwnerAction.RequestHash, ParkedParts = OwnerAction.ParkedParts });
+        Assert.Equal(_ownerAction.RequestHash, message.RequestHash);
+        Assert.Equal(_ownerAction, message with { RequestHash = _ownerAction.RequestHash, ParkedParts = _ownerAction.ParkedParts });
     }
 
     [Fact]
     public void Any_other_input_has_every_header_too_with_no_request_hash()
     {
-        var headers = EnvelopeHeaders.ToHeaders(OtherInput, contractVersion: 1);
+        var headers = EnvelopeHeaders.ToHeaders(_otherInput, contractVersion: 1);
 
         Assert.Equal(Sample().Keys.ToHashSet(), headers.Keys.ToHashSet());
         Assert.Null(headers[UbiHeaders.RequestHash]);
@@ -56,7 +56,7 @@ public sealed class EnvelopeHeadersTests
 
     [Fact]
     public void The_version_is_the_one_the_sender_passed() =>
-        Assert.Equal(12, Read(EnvelopeHeaders.ToHeaders(OwnerAction, contractVersion: 12)).ContractVersion);
+        Assert.Equal(12, Read(EnvelopeHeaders.ToHeaders(_ownerAction, contractVersion: 12)).ContractVersion);
 
     [Theory]
     [MemberData(nameof(RequiredHeaders))]

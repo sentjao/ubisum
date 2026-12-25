@@ -6,15 +6,15 @@ namespace Ubisum.Kernel.Edge.Tests;
 /// <summary>The envelope on an internal call's request and back (Kernel spec 2.8 path 3), without a host.</summary>
 public sealed class EnvelopeHttpExtensionsTests
 {
-    private static readonly Guid DeviceId = new("3f2a9c1e-7b4d-4e8a-9c21-5d6f0a1b2c3d");
+    private static readonly Guid _deviceId = new("3f2a9c1e-7b4d-4e8a-9c21-5d6f0a1b2c3d");
 
     private sealed record Heartbeat(int Battery);
 
     private static Message<Heartbeat> Origin(uint batch)
     {
-        var id = Ids.DeviceBatch(DeviceId, batch);
+        var id = Ids.DeviceBatch(_deviceId, batch);
         var received = new DateTimeOffset(2026, 12, 24, 9, 15, 30, 123, TimeSpan.Zero);
-        return new Message<Heartbeat>(id, id, id, received, new Actor.Device(DeviceId), new Heartbeat(87));
+        return new Message<Heartbeat>(id, id, id, received, new Actor.Device(_deviceId), new Heartbeat(87));
     }
 
     [Fact]

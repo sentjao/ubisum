@@ -9,7 +9,7 @@ namespace Ubisum.Kernel.Wire.Tests;
 /// </summary>
 public class IdsTests
 {
-    private static readonly OriginKind[] KindsWithANamespace =
+    private static readonly OriginKind[] _kindsWithANamespace =
         Enum.GetValues<OriginKind>().Where(kind => kind != OriginKind.Unknown).ToArray();
 
     [Fact]
@@ -29,17 +29,17 @@ public class IdsTests
     {
         var namespaces = Sample().Namespaces;
 
-        Assert.Equal(KindsWithANamespace.Order(), namespaces.Keys.Order());
-        Assert.All(KindsWithANamespace, kind => Assert.Equal(namespaces[kind], Ids.NamespaceOf(kind)));
+        Assert.Equal(_kindsWithANamespace.Order(), namespaces.Keys.Order());
+        Assert.All(_kindsWithANamespace, kind => Assert.Equal(namespaces[kind], Ids.NamespaceOf(kind)));
     }
 
     [Fact]
     public void Every_kind_has_a_vector() =>
-        Assert.Equal(KindsWithANamespace.Order(), Sample().Vectors.Select(vector => vector.Kind).Distinct().Order());
+        Assert.Equal(_kindsWithANamespace.Order(), Sample().Vectors.Select(vector => vector.Kind).Distinct().Order());
 
     [Fact]
     public void No_two_kinds_share_a_namespace() =>
-        Assert.Distinct(KindsWithANamespace.Select(Ids.NamespaceOf));
+        Assert.Distinct(_kindsWithANamespace.Select(Ids.NamespaceOf));
 
     [Fact]
     public void Unknown_has_no_namespace() =>

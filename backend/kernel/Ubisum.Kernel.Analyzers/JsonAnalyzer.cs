@@ -14,7 +14,7 @@ namespace Ubisum.Kernel.Analyzers;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class JsonAnalyzer : DiagnosticAnalyzer
 {
-    private const string AspNetCore = "Microsoft.AspNetCore.";
+    private const string _aspNetCore = "Microsoft.AspNetCore.";
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
         [WireDiagnostics.JsonNotThroughWireJson];
@@ -85,7 +85,7 @@ public sealed class JsonAnalyzer : DiagnosticAnalyzer
         && argument.Value.ConstantValue is not { HasValue: true, Value: null };
 
     private static bool IsAspNetCore(IMethodSymbol method) =>
-        $"{method.ContainingNamespace.ToDisplayString()}.".StartsWith(AspNetCore, StringComparison.Ordinal);
+        $"{method.ContainingNamespace.ToDisplayString()}.".StartsWith(_aspNetCore, StringComparison.Ordinal);
 
     private static void Report(OperationAnalysisContext context, string found) =>
         context.ReportDiagnostic(

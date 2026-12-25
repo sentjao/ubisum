@@ -15,7 +15,7 @@ namespace Ubisum.Kernel.Analyzers;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class UbiNameAnalyzer : DiagnosticAnalyzer
 {
-    private const string Prefix = "ubi-";
+    private const string _prefix = "ubi-";
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
         [WireDiagnostics.UbiNameByHand];
@@ -56,7 +56,7 @@ public sealed class UbiNameAnalyzer : DiagnosticAnalyzer
     /// <summary>Header and property names compare case-insensitively: <c>"UBI-Actor"</c> is the same header.</summary>
     private static void ReportIfUbiName(SyntaxNodeAnalysisContext context, string text)
     {
-        if (text.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase))
+        if (text.StartsWith(_prefix, StringComparison.OrdinalIgnoreCase))
         {
             context.ReportDiagnostic(Diagnostic.Create(WireDiagnostics.UbiNameByHand, context.Node.GetLocation(), text));
         }

@@ -7,21 +7,21 @@ namespace Ubisum.Kernel.Diagnostics.Tests;
 [Collection(TelemetryCollection.Name)]
 public sealed class KernelTelemetryTests : IDisposable
 {
-    private readonly List<Activity> stopped = [];
-    private readonly ActivityListener listener;
+    private readonly List<Activity> _stopped = [];
+    private readonly ActivityListener _listener;
 
     public KernelTelemetryTests()
     {
-        listener = new ActivityListener
+        _listener = new ActivityListener
         {
             ShouldListenTo = source => source.Name == KernelTelemetry.SourceName,
             Sample = (ref _) => ActivitySamplingResult.AllDataAndRecorded,
-            ActivityStopped = stopped.Add,
+            ActivityStopped = _stopped.Add,
         };
-        ActivitySource.AddActivityListener(listener);
+        ActivitySource.AddActivityListener(_listener);
     }
 
-    public void Dispose() => listener.Dispose();
+    public void Dispose() => _listener.Dispose();
 
     [Fact]
     public void The_span_carries_the_envelopes_IDs()
@@ -29,7 +29,7 @@ public sealed class KernelTelemetryTests : IDisposable
         using (var activity = KernelTelemetry.StartHandling("device-connectivity", Input))
             activity.SetOutcome(Outcome.Accepted);
 
-        var span = Assert.Single(stopped);
+        var span = Assert.Single(_stopped);
         Assert.Equal("handle Heartbeat", span.DisplayName);
         Assert.Equal("device-connectivity", span.GetTagItem(KernelTelemetry.Tags.Capability));
         Assert.Equal(typeof(Heartbeat).FullName, span.GetTagItem(KernelTelemetry.Tags.InputType));
@@ -56,7 +56,7 @@ public sealed class KernelTelemetryTests : IDisposable
         using (var activity = KernelTelemetry.StartHandling("device-connectivity", Input))
             activity.SetFailure(new TimeoutException("commit"));
 
-        var span = Assert.Single(stopped);
+        var span = Assert.Single(_stopped);
         Assert.Equal(ActivityStatusCode.Error, span.Status);
         Assert.Equal("Failed", span.GetTagItem(KernelTelemetry.Tags.Outcome));
         Assert.Contains(span.Events, e => e.Name == "exception");
@@ -65,7 +65,7 @@ public sealed class KernelTelemetryTests : IDisposable
     [Fact]
     public void Nothing_listening_costs_nothing()
     {
-        listener.Dispose();
+        _listener.Dispose();
 
         Assert.Null(KernelTelemetry.StartHandling("device-connectivity", Input));
     }

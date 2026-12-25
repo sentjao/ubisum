@@ -14,7 +14,7 @@ internal static class TransientFailureExtensions
     /// The server's own limits on the runtime role (5.10), which Npgsql does not call transient: a statement's time-out
     /// (<c>57014</c>), a transaction left idle (<c>25P03</c>), a transaction's time-out (<c>25P04</c>).
     /// </summary>
-    private static readonly string[] ServerLimits = [PostgresErrorCodes.QueryCanceled, "25P03", "25P04"];
+    private static readonly string[] _serverLimits = [PostgresErrorCodes.QueryCanceled, "25P03", "25P04"];
 
     /// <summary>
     /// True for a transient failure of the database, the runner's only dependency today: by Npgsql's own classification
@@ -29,7 +29,7 @@ internal static class TransientFailureExtensions
         failure switch
         {
             OperationCanceledException => false,
-            NpgsqlException database => database.IsTransient || ServerLimits.Contains(database.SqlState),
+            NpgsqlException database => database.IsTransient || _serverLimits.Contains(database.SqlState),
             { InnerException: { } inner } => inner.IsTransientFailure(),
             _ => false,
         };

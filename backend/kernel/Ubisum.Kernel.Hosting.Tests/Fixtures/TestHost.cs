@@ -14,7 +14,7 @@ namespace Ubisum.Kernel.Hosting.Tests;
 /// </summary>
 internal sealed class TestHost(IHost host, ListLoggerProvider log) : IAsyncDisposable
 {
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan _patience = TimeSpan.FromSeconds(30);
 
     public IHost Host => host;
 
@@ -82,7 +82,7 @@ internal sealed class TestHost(IHost host, ListLoggerProvider log) : IAsyncDispo
     public async Task WaitForShutdownAsync()
     {
         using var patience = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        patience.CancelAfter(Patience);
+        patience.CancelAfter(_patience);
         await host.WaitForShutdownAsync(patience.Token);
     }
 

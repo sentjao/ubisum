@@ -10,7 +10,7 @@ public sealed class CandidateLoopSessionTests(PostgreSqlServer server)
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _checkTimeout = TimeSpan.FromSeconds(2);
 
     [Fact]
     public async Task The_current_generation_is_the_newest_row_Activating_or_Active()
@@ -63,7 +63,7 @@ public sealed class CandidateLoopSessionTests(PostgreSqlServer server)
 
         Assert.Equal(CandidateOutcomeKind.Admitted, admitted.Kind);
         Assert.Contains(b.Log.Lines, line => (line.Level, line.EventId) == (LogLevel.Debug, 4145));
-        Assert.Equal(["ShareLock"], (await b.Lease.ObserveAsync(CheckTimeout)).Modes);
+        Assert.Equal(["ShareLock"], (await b.Lease.ObserveAsync(_checkTimeout)).Modes);
     }
 
     [Fact]
@@ -77,7 +77,7 @@ public sealed class CandidateLoopSessionTests(PostgreSqlServer server)
         await using var shared = outcome.Lock;
 
         Assert.Equal(CandidateOutcomeKind.Admitted, outcome.Kind);
-        Assert.Equal(["ShareLock"], (await a.Lease.ObserveAsync(CheckTimeout)).Modes);
+        Assert.Equal(["ShareLock"], (await a.Lease.ObserveAsync(_checkTimeout)).Modes);
     }
 
     [Fact]
@@ -90,7 +90,7 @@ public sealed class CandidateLoopSessionTests(PostgreSqlServer server)
         var outcome = await LoopOf(a).RunAsync(Token);
 
         Assert.Equal(CandidateOutcome.Stale, outcome);
-        Assert.Empty((await a.Lease.ObserveAsync(CheckTimeout)).Modes);
+        Assert.Empty((await a.Lease.ObserveAsync(_checkTimeout)).Modes);
     }
 
     private static CandidateLoop LoopOf(LeaseProcess process) =>

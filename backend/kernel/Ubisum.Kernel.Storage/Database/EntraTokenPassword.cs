@@ -10,7 +10,7 @@ namespace Ubisum.Kernel.Storage;
 /// </summary>
 public sealed class EntraTokenPassword(TokenCredential credential)
 {
-    private static readonly TokenRequestContext Request = new([DataSourcePlan.EntraTokenScope]);
+    private static readonly TokenRequestContext _request = new([DataSourcePlan.EntraTokenScope]);
 
     /// <summary>Sets this as the data source's password provider.</summary>
     public NpgsqlDataSourceBuilder ProvideTo(NpgsqlDataSourceBuilder builder) =>
@@ -18,9 +18,9 @@ public sealed class EntraTokenPassword(TokenCredential credential)
 
     /// <summary>For an opening by <see cref="NpgsqlConnection.Open"/>.</summary>
     public string Take(NpgsqlConnectionStringBuilder settings) =>
-        credential.GetToken(Request, CancellationToken.None).Token;
+        credential.GetToken(_request, CancellationToken.None).Token;
 
     /// <summary>For an opening by <see cref="NpgsqlConnection.OpenAsync(CancellationToken)"/>.</summary>
     public async ValueTask<string> TakeAsync(NpgsqlConnectionStringBuilder settings, CancellationToken cancellationToken) =>
-        (await credential.GetTokenAsync(Request, cancellationToken)).Token;
+        (await credential.GetTokenAsync(_request, cancellationToken)).Token;
 }

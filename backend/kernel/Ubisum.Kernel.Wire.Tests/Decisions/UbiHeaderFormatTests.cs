@@ -2,17 +2,17 @@ namespace Ubisum.Kernel.Wire.Tests;
 
 public class UbiHeaderFormatTests
 {
-    private static readonly MessageId SomeId = TestIds.Id("0f8fad5b-d9cb-469f-a165-70867728950e");
+    private static readonly MessageId _someId = TestIds.Id("0f8fad5b-d9cb-469f-a165-70867728950e");
 
     [Fact]
     public void An_id_is_written_as_lowercase_D() =>
-        Assert.Equal("0f8fad5b-d9cb-469f-a165-70867728950e", UbiHeaderFormat.FormatId(SomeId));
+        Assert.Equal("0f8fad5b-d9cb-469f-a165-70867728950e", UbiHeaderFormat.FormatId(_someId));
 
     [Fact]
     public void An_id_crosses_the_wire_unchanged()
     {
-        Assert.True(UbiHeaderFormat.TryParseId(UbiHeaderFormat.FormatId(SomeId), out var parsed));
-        Assert.Equal(SomeId, parsed);
+        Assert.True(UbiHeaderFormat.TryParseId(UbiHeaderFormat.FormatId(_someId), out var parsed));
+        Assert.Equal(_someId, parsed);
     }
 
     [Fact]

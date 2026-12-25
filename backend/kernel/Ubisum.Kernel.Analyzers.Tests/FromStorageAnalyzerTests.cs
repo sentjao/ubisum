@@ -6,7 +6,7 @@ namespace Ubisum.Kernel.Analyzers.Tests;
 /// </summary>
 public class FromStorageAnalyzerTests : AnalyzerTests<FromStorageAnalyzer>
 {
-    private const string Code = """
+    private const string _code = """
         using System;
         using Ubisum.Kernel.Wire;
 
@@ -18,11 +18,11 @@ public class FromStorageAnalyzerTests : AnalyzerTests<FromStorageAnalyzer>
 
     [Fact]
     public Task A_host_is_refused() =>
-        Verify(Code, Error(0));
+        Verify(_code, Error(0));
 
     [Fact]
     public Task A_contract_is_refused() =>
-        VerifyIn("Ubisum.DeviceConnectivity.Contracts", Code, Error(0));
+        VerifyIn("Ubisum.DeviceConnectivity.Contracts", _code, Error(0));
 
     /// <summary>A LINQ callback in every form (the author, 05.12: "also if it's a callback in Linq").</summary>
     [Fact]
@@ -53,7 +53,7 @@ public class FromStorageAnalyzerTests : AnalyzerTests<FromStorageAnalyzer>
     [InlineData("Ubisum.Kernel.Orleans")]
     [InlineData("Ubisum.Kernel.Wire.Tests")]
     public Task A_Kernel_assembly_passes(string assembly) =>
-        VerifyIn(assembly, Code.Replace("{|#0:", "").Replace("|}", ""));
+        VerifyIn(assembly, _code.Replace("{|#0:", "").Replace("|}", ""));
 
     [Fact]
     public Task Computing_or_parsing_an_Id_passes() =>

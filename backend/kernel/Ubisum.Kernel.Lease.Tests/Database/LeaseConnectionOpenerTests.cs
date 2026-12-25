@@ -11,7 +11,7 @@ namespace Ubisum.Kernel.Lease.Tests;
 /// </summary>
 public sealed class LeaseConnectionOpenerTests(PostgreSqlServer server)
 {
-    private static readonly ProcessIdentity Identity = ProcessIdentity.Of("cap", 0x1234abcd, "replica-1");
+    private static readonly ProcessIdentity _identity = ProcessIdentity.Of("cap", 0x1234abcd, "replica-1");
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -23,7 +23,7 @@ public sealed class LeaseConnectionOpenerTests(PostgreSqlServer server)
 
         await using var lease = await Opener(capability.RuntimeConnectionString, log).OpenAsync(Token);
 
-        Assert.Equal([Identity.Value], await Sql.ColumnAsync(lease, "SELECT current_setting('application_name')"));
+        Assert.Equal([_identity.Value], await Sql.ColumnAsync(lease, "SELECT current_setting('application_name')"));
         Assert.Empty(log.Lines);
     }
 
@@ -84,7 +84,7 @@ public sealed class LeaseConnectionOpenerTests(PostgreSqlServer server)
     }
 
     private static LeaseConnectionOpener Opener(string runtimeConnectionString, ListLogger log) =>
-        new(runtimeConnectionString, Identity, log, TimeProvider.System);
+        new(runtimeConnectionString, _identity, log, TimeProvider.System);
 
     private static async Task LimitToOneConnectionAsync(TestCapability capability)
     {

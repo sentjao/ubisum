@@ -11,7 +11,7 @@ namespace Ubisum.Kernel.Lease.Tests;
 /// </summary>
 public sealed class HeartbeatTests
 {
-    private const int Backend = 1773;
+    private const int _backend = 1773;
 
     private readonly Mock<ILeaseSession> _session = new(MockBehavior.Strict);
     private readonly FakeTimeProvider _time = new();
@@ -20,7 +20,7 @@ public sealed class HeartbeatTests
 
     public HeartbeatTests()
     {
-        _session.SetupGet(session => session.Backend).Returns(Backend);
+        _session.SetupGet(session => session.Backend).Returns(_backend);
         _session.Setup(session => session.EndAsync()).Callback(() => Record("end")).Returns(Task.CompletedTask);
     }
 
@@ -36,7 +36,7 @@ public sealed class HeartbeatTests
     [Fact]
     public async Task A_held_lock_is_checked_every_interval_and_logged_at_Trace()
     {
-        Observes(new LeaseObservation(Backend, ["ShareLock"]));
+        Observes(new LeaseObservation(_backend, ["ShareLock"]));
         await using var heartbeat = new Heartbeat(_session.Object, LeaseMode.Shared, _log, _time);
 
         await _time.AdvanceUntilAsync(Heartbeat.Interval, () => _log.Lines.Count >= 2);
@@ -51,7 +51,7 @@ public sealed class HeartbeatTests
     [Fact]
     public async Task No_lock_found_is_logged_then_the_session_ends_then_the_lease_is_lost()
     {
-        Observes(new LeaseObservation(Backend, []));
+        Observes(new LeaseObservation(_backend, []));
         await using var heartbeat = new Heartbeat(_session.Object, LeaseMode.Shared, _log, _time);
 
         await LoseTheLeaseAsync(heartbeat);
@@ -93,7 +93,7 @@ public sealed class HeartbeatTests
         await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
         Assert.False(disposal.IsCompleted);
 
-        answer.SetResult(new LeaseObservation(Backend, ["ShareLock"]));
+        answer.SetResult(new LeaseObservation(_backend, ["ShareLock"]));
         await disposal.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         _time.Advance(10 * Heartbeat.Interval);
 

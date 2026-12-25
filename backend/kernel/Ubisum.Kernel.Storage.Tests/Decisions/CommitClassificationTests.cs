@@ -15,17 +15,17 @@ namespace Ubisum.Kernel.Storage.Tests;
 /// </summary>
 public sealed class CommitClassificationTests
 {
-    private static readonly Guid StreamId = new("7f3a1c2e-4b5d-4e6f-8a9b-0c1d2e3f4a5b");
+    private static readonly Guid _streamId = new("7f3a1c2e-4b5d-4e6f-8a9b-0c1d2e3f4a5b");
 
     public static TheoryData<Exception> Conflicts =>
     [
-        new ConcurrencyException("Expected the existing version to be 3, but was 4", typeof(Note), StreamId),
-        new EventStreamUnexpectedMaxEventIdException(StreamId, typeof(Note), 3, 4),
-        new MartenStreamCollision(StreamId, typeof(Note)),
-        new JasperFxStreamCollision(StreamId, typeof(Note)),
-        new DocumentAlreadyExistsException(null, typeof(Note), StreamId),
+        new ConcurrencyException("Expected the existing version to be 3, but was 4", typeof(Note), _streamId),
+        new EventStreamUnexpectedMaxEventIdException(_streamId, typeof(Note), 3, 4),
+        new MartenStreamCollision(_streamId, typeof(Note)),
+        new JasperFxStreamCollision(_streamId, typeof(Note)),
+        new DocumentAlreadyExistsException(null, typeof(Note), _streamId),
         new AggregateException(
-            new EventStreamUnexpectedMaxEventIdException(StreamId, typeof(Note), 3, -1),
+            new EventStreamUnexpectedMaxEventIdException(_streamId, typeof(Note), 3, -1),
             new EventStreamUnexpectedMaxEventIdException(Guid.NewGuid(), typeof(Note), 1, -1)),
     ];
 
@@ -89,7 +89,7 @@ public sealed class CommitClassificationTests
         new TimeoutException(),
         new JsonException("cannot serialize"),                    // before the batch or after the commit: cannot tell
         new AggregateException(
-            new EventStreamUnexpectedMaxEventIdException(StreamId, typeof(Note), 3, -1),
+            new EventStreamUnexpectedMaxEventIdException(_streamId, typeof(Note), 3, -1),
             new IOException("connection reset")),
     ];
 
