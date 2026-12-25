@@ -3,9 +3,10 @@
   <!-- What tests take from the Kernel (Kernel spec 1.6, 4.4), never a host. 0.1 (plan row 1.16a) holds the guarantee
        kit's first tests: an abstract test class with its own decider, run by every runner's tests and by every service's.
        0.3 (plan row 1.16c) adds the first architecture rule by reflection, GrainRules (7.4), and Orleans for its IGrain.
+       0.4 (plan row 1.18c) adds RelayRules over the compiled code, by ArchUnitNET and System.Reflection.Metadata.
        A library, not a test project: xUnit's core and its assertions, without the runner that xunit.v3 brings. -->
   <PropertyGroup>
-    <Description>The Kernel's test kit: the runner's guarantees as an abstract test class, and the architecture rules checked by reflection.</Description>
+    <Description>The Kernel's test kit: the runner's guarantees as an abstract test class, and the architecture rules, by reflection and over the compiled code.</Description>
   </PropertyGroup>
 
   <ItemGroup>
@@ -14,6 +15,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Orleans.Sdk" />
+    <PackageReference Include="TngTech.ArchUnitNET.xUnitV3" />
     <PackageReference Include="xunit.v3.assert" />
     <PackageReference Include="xunit.v3.extensibility.core" />
   </ItemGroup>

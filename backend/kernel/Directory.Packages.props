@@ -58,5 +58,9 @@
     <PackageVersion Include="Moq" Version="4.21.0" />
     <!-- The tests' clock (Kernel spec 3.1): a timer advanced by the test. The Microsoft.Extensions line of net10.0. -->
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.11.1" />
+    <!-- The architecture rules over compiled code (Kernel spec 1.11, 7.4), in Ubisum.Kernel.Testing. -->
+    <PackageVersion Include="TngTech.ArchUnitNET.xUnitV3" Version="0.13.5" />
+    <!-- Their tests compile small hosts beside Orleans, whose Sdk brings Roslyn 5.0.0. The analyzers stay on the version above. -->
+    <PackageVersion Update="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" Condition="'$(MSBuildProjectName)' == 'Ubisum.Kernel.Testing.Tests'" />
   </ItemGroup>
 </Project>
