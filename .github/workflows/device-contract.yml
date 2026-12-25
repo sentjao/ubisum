@@ -1,5 +1,6 @@
-# The device contract's checks (HLD 14.4, Kernel spec 7.9 item 1), on every pull request that changes the contract or
-# the device code generated from it. The same commands as by hand (contracts/device/README.md).
+# The device contract's checks (HLD 14.4, Kernel spec 7.9 item 1), on every pull request that changes the contract, the
+# device code generated from it, or the backend's project that generates its C# classes. The contract's own checks come
+# first. The same commands as by hand (contracts/device/README.md).
 name: device-contract
 
 on:
@@ -9,6 +10,11 @@ on:
       # check.py regenerates the device's nanopb code and compares it with the committed one.
       - 'firmware/components/protocol/generated/**'
       - 'firmware/third_party/nanopb'
+      # The C# project, and what it is built with.
+      - 'backend/contracts/device/**'
+      - 'backend/contracts/Directory.Build.props'
+      - 'backend/build/Common.props'
+      - 'backend/.editorconfig'
       - '.github/workflows/device-contract.yml'
   workflow_dispatch:
 
@@ -23,6 +29,9 @@ jobs:
   contract:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read            # Ubisum.Kernel.Protobuf from our feed
     steps:
       - uses: actions/checkout@v7
         with:
@@ -56,3 +65,26 @@ jobs:
       - name: No breaking change against main (buf breaking)
         working-directory: contracts/device
         run: buf breaking --against '../../.git#ref=origin/main,subdir=contracts/device'
+
+      # The backend's C# classes of the protocol, only after the contract's own checks.
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: The feed's credentials (the run's token, in the runner's copy of nuget.config only)
+        working-directory: backend/contracts/device
+        run: >
+          dotnet nuget update source github --configfile nuget.config
+          --username "${{ github.actor }}" --password "${{ secrets.GITHUB_TOKEN }}" --store-password-in-clear-text
+
+      - name: C# - restore (locked mode)
+        working-directory: backend/contracts/device
+        run: dotnet restore Ubisum.Device.Protocol.Tests --locked-mode
+
+      - name: C# - build (warnings as errors)
+        working-directory: backend/contracts/device
+        run: dotnet build Ubisum.Device.Protocol.Tests --no-restore -c Release
+
+      - name: C# - tests
+        working-directory: backend/contracts/device
+        run: dotnet run --no-build -c Release --project Ubisum.Device.Protocol.Tests
