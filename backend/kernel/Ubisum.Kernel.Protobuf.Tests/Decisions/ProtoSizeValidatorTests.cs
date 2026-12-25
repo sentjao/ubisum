@@ -37,11 +37,19 @@ public class ProtoSizeValidatorTests
             { new Known { Key = Bytes(0) }, "key", "bytes.len = 2" },
             { new Known { Blob = Bytes(3) }, "blob", "bytes.max_len = 2" },
             { new Known { Numbers = { 1, 2, 3 } }, "numbers", "repeated.max_items = 2" },
-            { new Known { Numbers = { 1, 65536 } }, "numbers[1]", "repeated.items.uint32.lte = 65535" },
+            {
+                new Known { Numbers = { 1, 65536 } },
+                "numbers[1]",
+                "repeated.items.uint32.lte = 65535"
+            },
             { new Known { Names = { "abcde" } }, "names[0]", "repeated.items.string.max_bytes = 4" },
             { new Known { Value = int.MinValue - 1L }, "value", "sint64.gte = -2147483648" },
             { new Known { Value = int.MaxValue + 1L }, "value", "sint64.lte = 2147483647" },
-            { new Known { Largest = ulong.MaxValue }, "largest", "uint64.lte = 18446744073709551614" },
+            {
+                new Known { Largest = ulong.MaxValue },
+                "largest",
+                "uint64.lte = 18446744073709551614"
+            },
             { new Known { ShortText = "ab" }, "short_text", "string.max_bytes = 1" },
         };
 
@@ -54,7 +62,10 @@ public class ProtoSizeValidatorTests
 
     [Theory]
     [MemberData(nameof(JustPastTheBound))]
-    public void AValueJustPastItsBoundIsNamedByItsPathAndRule(Known message, string path, string rule)
+    public void AValueJustPastItsBoundIsNamedByItsPathAndRule(
+        Known message,
+        string path,
+        string rule)
     {
         Assert.Equal([new SizeViolation(path, rule)], _validator.Validate(message));
     }
@@ -74,7 +85,14 @@ public class ProtoSizeValidatorTests
         var violations = _validator.Validate(message);
 
         Assert.Equal(
-            ["key", "child.child.text", "children", "children[1].children[0].text", "children[2].text", "branch.text"],
+            [
+                "key",
+                "child.child.text",
+                "children",
+                "children[1].children[0].text",
+                "children[2].text",
+                "branch.text",
+            ],
             violations.Select(violation => violation.Path));
     }
 
@@ -103,7 +121,8 @@ public class ProtoSizeValidatorTests
     [MemberData(nameof(UnknownRules))]
     public void AnUnknownRuleIsRefusedWhenTheValidatorIsMade(string message, string expected)
     {
-        var refused = Assert.Throws<NotSupportedException>(() => new ProtoSizeValidator(DescriptorOf(message)));
+        var refused = Assert.Throws<NotSupportedException>(
+            () => new ProtoSizeValidator(DescriptorOf(message)));
 
         Assert.Contains($"ubisum.kernel.protobuf.tests.{expected}", refused.Message);
     }
@@ -111,7 +130,8 @@ public class ProtoSizeValidatorTests
     [Fact]
     public void EveryUnknownRuleIsNamedAtOnceAlsoDeepInside()
     {
-        var refused = Assert.Throws<NotSupportedException>(() => new ProtoSizeValidator(Known.Descriptor, Deep.Descriptor));
+        var refused = Assert.Throws<NotSupportedException>(
+            () => new ProtoSizeValidator(Known.Descriptor, Deep.Descriptor));
 
         Assert.Contains("Deep.text: string.min_bytes = 1; ", refused.Message);
         Assert.Contains("Pattern.text: string.pattern = ^a$", refused.Message);
