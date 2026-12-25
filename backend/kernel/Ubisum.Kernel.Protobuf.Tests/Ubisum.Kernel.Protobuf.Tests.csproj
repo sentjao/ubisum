@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The size check's tests (Kernel spec 6.9) on small .proto files of their own: the device protocol's are run in
-       backend/contracts, beside its classes. xUnit.net v3 on Microsoft Testing Platform: the tests are an executable, run
-       with dotnet run -project Ubisum.Kernel.Protobuf.Tests. -->
+  <!-- The size check (Kernel spec 6.9) and the redaction in logs (6.10), on small .proto files of their own: the device
+       protocol has its tests in backend/contracts, beside its classes. xUnit.net v3 on Microsoft Testing Platform: the
+       tests are an executable, run with dotnet run -project Ubisum.Kernel.Protobuf.Tests. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
@@ -15,6 +15,7 @@
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="Grpc.Tools" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
 
   <ItemGroup>

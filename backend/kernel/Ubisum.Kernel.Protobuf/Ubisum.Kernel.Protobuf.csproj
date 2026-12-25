@@ -1,10 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The device protocol in .NET (Kernel spec 1.6, 6.9). 0.1 (plan row 1.20) holds the check of its size bounds; the
-       redaction of its messages in logs comes with row 1.21. Never the protocol's own classes: they are generated in
-       backend/contracts, and the Kernel knows no contract. -->
+  <!-- The device protocol in .NET (Kernel spec 1.6). The check of its size bounds (6.9), and its messages in
+       logs, cleaned of the values the .proto marks debug_redact (6.10). Never the protocol's own classes: they are
+       generated in backend/contracts, and the Kernel knows no contract. -->
   <PropertyGroup>
-    <Description>The device protocol in .NET: the size bounds of its .proto, checked by its compiled descriptor.</Description>
+    <Description>The device protocol in .NET: the size bounds of its .proto, checked by its compiled descriptor, and its messages in logs, without the values marked debug_redact.</Description>
   </PropertyGroup>
 
   <ItemGroup>

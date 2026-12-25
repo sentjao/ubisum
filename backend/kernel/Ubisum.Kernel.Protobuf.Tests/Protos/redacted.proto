@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package ubisum.kernel.protobuf.tests;
+
+// debug_redact in every place a log's JSON may hold it: a small copy of the device protocol's location.
+message Sighting {
+  optional string note = 1;
+  Fix fix = 2;
+  repeated Scan scans = 3;
+  oneof body {
+    string secret = 4 [debug_redact = true];
+    uint32 number = 5;
+  }
+  repeated string secret_names = 6 [debug_redact = true];
+  Fix secret_fix = 7 [debug_redact = true];
+}
+
+message Fix {
+  optional sint32 latitude_e7 = 1 [debug_redact = true];
+  optional sint32 longitude_e7 = 2 [debug_redact = true];
+  optional uint32 accuracy_m = 3;
+}
+
+message Scan {
+  repeated Cell cells = 1;
+  repeated AccessPoint access_points = 2;
+}
+
+message Cell {
+  optional string plmn = 1;
+  optional uint32 tac = 2 [debug_redact = true];
+  optional uint32 cell_id = 3 [debug_redact = true];
+}
+
+message AccessPoint {
+  optional bytes bssid = 1 [debug_redact = true];
+  optional sint32 rssi_dbm = 2;
+}
