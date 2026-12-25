@@ -11,10 +11,10 @@ namespace Ubisum.Kernel.Lease.Tests;
 /// </summary>
 public sealed class CandidateLoopTests
 {
-    private static readonly CurrentGeneration OlderActive = new(Stamps.Older, GenerationState.Active);
-    private static readonly CurrentGeneration OwnActivating = new(Stamps.Own, GenerationState.Activating);
-    private static readonly CurrentGeneration OwnActive = new(Stamps.Own, GenerationState.Active);
-    private static readonly CurrentGeneration NewerActive = new(Stamps.Newer, GenerationState.Active);
+    private static readonly CurrentGeneration _olderActive = new(Stamps.Older, GenerationState.Active);
+    private static readonly CurrentGeneration _ownActivating = new(Stamps.Own, GenerationState.Activating);
+    private static readonly CurrentGeneration _ownActive = new(Stamps.Own, GenerationState.Active);
+    private static readonly CurrentGeneration _newerActive = new(Stamps.Newer, GenerationState.Active);
 
     private readonly Mock<ILeaseSession> _session = new(MockBehavior.Strict);
     private readonly Mock<IGenerationHistory> _history = new(MockBehavior.Strict);
@@ -64,7 +64,7 @@ public sealed class CandidateLoopTests
         string action)
     {
         Grants(true);
-        Reads(stamp is null ? null : stamp == Stamps.OwnText ? OwnActivating : OlderActive);
+        Reads(stamp is null ? null : stamp == Stamps.OwnText ? _ownActivating : _olderActive);
 
         var outcome = await RunAsync();
 
@@ -80,14 +80,14 @@ public sealed class CandidateLoopTests
     public async Task The_exclusive_lock_with_its_own_Active_switches_to_shared_never_without_a_lock()
     {
         Grants(true, true);
-        Reads(OwnActive);
+        Reads(_ownActive);
 
         var outcome = await RunAsync();
 
         Assert.Equal(CandidateOutcomeKind.Admitted, outcome.Kind);
         Assert.Equal(LeaseMode.Shared, outcome.Lock!.Mode);
         Assert.Equal(
-            ["reap", "try Exclusive: granted", $"read {OwnActive}", "try Shared: granted", "release Exclusive"],
+            ["reap", "try Exclusive: granted", $"read {_ownActive}", "try Shared: granted", "release Exclusive"],
             Calls);
         Assert.Equal((LogLevel.Information, 4142), Event(Assert.Single(_log.Lines)));
     }
@@ -96,12 +96,12 @@ public sealed class CandidateLoopTests
     public async Task The_exclusive_lock_with_a_newer_current_is_released_and_the_replica_is_stale()
     {
         Grants(true);
-        Reads(NewerActive);
+        Reads(_newerActive);
 
         var outcome = await RunAsync();
 
         Assert.Equal(CandidateOutcome.Stale, outcome);
-        Assert.Equal(["reap", "try Exclusive: granted", $"read {NewerActive}", "release Exclusive"], Calls);
+        Assert.Equal(["reap", "try Exclusive: granted", $"read {_newerActive}", "release Exclusive"], Calls);
         Assert.Equal((LogLevel.Information, 4144), Event(Assert.Single(_log.Lines)));
     }
 
@@ -109,13 +109,13 @@ public sealed class CandidateLoopTests
     public async Task The_shared_lock_with_its_own_Active_is_kept_and_the_replica_admitted()
     {
         Grants(false, true);
-        Reads(OwnActive);
+        Reads(_ownActive);
 
         var outcome = await RunAsync();
 
         Assert.Equal(CandidateOutcomeKind.Admitted, outcome.Kind);
         Assert.Equal(LeaseMode.Shared, outcome.Lock!.Mode);
-        Assert.Equal(["reap", "try Exclusive: refused", "try Shared: granted", $"read {OwnActive}"], Calls);
+        Assert.Equal(["reap", "try Exclusive: refused", "try Shared: granted", $"read {_ownActive}"], Calls);
         Assert.Equal((LogLevel.Information, 4143), Event(Assert.Single(_log.Lines)));
     }
 
@@ -123,7 +123,7 @@ public sealed class CandidateLoopTests
     public async Task The_shared_lock_with_a_newer_current_is_released_and_the_replica_is_stale()
     {
         Grants(false, true);
-        Reads(NewerActive);
+        Reads(_newerActive);
 
         var outcome = await RunAsync();
 
@@ -152,7 +152,7 @@ public sealed class CandidateLoopTests
     public async Task The_same_wait_seen_every_round_is_logged_once()
     {
         Grants(false, true, false, true, false, true, false, true);
-        Reads(OlderActive, OlderActive, OlderActive, OwnActive);
+        Reads(_olderActive, _olderActive, _olderActive, _ownActive);
 
         var outcome = await RunAsync();
 

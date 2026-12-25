@@ -17,10 +17,10 @@ namespace Ubisum.Kernel.Hosting.Tests;
 /// </summary>
 public sealed class StepZeroTests(PostgreSqlServer server)
 {
-    private const int LeftForStepZero = 4323;
-    private const int StepZeroApplied = 4330;
-    private const int StepZeroNoChanges = 4331;
-    private const int StepZeroRetried = 4332;
+    private const int _leftForStepZero = 4323;
+    private const int _stepZeroApplied = 4330;
+    private const int _stepZeroNoChanges = 4331;
+    private const int _stepZeroRetried = 4332;
 
     [Fact]
     public async Task A_unique_index_left_by_the_start_is_created_by_step_zero()
@@ -32,7 +32,7 @@ public sealed class StepZeroTests(PostgreSqlServer server)
         await host.StartAsync();
         var stepZero = await StepZeroAsync(host);
 
-        Assert.Contains(host.Log.Lines, line => line.EventId == LeftForStepZero && line.Text.Contains("ux_widgets_name", StringComparison.Ordinal));
+        Assert.Contains(host.Log.Lines, line => line.EventId == _leftForStepZero && line.Text.Contains("ux_widgets_name", StringComparison.Ordinal));
         Assert.Equal("step-zero-unique-index: step 0: 1 changes", stepZero.Text);
         Assert.Equal(["ux_widgets_name"], await database.ColumnAsync("SELECT indexname FROM pg_catalog.pg_indexes WHERE indexname = 'ux_widgets_name'"));
     }
@@ -50,7 +50,7 @@ public sealed class StepZeroTests(PostgreSqlServer server)
         await host.StartAsync();
         var stepZero = await StepZeroAsync(host);
 
-        Assert.Contains(host.Log.Lines, line => line.EventId == LeftForStepZero && line.Text.Contains("fk_widgets_owner", StringComparison.Ordinal));
+        Assert.Contains(host.Log.Lines, line => line.EventId == _leftForStepZero && line.Text.Contains("fk_widgets_owner", StringComparison.Ordinal));
         Assert.Equal("step-zero-foreign-key: step 0: 1 changes", stepZero.Text);
         Assert.Equal(["fk_widgets_owner"], await ConstraintAsync(database, "fk_widgets_owner"));
     }
@@ -65,7 +65,7 @@ public sealed class StepZeroTests(PostgreSqlServer server)
         await host.StartAsync();
         var stepZero = await StepZeroAsync(host);
 
-        Assert.Contains(host.Log.Lines, line => line.EventId == LeftForStepZero && line.Text.Contains("ck_widgets_name", StringComparison.Ordinal));
+        Assert.Contains(host.Log.Lines, line => line.EventId == _leftForStepZero && line.Text.Contains("ck_widgets_name", StringComparison.Ordinal));
         Assert.Equal("step-zero-check: step 0: 1 changes", stepZero.Text);
         Assert.Equal(["ck_widgets_name"], await ConstraintAsync(database, "ck_widgets_name"));
     }
@@ -108,8 +108,8 @@ public sealed class StepZeroTests(PostgreSqlServer server)
         await again.StartAsync();
         var stepZero = await StepZeroAsync(again);
 
-        Assert.Equal(StepZeroNoChanges, stepZero.EventId);
-        Assert.DoesNotContain(again.Log.Lines, line => line.EventId == LeftForStepZero);
+        Assert.Equal(_stepZeroNoChanges, stepZero.EventId);
+        Assert.DoesNotContain(again.Log.Lines, line => line.EventId == _leftForStepZero);
     }
 
     [Fact]
@@ -147,7 +147,7 @@ public sealed class StepZeroTests(PostgreSqlServer server)
                 () => Sql.ExecuteAsync(holder, $"BEGIN; LOCK TABLE {Schema}.widgets IN ACCESS EXCLUSIVE MODE")));
 
         await host.StartAsync();
-        var retried = await host.Log.WaitForAsync(line => line.EventId == StepZeroRetried);
+        var retried = await host.Log.WaitForAsync(line => line.EventId == _stepZeroRetried);
         await Sql.ExecuteAsync(holder, "ROLLBACK");
         var stepZero = await StepZeroAsync(host);
 
@@ -183,8 +183,8 @@ public sealed class StepZeroTests(PostgreSqlServer server)
         await secondGate.WaitAsync(TestContext.Current.CancellationToken).Bounded();
 
         Assert.True(secondGate.IsOpen);
-        Assert.Contains(host.Log.Lines, line => line.EventId == StepZeroApplied && line.Text.StartsWith(first.Capability + ":", StringComparison.Ordinal));
-        Assert.Contains(host.Log.Lines, line => line.EventId == StepZeroApplied && line.Text.StartsWith(second.Capability + ":", StringComparison.Ordinal));
+        Assert.Contains(host.Log.Lines, line => line.EventId == _stepZeroApplied && line.Text.StartsWith(first.Capability + ":", StringComparison.Ordinal));
+        Assert.Contains(host.Log.Lines, line => line.EventId == _stepZeroApplied && line.Text.StartsWith(second.Capability + ":", StringComparison.Ordinal));
         Assert.Equal(["ux_widgets_name"], await first.ColumnAsync("SELECT indexname FROM pg_catalog.pg_indexes WHERE indexname = 'ux_widgets_name'"));
         Assert.Empty(await ConstraintAsync(first, "ck_widgets_name"));
         Assert.Equal(["ck_widgets_name"], await ConstraintAsync(second, "ck_widgets_name"));
@@ -204,7 +204,7 @@ public sealed class StepZeroTests(PostgreSqlServer server)
 
     // The host's step 0's line, once the lease is had.
     private static Task<LogLine> StepZeroAsync(TestHost host) =>
-        host.Log.WaitForAsync(line => line.EventId is StepZeroApplied or StepZeroNoChanges);
+        host.Log.WaitForAsync(line => line.EventId is _stepZeroApplied or _stepZeroNoChanges);
 
     private static Action<HostApplicationBuilder> BothCapabilities(Table first, Table second) =>
         builder =>

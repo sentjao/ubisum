@@ -14,12 +14,12 @@ namespace Ubisum.Kernel.Analyzers;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class LoggingAnalyzer : DiagnosticAnalyzer
 {
-    private const int Information = 2;   // Microsoft.Extensions.Logging.LogLevel
-    private const int None = 6;
-    private const string LevelParameter = "logLevel";
-    private const string UnknownLevel = "a level not known at compile time";
+    private const int _information = 2;   // Microsoft.Extensions.Logging.LogLevel
+    private const int _none = 6;
+    private const string _levelParameter = "logLevel";
+    private const string _unknownLevel = "a level not known at compile time";
 
-    private static readonly ImmutableDictionary<string, string> RefusedByName = new Dictionary<string, string>
+    private static readonly ImmutableDictionary<string, string> _refusedByName = new Dictionary<string, string>
     {
         ["LogInformation"] = "Information",
         ["LogWarning"] = "Warning",
@@ -27,7 +27,7 @@ public sealed class LoggingAnalyzer : DiagnosticAnalyzer
         ["LogCritical"] = "Critical",
     }.ToImmutableDictionary();
 
-    private static readonly string[] Levels = ["Trace", "Debug", "Information", "Warning", "Error", "Critical", "None"];
+    private static readonly string[] _levels = ["Trace", "Debug", "Information", "Warning", "Error", "Critical", "None"];
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
         [LoggingDiagnostics.LineNotDeclared];
@@ -69,7 +69,7 @@ public sealed class LoggingAnalyzer : DiagnosticAnalyzer
     {
         if (SymbolEqualityComparer.Default.Equals(method.ContainingType, extensions))
         {
-            return RefusedByName.TryGetValue(method.Name, out var named) ? named
+            return _refusedByName.TryGetValue(method.Name, out var named) ? named
                 : method.Name == "Log" ? RefusedLevelOf(operation)
                 : null;
         }
@@ -98,16 +98,16 @@ public sealed class LoggingAnalyzer : DiagnosticAnalyzer
     {
         if (operation is not IInvocationOperation invocation)
         {
-            return UnknownLevel;   // a method group: the level comes later
+            return _unknownLevel;   // a method group: the level comes later
         }
 
-        var argument = invocation.Arguments.FirstOrDefault(a => a.Parameter?.Name == LevelParameter);
+        var argument = invocation.Arguments.FirstOrDefault(a => a.Parameter?.Name == _levelParameter);
         var constant = argument?.Value.ConstantValue;
         if (constant is not { HasValue: true, Value: int level })
         {
-            return UnknownLevel;
+            return _unknownLevel;
         }
 
-        return level is >= Information and < None ? Levels[level] : null;
+        return level is >= _information and < _none ? _levels[level] : null;
     }
 }

@@ -9,14 +9,14 @@ namespace Ubisum.Kernel.Hosting.Tests;
 /// </summary>
 public sealed class GenerationSettingsTests
 {
-    private const string Stamp = "20261216T0700000000000Z";
+    private const string _stamp = "20261216T0700000000000Z";
 
     [Fact]
     public void The_generation_is_read_under_the_variables_own_names()
     {
         var generation = GenerationSettings.Read(ConfigurationWith());
 
-        Assert.Equal(new OwnGeneration(GenerationStamp.Parse(Stamp), "core--g1", "core--g1-platform", "1.4.2"), generation);
+        Assert.Equal(new OwnGeneration(GenerationStamp.Parse(_stamp), "core--g1", "core--g1-platform", "1.4.2"), generation);
     }
 
     [Theory]
@@ -79,7 +79,7 @@ public sealed class GenerationSettingsTests
     {
         var values = new Dictionary<string, string?>
         {
-            [GenerationSettings.Stamp] = Stamp,
+            [GenerationSettings.Stamp] = _stamp,
             [GenerationSettings.Revision] = "core--g1",
             [GenerationSettings.PlatformRevision] = "core--g1-platform",
             [GenerationSettings.AppVersion] = "1.4.2",

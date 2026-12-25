@@ -9,8 +9,8 @@ namespace Ubisum.Kernel.Lease.Tests;
 /// </summary>
 public sealed class GenerationHistorySchemaTests(PostgreSqlServer server)
 {
-    private const string Older = "20261214T0900000000000Z";
-    private const string Newer = "20261214T1000000000000Z";
+    private const string _older = "20261214T0900000000000Z";
+    private const string _newer = "20261214T1000000000000Z";
 
     [Fact]
     public async Task The_DDL_role_owns_the_schema_and_the_table()
@@ -32,8 +32,8 @@ public sealed class GenerationHistorySchemaTests(PostgreSqlServer server)
         var capability = await server.CreateCapabilityAsync();
         await using var runtime = await capability.OpenAsRuntimeAsync();
 
-        await InsertAsync(runtime, Older, "Registered");
-        await ExecuteAsync(runtime, $"UPDATE kernel.kernel_generations SET ready_at = now() WHERE stamp = '{Older}'");
+        await InsertAsync(runtime, _older, "Registered");
+        await ExecuteAsync(runtime, $"UPDATE kernel.kernel_generations SET ready_at = now() WHERE stamp = '{_older}'");
 
         Assert.Equal(["Registered"], await ColumnAsync(runtime, "SELECT state FROM kernel.kernel_generations"));
     }
@@ -59,13 +59,13 @@ public sealed class GenerationHistorySchemaTests(PostgreSqlServer server)
         var capability = await server.CreateCapabilityAsync();
         await using (var runtime = await capability.OpenAsRuntimeAsync())
         {
-            await InsertAsync(runtime, Older, "Active");
+            await InsertAsync(runtime, _older, "Active");
         }
 
         await capability.EnsureSchemaAsync();
 
         await using var again = await capability.OpenAsRuntimeAsync();
-        Assert.Equal([$"{Older} Active"], await ColumnAsync(again, "SELECT stamp || ' ' || state FROM kernel.kernel_generations"));
+        Assert.Equal([$"{_older} Active"], await ColumnAsync(again, "SELECT stamp || ' ' || state FROM kernel.kernel_generations"));
     }
 
     [Theory]
@@ -86,7 +86,7 @@ public sealed class GenerationHistorySchemaTests(PostgreSqlServer server)
         var capability = await server.CreateCapabilityAsync();
         await using var runtime = await capability.OpenAsRuntimeAsync();
 
-        await RefusedAsync(runtime, Insert(Older, "Stopped"), PostgresErrorCodes.CheckViolation);
+        await RefusedAsync(runtime, Insert(_older, "Stopped"), PostgresErrorCodes.CheckViolation);
     }
 
     /// <summary>
@@ -95,23 +95,23 @@ public sealed class GenerationHistorySchemaTests(PostgreSqlServer server)
     /// constraint, checked at the commit, passes in both.
     /// </summary>
     [Theory]
-    [InlineData(Older, Newer)]
-    [InlineData(Newer, Older)]
+    [InlineData(_older, _newer)]
+    [InlineData(_newer, _older)]
     public async Task One_UPDATE_switches_the_current_generation_whatever_the_rows_order(string first, string second)
     {
         var capability = await server.CreateCapabilityAsync();
         await using var runtime = await capability.OpenAsRuntimeAsync();
-        await InsertAsync(runtime, first, first == Older ? "Active" : "Registered");
-        await InsertAsync(runtime, second, second == Older ? "Active" : "Registered");
+        await InsertAsync(runtime, first, first == _older ? "Active" : "Registered");
+        await InsertAsync(runtime, second, second == _older ? "Active" : "Registered");
 
         await ExecuteAsync(runtime, $"""
             UPDATE kernel.kernel_generations
-            SET state = CASE WHEN stamp = '{Newer}' THEN 'Activating' ELSE 'Superseded' END
-            WHERE stamp IN ('{Older}', '{Newer}')
+            SET state = CASE WHEN stamp = '{_newer}' THEN 'Activating' ELSE 'Superseded' END
+            WHERE stamp IN ('{_older}', '{_newer}')
             """);
 
         Assert.Equal(
-            [$"{Older} Superseded", $"{Newer} Activating"],
+            [$"{_older} Superseded", $"{_newer} Activating"],
             await ColumnAsync(runtime, "SELECT stamp || ' ' || state FROM kernel.kernel_generations ORDER BY stamp"));
     }
 
@@ -120,10 +120,10 @@ public sealed class GenerationHistorySchemaTests(PostgreSqlServer server)
     {
         var capability = await server.CreateCapabilityAsync();
         await using var runtime = await capability.OpenAsRuntimeAsync();
-        await InsertAsync(runtime, Older, "Active");
+        await InsertAsync(runtime, _older, "Active");
 
         await using var transaction = await runtime.BeginTransactionAsync(TestContext.Current.CancellationToken);
-        await ExecuteAsync(runtime, Insert(Newer, "Activating"));   // deferred: the statement passes
+        await ExecuteAsync(runtime, Insert(_newer, "Activating"));   // deferred: the statement passes
         var refused = await Assert.ThrowsAsync<PostgresException>(
             () => transaction.CommitAsync(TestContext.Current.CancellationToken));
 
@@ -136,9 +136,9 @@ public sealed class GenerationHistorySchemaTests(PostgreSqlServer server)
     {
         var capability = await server.CreateCapabilityAsync();
         await using var runtime = await capability.OpenAsRuntimeAsync();
-        await InsertAsync(runtime, Older, "Active");
+        await InsertAsync(runtime, _older, "Active");
 
-        await RefusedAsync(runtime, Insert(Newer, "Activating"), PostgresErrorCodes.ExclusionViolation);
+        await RefusedAsync(runtime, Insert(_newer, "Activating"), PostgresErrorCodes.ExclusionViolation);
     }
 
     [Fact]
@@ -149,8 +149,8 @@ public sealed class GenerationHistorySchemaTests(PostgreSqlServer server)
 
         await InsertAsync(runtime, "20261214T0700000000000Z", "Superseded");
         await InsertAsync(runtime, "20261214T0800000000000Z", "Superseded");
-        await InsertAsync(runtime, Older, "Registered");
-        await InsertAsync(runtime, Newer, "Registered");
+        await InsertAsync(runtime, _older, "Registered");
+        await InsertAsync(runtime, _newer, "Registered");
 
         Assert.Equal(["4"], await ColumnAsync(runtime, "SELECT count(*)::text FROM kernel.kernel_generations"));
     }

@@ -10,7 +10,7 @@ namespace Ubisum.Kernel.Lease.Tests;
 /// </summary>
 public sealed class TestCapability(PostgreSqlServer server, string name)
 {
-    private const string Password = "test";
+    private const string _password = "test";
 
     /// <summary><c>ubisum_&lt;capability&gt;</c>, its <c>-</c> written <c>_</c> (5.7); its own type comes with the roles step.</summary>
     public string Database => $"ubisum_{name.Replace('-', '_')}";
@@ -24,13 +24,13 @@ public sealed class TestCapability(PostgreSqlServer server, string name)
     public ReaperFunction Reaper => new(RuntimeRole);
 
     /// <summary>The capability's database under its runtime role, as the configuration gives it.</summary>
-    public string RuntimeConnectionString => As(RuntimeRole, Password);
+    public string RuntimeConnectionString => As(RuntimeRole, _password);
 
-    public Task<NpgsqlConnection> OpenAsRuntimeAsync() => server.OpenAsync(As(RuntimeRole, Password));
+    public Task<NpgsqlConnection> OpenAsRuntimeAsync() => server.OpenAsync(As(RuntimeRole, _password));
 
     /// <summary>A session of a process: the runtime role, the process's identity as its Application Name (4.11).</summary>
     public Task<NpgsqlConnection> OpenAsProcessAsync(string applicationName) =>
-        server.OpenAsync(new NpgsqlConnectionStringBuilder(As(RuntimeRole, Password)) { ApplicationName = applicationName }.ConnectionString);
+        server.OpenAsync(new NpgsqlConnectionStringBuilder(As(RuntimeRole, _password)) { ApplicationName = applicationName }.ConnectionString);
 
     /// <summary>Another role that may connect to this database and use the schema, but is not the capability's.</summary>
     public async Task<NpgsqlConnection> OpenAsStrangerAsync()
@@ -38,16 +38,16 @@ public sealed class TestCapability(PostgreSqlServer server, string name)
         var stranger = $"{RuntimeRole}_stranger";
         await using (var admin = await OpenAsAdminAsync())
         {
-            await Sql.ExecuteAsync(admin, $"CREATE ROLE {stranger} LOGIN PASSWORD '{Password}'");
+            await Sql.ExecuteAsync(admin, $"CREATE ROLE {stranger} LOGIN PASSWORD '{_password}'");
             await Sql.ExecuteAsync(admin, $"GRANT CONNECT ON DATABASE {Database} TO {stranger}");
             await Sql.ExecuteAsync(admin, $"GRANT USAGE ON SCHEMA kernel TO {stranger}");
         }
 
-        return await server.OpenAsync(new NpgsqlConnectionStringBuilder(As(RuntimeRole, Password)) { Username = stranger }.ConnectionString);
+        return await server.OpenAsync(new NpgsqlConnectionStringBuilder(As(RuntimeRole, _password)) { Username = stranger }.ConnectionString);
     }
 
     public Task<NpgsqlConnection> OpenAsDdlAsync(string? applicationName = null) =>
-        server.OpenAsync(new NpgsqlConnectionStringBuilder(As(DdlRole, Password)) { ApplicationName = applicationName }.ConnectionString);
+        server.OpenAsync(new NpgsqlConnectionStringBuilder(As(DdlRole, _password)) { ApplicationName = applicationName }.ConnectionString);
 
     /// <summary>The administrator, in the capability's database.</summary>
     public Task<NpgsqlConnection> OpenAsAdminAsync() =>
@@ -66,8 +66,8 @@ public sealed class TestCapability(PostgreSqlServer server, string name)
     {
         await using (var onServer = await server.OpenAsync(server.AdminConnectionString))
         {
-            await Sql.ExecuteAsync(onServer, $"CREATE ROLE {RuntimeRole} LOGIN PASSWORD '{Password}'");
-            await Sql.ExecuteAsync(onServer, $"CREATE ROLE {DdlRole} LOGIN PASSWORD '{Password}'");
+            await Sql.ExecuteAsync(onServer, $"CREATE ROLE {RuntimeRole} LOGIN PASSWORD '{_password}'");
+            await Sql.ExecuteAsync(onServer, $"CREATE ROLE {DdlRole} LOGIN PASSWORD '{_password}'");
             await Sql.ExecuteAsync(onServer, $"CREATE DATABASE {Database} OWNER {DdlRole}");
             await Sql.ExecuteAsync(onServer, $"REVOKE CONNECT ON DATABASE {Database} FROM PUBLIC");
             await Sql.ExecuteAsync(onServer, $"GRANT CONNECT ON DATABASE {Database} TO {RuntimeRole}, {DdlRole}");

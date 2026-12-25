@@ -7,7 +7,7 @@ namespace Ubisum.Kernel.Analyzers.Tests;
 /// </summary>
 public class LoggingAnalyzerTests : AnalyzerTests<LoggingAnalyzer>
 {
-    private const string Unknown = "a level not known at compile time";
+    private const string _unknown = "a level not known at compile time";
 
     [Theory]
     [InlineData("LogInformation", "Information")]
@@ -59,8 +59,8 @@ public class LoggingAnalyzerTests : AnalyzerTests<LoggingAnalyzer>
                 }
             }
             """,
-            Error(0, "Log", Unknown),
-            Error(1, "Log", Unknown));
+            Error(0, "Log", _unknown),
+            Error(1, "Log", _unknown));
 
     [Fact]
     public Task A_typed_logger_and_a_loggers_own_Log_are_refused() =>

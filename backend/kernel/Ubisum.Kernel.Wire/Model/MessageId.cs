@@ -12,8 +12,8 @@ namespace Ubisum.Kernel.Wire;
 /// </summary>
 public sealed record MessageId
 {
-    private const int GuidLength = 16;
-    private const string TextFormat = "D";
+    private const int _guidLength = 16;
+    private const string _textFormat = "D";
 
     private MessageId(Guid value) => Value = value;
 
@@ -21,7 +21,7 @@ public sealed record MessageId
     public Guid Value { get; }
 
     /// <summary>The <c>D</c> format, lower case — the form on the wire (2.8).</summary>
-    public override string ToString() => Value.ToString(TextFormat);
+    public override string ToString() => Value.ToString(_textFormat);
 
     /// <summary>
     /// An <c>Id</c> from its text — only the canonical form <see cref="ToString"/> writes, nothing guessed: a
@@ -29,9 +29,9 @@ public sealed record MessageId
     /// </summary>
     public static bool TryParse([NotNullWhen(true)] string? value, [NotNullWhen(true)] out MessageId? id)
     {
-        id = Guid.TryParseExact(value, TextFormat, out var guid)
+        id = Guid.TryParseExact(value, _textFormat, out var guid)
              && guid != Guid.Empty
-             && guid.ToString(TextFormat) == value
+             && guid.ToString(_textFormat) == value
             ? new MessageId(guid)
             : null;
         return id is not null;
@@ -56,11 +56,11 @@ public sealed record MessageId
     /// </summary>
     private static Guid Uuid5(Guid @namespace, string name)
     {
-        var input = new byte[GuidLength + Encoding.UTF8.GetByteCount(name)];
+        var input = new byte[_guidLength + Encoding.UTF8.GetByteCount(name)];
         @namespace.TryWriteBytes(input, bigEndian: true, out _);
-        Encoding.UTF8.GetBytes(name, input.AsSpan(GuidLength));
+        Encoding.UTF8.GetBytes(name, input.AsSpan(_guidLength));
 
-        Span<byte> uuid = SHA1.HashData(input).AsSpan(0, GuidLength);
+        Span<byte> uuid = SHA1.HashData(input).AsSpan(0, _guidLength);
         uuid[6] = (byte)((uuid[6] & 0x0F) | 0x50);
         uuid[8] = (byte)((uuid[8] & 0x3F) | 0x80);
         return new Guid(uuid, bigEndian: true);

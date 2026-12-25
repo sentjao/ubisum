@@ -18,12 +18,12 @@ namespace Ubisum.Kernel.Hosting.Tests;
 /// </summary>
 public sealed class StartMigrationTests(PostgreSqlServer server)
 {
-    private const int Migrated = 4320;
-    private const int NoChanges = 4321;
-    private const int Waiting = 4322;
-    private const int LeftForStepZero = 4323;
-    private const int ChangeSkipped = 4324;
-    private const int DifferenceSkipped = 4325;
+    private const int _migrated = 4320;
+    private const int _noChanges = 4321;
+    private const int _waiting = 4322;
+    private const int _leftForStepZero = 4323;
+    private const int _changeSkipped = 4324;
+    private const int _differenceSkipped = 4325;
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
@@ -38,8 +38,8 @@ public sealed class StartMigrationTests(PostgreSqlServer server)
 
         await host.StartAsync();
 
-        Assert.Single(host.Log.Lines, line => line is { EventId: Migrated, Level: LogLevel.Information });
-        Assert.DoesNotContain(host.Log.Lines, line => line.EventId is NoChanges or ChangeSkipped or LeftForStepZero);
+        Assert.Single(host.Log.Lines, line => line is { EventId: _migrated, Level: LogLevel.Information });
+        Assert.DoesNotContain(host.Log.Lines, line => line.EventId is _noChanges or _changeSkipped or _leftForStepZero);
         Assert.Equal(
             ["id_first_start_ddl"],
             (await database.ColumnAsync(
@@ -66,8 +66,8 @@ public sealed class StartMigrationTests(PostgreSqlServer server)
 
         await host.StartAsync();
 
-        Assert.Single(host.Log.Lines, line => line is { EventId: NoChanges, Level: LogLevel.Information });
-        Assert.DoesNotContain(host.Log.Lines, line => line.EventId is Migrated or ChangeSkipped or LeftForStepZero or DifferenceSkipped);
+        Assert.Single(host.Log.Lines, line => line is { EventId: _noChanges, Level: LogLevel.Information });
+        Assert.DoesNotContain(host.Log.Lines, line => line.EventId is _migrated or _changeSkipped or _leftForStepZero or _differenceSkipped);
     }
 
     [Fact]
@@ -79,10 +79,10 @@ public sealed class StartMigrationTests(PostgreSqlServer server)
 
         await host.StartAsync();
 
-        Assert.Single(host.Log.Lines, line => line is { EventId: DifferenceSkipped, Level: LogLevel.Information } &&
+        Assert.Single(host.Log.Lines, line => line is { EventId: _differenceSkipped, Level: LogLevel.Information } &&
                                               line.Text.Contains("\"colour\" is not in the model", StringComparison.Ordinal));
         Assert.Contains("colour", await ColumnsOfWidgetsAsync(database));
-        Assert.Contains(host.Log.Lines, line => line.EventId == NoChanges);
+        Assert.Contains(host.Log.Lines, line => line.EventId == _noChanges);
     }
 
     [Fact]
@@ -98,7 +98,7 @@ public sealed class StartMigrationTests(PostgreSqlServer server)
         await host.StartAsync();
 
         Assert.Contains("colour", await ColumnsOfWidgetsAsync(database));
-        Assert.Contains(host.Log.Lines, line => line.EventId == Migrated && line.Text.EndsWith("migrated: 1 changes", StringComparison.Ordinal));
+        Assert.Contains(host.Log.Lines, line => line.EventId == _migrated && line.Text.EndsWith("migrated: 1 changes", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -114,7 +114,7 @@ public sealed class StartMigrationTests(PostgreSqlServer server)
 
         await host.StartAsync();
 
-        Assert.Single(host.Log.Lines, line => line is { EventId: LeftForStepZero, Level: LogLevel.Information } &&
+        Assert.Single(host.Log.Lines, line => line is { EventId: _leftForStepZero, Level: LogLevel.Information } &&
                                               line.Text.Contains("ux_widgets_name", StringComparison.Ordinal));
         Assert.Empty(await database.ColumnAsync("SELECT indexname FROM pg_catalog.pg_indexes WHERE indexname = 'ux_widgets_name'"));
     }
@@ -131,7 +131,7 @@ public sealed class StartMigrationTests(PostgreSqlServer server)
 
         await host.StartAsync();
 
-        Assert.Single(host.Log.Lines, line => line is { EventId: LeftForStepZero, Level: LogLevel.Information } &&
+        Assert.Single(host.Log.Lines, line => line is { EventId: _leftForStepZero, Level: LogLevel.Information } &&
                                               line.Text.Contains("widget_count: the function changed", StringComparison.Ordinal));
         Assert.Equal(["1"], await database.ColumnAsync($"SELECT {Schema}.widget_count()::text"));
     }
@@ -182,7 +182,7 @@ public sealed class StartMigrationTests(PostgreSqlServer server)
                 $"changed-column: {Schema}.widgets: the index \"ix_widgets_name\" changed: skipped; a change goes under a " +
                 "new name (Kernel spec 11.1)",
             ],
-            host.Log.Lines.Where(line => line is { EventId: ChangeSkipped, Level: LogLevel.Warning }).Select(line => line.Text));
+            host.Log.Lines.Where(line => line is { EventId: _changeSkipped, Level: LogLevel.Warning }).Select(line => line.Text));
         Assert.Equal(
             ["text"],
             await database.ColumnAsync(
@@ -199,8 +199,8 @@ public sealed class StartMigrationTests(PostgreSqlServer server)
         await Task.WhenAll(a.StartAsync(), b.StartAsync());
 
         var lines = a.Log.Lines.Concat(b.Log.Lines).ToList();
-        Assert.Single(lines, line => line.EventId == Migrated);
-        Assert.Single(lines, line => line.EventId == NoChanges);
+        Assert.Single(lines, line => line.EventId == _migrated);
+        Assert.Single(lines, line => line.EventId == _noChanges);
     }
 
     [Fact]
@@ -212,12 +212,12 @@ public sealed class StartMigrationTests(PostgreSqlServer server)
         await using var host = TestHost.Of<HeldLock>(server, Stamps.Own, before: Release<IHeldLockStore>(Widgets()));
 
         var start = host.StartAsync();
-        await host.Log.WaitForAsync(line => line is { EventId: Waiting, Level: LogLevel.Information });
+        await host.Log.WaitForAsync(line => line is { EventId: _waiting, Level: LogLevel.Information });
         Assert.False(start.IsCompleted);
         await Sql.ExecuteAsync(holder, $"SELECT pg_advisory_unlock({AdvisoryLockKeys.Migration})");
         await start;
 
-        Assert.Single(host.Log.Lines, line => line.EventId == Migrated);
+        Assert.Single(host.Log.Lines, line => line.EventId == _migrated);
         Assert.Contains("name", await ColumnsOfWidgetsAsync(database));
     }
 
@@ -230,7 +230,7 @@ public sealed class StartMigrationTests(PostgreSqlServer server)
         await using var host = TestHost.Of<NewerGeneration>(server, Stamps.Own, before: Release<INewerGenerationStore>(Widgets()));
 
         var start = host.StartAsync();
-        await host.Log.WaitForAsync(line => line.EventId == Waiting);
+        await host.Log.WaitForAsync(line => line.EventId == _waiting);
         await database.RecordAsync(Stamps.Newer, "Activating");
         await Sql.ExecuteAsync(holder, $"SELECT pg_advisory_unlock({AdvisoryLockKeys.Migration})");
         var refused = await Assert.ThrowsAsync<StartRefusedException>(() => start);

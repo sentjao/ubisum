@@ -12,7 +12,7 @@ namespace Ubisum.Kernel.Hosting.Tests;
 /// </summary>
 public sealed class SchemaChangeSortingTests
 {
-    private static readonly Migrator Migrator = new PostgresqlMigrator();
+    private static readonly Migrator _migrator = new PostgresqlMigrator();
 
     // --- a whole new object: at start
 
@@ -44,7 +44,7 @@ public sealed class SchemaChangeSortingTests
         second.AddColumn("id", "uuid").AsPrimaryKey();
         var migration = new SchemaMigration([new TableDelta(first, null), new TableDelta(second, null)]);
 
-        var changes = SchemaChangeSorting.Sort(migration.Deltas, Migrator);
+        var changes = SchemaChangeSorting.Sort(migration.Deltas, _migrator);
 
         Assert.Equal(
             ["s.first: the new table", "s.second: the new table", "s.first: the new table's foreign keys to tables created after it"],
@@ -173,7 +173,7 @@ public sealed class SchemaChangeSortingTests
             new TableDelta(second, null),
         ]);
 
-        var changes = SchemaChangeSorting.Sort(migration.Deltas, Migrator);
+        var changes = SchemaChangeSorting.Sort(migration.Deltas, _migrator);
 
         Assert.Equal(
             [
@@ -299,7 +299,7 @@ public sealed class SchemaChangeSortingTests
         Assert.Empty(Sort(new TableDelta(Widgets(), Widgets()), new FunctionDelta(CountFunction("1"), CountFunction("1"))));
 
     private static IReadOnlyList<SchemaChange> Sort(params ISchemaObjectDelta[] deltas) =>
-        SchemaChangeSorting.Sort(deltas, Migrator);
+        SchemaChangeSorting.Sort(deltas, _migrator);
 
     private static void AssertOne(SchemaChangeKind kind, string text, ISchemaObjectDelta delta)
     {

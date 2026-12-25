@@ -34,7 +34,7 @@ public readonly record struct DecisionCode
     /// <summary>The literals of one code enum, read once.</summary>
     private static class Literals<TCode> where TCode : struct, Enum
     {
-        private static readonly Dictionary<TCode, string?> ByMember = typeof(TCode)
+        private static readonly Dictionary<TCode, string?> _byMember = typeof(TCode)
             .GetFields(BindingFlags.Public | BindingFlags.Static)
             .ToDictionary(
                 field => (TCode)field.GetValue(null)!,
@@ -42,7 +42,7 @@ public readonly record struct DecisionCode
 
         public static string Of(TCode code)
         {
-            if (!ByMember.TryGetValue(code, out var literal))
+            if (!_byMember.TryGetValue(code, out var literal))
                 throw new ArgumentOutOfRangeException(nameof(code), code, $"Not a member of {typeof(TCode).Name}.");
             return !string.IsNullOrWhiteSpace(literal)
                 ? literal

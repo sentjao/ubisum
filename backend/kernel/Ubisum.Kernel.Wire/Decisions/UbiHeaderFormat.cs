@@ -10,8 +10,8 @@ namespace Ubisum.Kernel.Wire;
 /// </summary>
 public static class UbiHeaderFormat
 {
-    private const string ReceivedAtFormat = "yyyy-MM-dd'T'HH:mm:ss.fff'Z'";
-    private const int RequestHashLength = 32;
+    private const string _receivedAtFormat = "yyyy-MM-dd'T'HH:mm:ss.fff'Z'";
+    private const int _requestHashLength = 32;
 
     /// <summary>A message's <c>Id</c> — <c>ubi-message-id</c>, <c>ubi-correlation-id</c>, <c>ubi-causation-id</c>.</summary>
     public static string FormatId(MessageId id) => id.ToString();
@@ -27,11 +27,11 @@ public static class UbiHeaderFormat
     /// <exception cref="ArgumentException"><paramref name="receivedAt"/> has a part finer than a millisecond.</exception>
     public static string FormatReceivedAt(DateTimeOffset receivedAt) =>
         receivedAt.Ticks % TimeSpan.TicksPerMillisecond == 0
-            ? receivedAt.UtcDateTime.ToString(ReceivedAtFormat, CultureInfo.InvariantCulture)
+            ? receivedAt.UtcDateTime.ToString(_receivedAtFormat, CultureInfo.InvariantCulture)
             : throw new ArgumentException("Truncate \"now\" to milliseconds where it is taken.", nameof(receivedAt));
 
     public static bool TryParseReceivedAt([NotNullWhen(true)] string? value, out DateTimeOffset receivedAt) =>
-        DateTimeOffset.TryParseExact(value, ReceivedAtFormat, CultureInfo.InvariantCulture,
+        DateTimeOffset.TryParseExact(value, _receivedAtFormat, CultureInfo.InvariantCulture,
             DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out receivedAt);
 
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="version"/> is below 1.</exception>
@@ -47,13 +47,13 @@ public static class UbiHeaderFormat
 
     /// <exception cref="ArgumentException"><paramref name="hash"/> is not 32 bytes long.</exception>
     public static string FormatRequestHash(ReadOnlySpan<byte> hash) =>
-        hash.Length == RequestHashLength
+        hash.Length == _requestHashLength
             ? Convert.ToHexStringLower(hash)
             : throw new ArgumentException("A SHA-256 hash is 32 bytes long.", nameof(hash));
 
     public static bool TryParseRequestHash([NotNullWhen(true)] string? value, [NotNullWhen(true)] out byte[]? hash)
     {
-        hash = value is { Length: RequestHashLength * 2 } && IsLowercaseHex(value) ? Convert.FromHexString(value) : null;
+        hash = value is { Length: _requestHashLength * 2 } && IsLowercaseHex(value) ? Convert.FromHexString(value) : null;
         return hash is not null;
     }
 

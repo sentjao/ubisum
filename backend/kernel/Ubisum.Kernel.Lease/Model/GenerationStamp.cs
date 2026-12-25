@@ -10,7 +10,7 @@ namespace Ubisum.Kernel.Lease;
 /// </summary>
 public readonly record struct GenerationStamp : IComparable<GenerationStamp>
 {
-    private const string Format = "yyyyMMdd'T'HHmmssfffffff'Z'";
+    private const string _format = "yyyyMMdd'T'HHmmssfffffff'Z'";
 
     private GenerationStamp(DateTime utc) => Utc = utc;
 
@@ -21,7 +21,7 @@ public readonly record struct GenerationStamp : IComparable<GenerationStamp>
     public static GenerationStamp Parse(string text) =>
         new(DateTime.ParseExact(
             text,
-            Format,
+            _format,
             CultureInfo.InvariantCulture,
             DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal));
 
@@ -32,5 +32,5 @@ public readonly record struct GenerationStamp : IComparable<GenerationStamp>
     public int CompareTo(GenerationStamp other) => Utc.CompareTo(other.Utc);
 
     /// <summary>The stamp's text, as Bicep wrote it and as the row's key holds it.</summary>
-    public override string ToString() => Utc.ToString(Format, CultureInfo.InvariantCulture);
+    public override string ToString() => Utc.ToString(_format, CultureInfo.InvariantCulture);
 }

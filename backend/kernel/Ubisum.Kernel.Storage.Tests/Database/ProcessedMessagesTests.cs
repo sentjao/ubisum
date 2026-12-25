@@ -13,11 +13,11 @@ namespace Ubisum.Kernel.Storage.Tests;
 /// </summary>
 public sealed class ProcessedMessagesTests(PostgreSqlServer server) : IAsyncLifetime
 {
-    private static readonly Guid PersonId = new("9e8d7c6b-5a49-4b38-a271-6f5e4d3c2b1a");
+    private static readonly Guid _personId = new("9e8d7c6b-5a49-4b38-a271-6f5e4d3c2b1a");
 
-    private static readonly DateTimeOffset Now = new(2026, 12, 19, 18, 0, 0, 250, TimeSpan.Zero);
+    private static readonly DateTimeOffset _now = new(2026, 12, 19, 18, 0, 0, 250, TimeSpan.Zero);
 
-    private readonly FakeTimeProvider _time = new(Now);
+    private readonly FakeTimeProvider _time = new(_now);
 
     private ServiceProvider _provider = null!;
 
@@ -52,7 +52,7 @@ public sealed class ProcessedMessagesTests(PostgreSqlServer server) : IAsyncLife
         Assert.IsType<CommitOutcome.Committed>(outcome);
         var row = await ReadAsync(input.Id);
         Assert.Equal(
-            new ProcessedRow(input.Id, "incident-13", typeof(Note).FullName!, null, "person", PersonId, input.ReceivedAt, Now),
+            new ProcessedRow(input.Id, "incident-13", typeof(Note).FullName!, null, "person", _personId, input.ReceivedAt, _now),
             row! with { BodyHash = null });
         Assert.Equal(input.RequestHash, row.BodyHash);
         Assert.Equal(ProcessedCheck.AlreadyDone, ProcessedRow.Check(row, input));
@@ -62,7 +62,7 @@ public sealed class ProcessedMessagesTests(PostgreSqlServer server) : IAsyncLife
     public async Task A_fact_from_the_system_is_written_without_a_hash_or_an_actor_s_id()
     {
         var id = Ids.TimerFire(Guid.NewGuid());
-        var input = new Message<Note>(id, id, id, Now.AddSeconds(-1), Actor.System.Instance, new Note(id.Value, "fired"));
+        var input = new Message<Note>(id, id, id, _now.AddSeconds(-1), Actor.System.Instance, new Note(id.Value, "fired"));
 
         await Executor.ExecuteAsync(input, Decide(input), CancellationToken);
 
@@ -143,8 +143,8 @@ public sealed class ProcessedMessagesTests(PostgreSqlServer server) : IAsyncLife
 
     private static Message<Note> OwnerAction(byte[]? bodyHash, string? key = null)
     {
-        var id = Ids.OwnerAction(PersonId, key ?? Guid.NewGuid().ToString("N"));
-        return new Message<Note>(id, id, id, Now.AddMilliseconds(-300), new Actor.Person(PersonId), new Note(id.Value, "a tap"))
+        var id = Ids.OwnerAction(_personId, key ?? Guid.NewGuid().ToString("N"));
+        return new Message<Note>(id, id, id, _now.AddMilliseconds(-300), new Actor.Person(_personId), new Note(id.Value, "a tap"))
         {
             RequestHash = bodyHash,
         };

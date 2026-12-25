@@ -8,13 +8,13 @@ namespace Ubisum.Kernel.Storage.Tests;
 /// </summary>
 public sealed class ActorColumnsTests
 {
-    private static readonly Guid Someone = new("0c9b8a7f-6e5d-4c3b-8a19-f8e7d6c5b4a3");
+    private static readonly Guid _someone = new("0c9b8a7f-6e5d-4c3b-8a19-f8e7d6c5b4a3");
 
     public static TheoryData<Actor> Actors =>
     [
-        new Actor.Person(Someone),
-        new Actor.Staff(Someone),
-        new Actor.Device(Someone),
+        new Actor.Person(_someone),
+        new Actor.Staff(_someone),
+        new Actor.Device(_someone),
         Actor.Login.Of("https://securetoken.google.com/ubisum", "uid-1"),
         Actor.System.Instance,
     ];

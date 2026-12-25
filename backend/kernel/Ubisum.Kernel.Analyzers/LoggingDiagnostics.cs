@@ -8,13 +8,13 @@ namespace Ubisum.Kernel.Analyzers;
 /// </summary>
 internal static class LoggingDiagnostics
 {
-    private const string Category = "Ubisum.Logging";
+    private const string _category = "Ubisum.Logging";
 
     public static readonly DiagnosticDescriptor LineNotDeclared = new(
         id: "UBI0005",
         title: "A log line at Information or above only through [LoggerMessage] (8.1)",
         messageFormat: "{0} writes a log line at {1} by hand: declare it as a [LoggerMessage] method",
-        category: Category,
+        category: _category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
         description: "A log line at Information, Warning, Error or Critical is a source-generated [LoggerMessage] method (Kernel spec 8.1 item 2): typed fields, one catalogue per capability, no cost when it is off. LogTrace and LogDebug are free - off in Azure (8.3). Log with a level not known at compile time is refused, since its level cannot be proved. A one-off exception is '#pragma warning disable UBI0005' with its reason.");

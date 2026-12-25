@@ -11,29 +11,29 @@ namespace Ubisum.Kernel.Wire.Tests;
 /// </summary>
 public class GuidBytesExtensionsTests
 {
-    private const string Text = "7e57de71-ce00-4000-8000-000000000001";
-    private const string WireRfc9562 = "7e57de71ce0040008000000000000001";
-    private const string DotnetToByteArrayWrong = "71de577e00ce00408000000000000001";
+    private const string _text = "7e57de71-ce00-4000-8000-000000000001";
+    private const string _wireRfc9562 = "7e57de71ce0040008000000000000001";
+    private const string _dotnetToByteArrayWrong = "71de577e00ce00408000000000000001";
 
     [Fact]
     public void A_GUID_gives_its_RFC_9562_bytes() =>
-        Assert.Equal(WireRfc9562, Convert.ToHexStringLower(Guid.Parse(Text).ToBigEndianBytes()));
+        Assert.Equal(_wireRfc9562, Convert.ToHexStringLower(Guid.Parse(_text).ToBigEndianBytes()));
 
     [Fact]
     public void RFC_9562_bytes_give_their_GUID() =>
-        Assert.Equal(Guid.Parse(Text), Convert.FromHexString(WireRfc9562).ToBigEndianGuid());
+        Assert.Equal(Guid.Parse(_text), Convert.FromHexString(_wireRfc9562).ToBigEndianGuid());
 
 #pragma warning disable UBI0003 // Microsoft's layout on purpose: the vector's wrong bytes (Kernel spec 2.9)
     [Fact]
     public void Microsoft_s_layout_is_the_vector_s_wrong_one() =>
-        Assert.Equal(DotnetToByteArrayWrong, Convert.ToHexStringLower(Guid.Parse(Text).ToByteArray()));
+        Assert.Equal(_dotnetToByteArrayWrong, Convert.ToHexStringLower(Guid.Parse(_text).ToByteArray()));
 #pragma warning restore UBI0003
 
     [Fact]
     public void A_protobuf_like_span_gives_the_same_GUID()
     {
-        ReadOnlySpan<byte> span = Convert.FromHexString(WireRfc9562);
-        Assert.Equal(Guid.Parse(Text), span.ToBigEndianGuid());
+        ReadOnlySpan<byte> span = Convert.FromHexString(_wireRfc9562);
+        Assert.Equal(Guid.Parse(_text), span.ToBigEndianGuid());
     }
 
     [Theory]
@@ -49,7 +49,7 @@ public class GuidBytesExtensionsTests
         var shared = JsonSerializer.Deserialize<KidGuidVector>(
             File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "DeviceVectors", "kid-guid.json")), WireJson.Options)!;
 
-        Assert.Equal(new KidGuidVector(Text, WireRfc9562, DotnetToByteArrayWrong), shared);
+        Assert.Equal(new KidGuidVector(_text, _wireRfc9562, _dotnetToByteArrayWrong), shared);
     }
 
     private sealed record KidGuidVector(

@@ -13,9 +13,9 @@ namespace Ubisum.Kernel.Testing;
 public abstract class GuaranteeTests<TStore>
     where TStore : class, ICapabilityStore
 {
-    private static readonly Guid PersonId = new("9e8d7c6b-5a49-4b38-a271-6f5e4d3c2b1a");
+    private static readonly Guid _personId = new("9e8d7c6b-5a49-4b38-a271-6f5e4d3c2b1a");
 
-    private static readonly DateTimeOffset ReceivedAt = new(2026, 12, 22, 10, 15, 30, 250, TimeSpan.Zero);
+    private static readonly DateTimeOffset _receivedAt = new(2026, 12, 22, 10, 15, 30, 250, TimeSpan.Zero);
 
     /// <summary>The kit's events in the capability's store: called where the store is configured.</summary>
     public static void DeclareCounterIn(StoreOptions options)
@@ -216,22 +216,22 @@ public abstract class GuaranteeTests<TStore>
         await CommandAsync(counter, Command(10));
         await FactAsync(counter, Fact(1));
 
-        Assert.All(Decider.Calls, call => Assert.Equal((ReceivedAt, counter), (call.Context.ReceivedAt, call.Context.StreamId)));
+        Assert.All(Decider.Calls, call => Assert.Equal((_receivedAt, counter), (call.Context.ReceivedAt, call.Context.StreamId)));
         Assert.Equal([InputKind.Command, InputKind.Fact], Decider.Calls.Select(call => call.Context.Kind));
     }
 
     /// <summary>A person's command with its own key.</summary>
     protected static Message<RaiseCounter> Command(int to)
     {
-        var id = Ids.OwnerAction(PersonId, Guid.NewGuid().ToString());
-        return new(id, id, id, ReceivedAt, new Actor.Person(PersonId), new RaiseCounter(to)) { RequestHash = [1] };
+        var id = Ids.OwnerAction(_personId, Guid.NewGuid().ToString());
+        return new(id, id, id, _receivedAt, new Actor.Person(_personId), new RaiseCounter(to)) { RequestHash = [1] };
     }
 
     /// <summary>A fact of the system's with its own <c>Id</c>.</summary>
     protected static Message<Counted> Fact(int by)
     {
         var id = Ids.TimerFire(Guid.NewGuid());
-        return new(id, id, id, ReceivedAt, Actor.System.Instance, new Counted(by));
+        return new(id, id, id, _receivedAt, Actor.System.Instance, new Counted(by));
     }
 
     /// <summary>The counter's events, in order.</summary>

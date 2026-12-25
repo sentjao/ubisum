@@ -9,7 +9,7 @@ namespace Ubisum.Kernel.Wire.Tests;
 /// </summary>
 public class WireJsonSampleTests
 {
-    private static readonly SampleMessage FixedMessage = new()
+    private static readonly SampleMessage _fixedMessage = new()
     {
         Id = Guid.Parse("11111111-1111-4111-8111-111111111111"),
         Text = "Shalom, שלום, привет <&> " + (char)0x202E,
@@ -29,7 +29,7 @@ public class WireJsonSampleTests
 
     [Fact]
     public void The_fixed_message_gives_exactly_the_committed_line() =>
-        Assert.Equal(Sample(), JsonSerializer.Serialize(FixedMessage, WireJson.Options));
+        Assert.Equal(Sample(), JsonSerializer.Serialize(_fixedMessage, WireJson.Options));
 
     [Fact]
     public void The_committed_line_read_strictly_gives_it_again()

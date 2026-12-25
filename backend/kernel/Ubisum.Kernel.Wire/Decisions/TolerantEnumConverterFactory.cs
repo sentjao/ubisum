@@ -18,9 +18,9 @@ internal sealed class TolerantEnumConverterFactory : JsonConverterFactory
                 $"{typeToConvert} is a [Flags] enum: on the wire a set is a list of values (Kernel spec 6.2).")
             : (JsonConverter)Activator.CreateInstance(
                 typeof(TolerantEnumConverter<>).MakeGenericType(typeToConvert),
-                ConstructorWithItsOwnExceptions, binder: null, args: null, culture: null)!;
+                _constructorWithItsOwnExceptions, binder: null, args: null, culture: null)!;
 
     /// <summary>The converter's own error (a clash of names) reaches the caller as it is, not wrapped by reflection.</summary>
-    private const BindingFlags ConstructorWithItsOwnExceptions =
+    private const BindingFlags _constructorWithItsOwnExceptions =
         BindingFlags.Public | BindingFlags.Instance | BindingFlags.DoNotWrapExceptions;
 }

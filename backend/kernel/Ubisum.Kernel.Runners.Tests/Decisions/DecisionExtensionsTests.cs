@@ -5,13 +5,13 @@ namespace Ubisum.Kernel.Runners.Tests;
 /// <summary>The decision as the runner's answer, after the kind's check (Kernel spec 4.2, 4.3).</summary>
 public sealed class DecisionExtensionsTests
 {
-    private static readonly Guid Stream = new("01935b6e-1c2d-7a00-8000-000000000012");
+    private static readonly Guid _stream = new("01935b6e-1c2d-7a00-8000-000000000012");
 
     [Fact]
     public void An_acceptance_is_done() =>
         Assert.Equal(
             new HandlingResult.Done(),
-            Decision<CounterMoved>.Accept().Append(Stream, new CounterMoved(1)).ToHandlingResult(InputKind.Fact));
+            Decision<CounterMoved>.Accept().Append(_stream, new CounterMoved(1)).ToHandlingResult(InputKind.Fact));
 
     [Fact]
     public void An_already_so_carries_its_code_s_literal() =>

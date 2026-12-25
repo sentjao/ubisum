@@ -13,7 +13,7 @@ public sealed class UnitOfWork
     /// The flow's marker (item 6): the outer unit of work's short description, or <c>null</c> outside one. One per
     /// process, not per capability, so a unit of work of one capability begun inside another's is caught too.
     /// </summary>
-    private static readonly AsyncLocal<string?> Outer = new();
+    private static readonly AsyncLocal<string?> _outer = new();
 
     internal UnitOfWork(IDocumentSession session)
     {
@@ -69,18 +69,18 @@ public sealed class UnitOfWork
     /// <exception cref="NestedUnitOfWorkException">The flow is inside a unit of work already.</exception>
     internal static Inside Enter(string description)
     {
-        if (Outer.Value is { } outer)
+        if (_outer.Value is { } outer)
         {
             throw new NestedUnitOfWorkException(outer, description);
         }
 
-        Outer.Value = description;
+        _outer.Value = description;
         return new Inside();
     }
 
     /// <summary>The flow's stay inside a unit of work; its end clears the marker.</summary>
     internal readonly struct Inside : IDisposable
     {
-        public void Dispose() => Outer.Value = null;
+        public void Dispose() => _outer.Value = null;
     }
 }

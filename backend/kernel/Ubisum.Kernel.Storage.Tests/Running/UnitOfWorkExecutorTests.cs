@@ -14,7 +14,7 @@ namespace Ubisum.Kernel.Storage.Tests;
 /// </summary>
 public sealed class UnitOfWorkExecutorTests(PostgreSqlServer server) : IAsyncLifetime
 {
-    private static readonly Guid DeviceId = new("3f2a9c1e-7b4d-4e8a-9c21-5d6f0a1b2c3d");
+    private static readonly Guid _deviceId = new("3f2a9c1e-7b4d-4e8a-9c21-5d6f0a1b2c3d");
 
     private readonly ListLogger<UnitOfWorkExecutor<IWorkStore>> _log = new();
 
@@ -231,8 +231,8 @@ public sealed class UnitOfWorkExecutorTests(PostgreSqlServer server) : IAsyncLif
 
     private static Message<Note> Input()
     {
-        var id = Ids.DeviceItem(DeviceId, (uint)Random.Shared.Next());
-        return new Message<Note>(id, id, id, DateTimeOffset.UtcNow, new Actor.Device(DeviceId), new Note(id.Value, "input"));
+        var id = Ids.DeviceItem(_deviceId, (uint)Random.Shared.Next());
+        return new Message<Note>(id, id, id, DateTimeOffset.UtcNow, new Actor.Device(_deviceId), new Note(id.Value, "input"));
     }
 
     private static Func<UnitOfWork, CancellationToken, Task> Store(Note note) =>

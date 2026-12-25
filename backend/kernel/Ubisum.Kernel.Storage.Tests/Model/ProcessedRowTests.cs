@@ -10,24 +10,24 @@ namespace Ubisum.Kernel.Storage.Tests;
 /// </summary>
 public sealed class ProcessedRowTests
 {
-    private static readonly Guid PersonId = new("5b1d2c3e-8f4a-4b6c-9d0e-1f2a3b4c5d6e");
+    private static readonly Guid _personId = new("5b1d2c3e-8f4a-4b6c-9d0e-1f2a3b4c5d6e");
 
-    private static readonly DateTimeOffset ReceivedAt = new(2026, 12, 19, 17, 10, 0, 123, TimeSpan.Zero);
+    private static readonly DateTimeOffset _receivedAt = new(2026, 12, 19, 17, 10, 0, 123, TimeSpan.Zero);
 
-    private static readonly byte[] StolenBody = SHA256.HashData("""{"decision":"Stolen"}"""u8);
+    private static readonly byte[] _stolenBody = SHA256.HashData("""{"decision":"Stolen"}"""u8);
 
-    private static readonly byte[] ItsMeBody = SHA256.HashData("""{"decision":"ItsMe"}"""u8);
+    private static readonly byte[] _itsMeBody = SHA256.HashData("""{"decision":"ItsMe"}"""u8);
 
     [Fact]
     public void No_row_is_not_processed() =>
-        Assert.Equal(ProcessedCheck.NotProcessed, ProcessedRow.Check(null, OwnerAction(StolenBody)));
+        Assert.Equal(ProcessedCheck.NotProcessed, ProcessedRow.Check(null, OwnerAction(_stolenBody)));
 
     [Fact]
     public void The_same_type_and_body_is_already_done()
     {
-        var input = OwnerAction(StolenBody);
+        var input = OwnerAction(_stolenBody);
 
-        Assert.Equal(ProcessedCheck.AlreadyDone, ProcessedRow.Check(RowOf(input, StolenBody), input));
+        Assert.Equal(ProcessedCheck.AlreadyDone, ProcessedRow.Check(RowOf(input, _stolenBody), input));
     }
 
     [Fact]
@@ -41,9 +41,9 @@ public sealed class ProcessedRowTests
     [Fact]
     public void Another_body_with_the_same_key_is_the_key_reused()
     {
-        var input = OwnerAction(ItsMeBody);
+        var input = OwnerAction(_itsMeBody);
 
-        Assert.Equal(ProcessedCheck.KeyReused, ProcessedRow.Check(RowOf(input, StolenBody), input));
+        Assert.Equal(ProcessedCheck.KeyReused, ProcessedRow.Check(RowOf(input, _stolenBody), input));
     }
 
     [Theory]
@@ -51,9 +51,9 @@ public sealed class ProcessedRowTests
     [InlineData(false)]
     public void A_hash_on_one_side_only_is_the_key_reused(bool storedHasIt)
     {
-        var input = OwnerAction(storedHasIt ? null : StolenBody);
+        var input = OwnerAction(storedHasIt ? null : _stolenBody);
 
-        var check = ProcessedRow.Check(RowOf(input, storedHasIt ? StolenBody : null), input);
+        var check = ProcessedRow.Check(RowOf(input, storedHasIt ? _stolenBody : null), input);
 
         Assert.Equal(ProcessedCheck.KeyReused, check);
     }
@@ -61,8 +61,8 @@ public sealed class ProcessedRowTests
     [Fact]
     public void Another_type_with_the_same_Id_is_the_key_reused()
     {
-        var input = OwnerAction(StolenBody);
-        var row = RowOf(input, StolenBody) with { InputType = typeof(NoteWritten).FullName! };
+        var input = OwnerAction(_stolenBody);
+        var row = RowOf(input, _stolenBody) with { InputType = typeof(NoteWritten).FullName! };
 
         Assert.Equal(ProcessedCheck.KeyReused, ProcessedRow.Check(row, input));
     }
@@ -70,9 +70,9 @@ public sealed class ProcessedRowTests
     [Fact]
     public void A_row_of_another_input_is_the_caller_s_bug()
     {
-        var row = RowOf(OwnerAction(StolenBody, key: "tap-1"), StolenBody);
+        var row = RowOf(OwnerAction(_stolenBody, key: "tap-1"), _stolenBody);
 
-        Assert.Throws<ArgumentException>(() => ProcessedRow.Check(row, OwnerAction(StolenBody, key: "tap-2")));
+        Assert.Throws<ArgumentException>(() => ProcessedRow.Check(row, OwnerAction(_stolenBody, key: "tap-2")));
     }
 
     [Fact]
@@ -90,8 +90,8 @@ public sealed class ProcessedRowTests
 
     private static Message<Note> OwnerAction(byte[]? bodyHash, string key = "tap-1")
     {
-        var id = Ids.OwnerAction(PersonId, key);
-        return new Message<Note>(id, id, id, ReceivedAt, new Actor.Person(PersonId), new Note(PersonId, "a tap"))
+        var id = Ids.OwnerAction(_personId, key);
+        return new Message<Note>(id, id, id, _receivedAt, new Actor.Person(_personId), new Note(_personId, "a tap"))
         {
             RequestHash = bodyHash,
         };
@@ -104,7 +104,7 @@ public sealed class ProcessedRowTests
             typeof(Note).FullName!,
             bodyHash?.ToArray(),
             "person",
-            PersonId,
+            _personId,
             input.ReceivedAt,
             input.ReceivedAt.AddMilliseconds(40));
 

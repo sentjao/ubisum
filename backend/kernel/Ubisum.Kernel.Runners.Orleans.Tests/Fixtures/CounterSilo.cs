@@ -18,7 +18,7 @@ namespace Ubisum.Kernel.Runners.Orleans.Tests;
 /// </summary>
 public sealed class CounterSilo : IAsyncLifetime
 {
-    private const string Password = "grains-test";
+    private const string _password = "grains-test";
 
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18").Build();
 
@@ -29,7 +29,7 @@ public sealed class CounterSilo : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         await _container.StartAsync(TestContext.Current.CancellationToken);
-        await ExecuteAsync($"CREATE ROLE id_counter_one LOGIN PASSWORD '{Password}'");
+        await ExecuteAsync($"CREATE ROLE id_counter_one LOGIN PASSWORD '{_password}'");
         await ExecuteAsync("CREATE DATABASE ubisum_counter_one OWNER id_counter_one");
         _host = LocalSilo.Build(Register);
         await Services.GetRequiredService<ICounterStore>()
@@ -69,7 +69,7 @@ public sealed class CounterSilo : IAsyncLifetime
                 ["Database:Port"] = _container.GetMappedPublicPort(PostgreSqlBuilder.PostgreSqlPort)
                     .ToString(CultureInfo.InvariantCulture),
                 ["Database:Authentication"] = "Password",
-                ["Database:Password"] = Password,
+                ["Database:Password"] = _password,
             })
             .Build()
             .GetSection("Database");

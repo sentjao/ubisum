@@ -8,7 +8,7 @@ namespace Ubisum.Kernel.Wire.Tests;
 /// </summary>
 public class ActorTests
 {
-    private static readonly Guid SomeId = Guid.Parse("0f8fad5b-d9cb-469f-a165-70867728950e");
+    private static readonly Guid _someId = Guid.Parse("0f8fad5b-d9cb-469f-a165-70867728950e");
 
     public static TheoryData<Type> Kinds => [.. typeof(Actor).GetNestedTypes().Where(t => t.IsSubclassOf(typeof(Actor)))];
 
@@ -51,8 +51,8 @@ public class ActorTests
     [Fact]
     public void Actors_are_equal_by_kind_and_id()
     {
-        Assert.Equal<Actor>(new Actor.Person(SomeId), new Actor.Person(SomeId));
-        Assert.NotEqual<Actor>(new Actor.Person(SomeId), new Actor.Staff(SomeId));
+        Assert.Equal<Actor>(new Actor.Person(_someId), new Actor.Person(_someId));
+        Assert.NotEqual<Actor>(new Actor.Person(_someId), new Actor.Staff(_someId));
     }
 
     [Fact]
@@ -73,6 +73,6 @@ public class ActorTests
 
     private static Actor Sample(Type kind) =>
         kind == typeof(Actor.System) ? Actor.System.Instance
-        : kind == typeof(Actor.Login) ? Actor.Login.Received(SomeId)
-        : (Actor)Activator.CreateInstance(kind, SomeId)!;
+        : kind == typeof(Actor.Login) ? Actor.Login.Received(_someId)
+        : (Actor)Activator.CreateInstance(kind, _someId)!;
 }

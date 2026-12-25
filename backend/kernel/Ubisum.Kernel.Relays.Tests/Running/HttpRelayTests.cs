@@ -8,14 +8,14 @@ namespace Ubisum.Kernel.Relays.Tests;
 /// <summary>An internal call's answers (Kernel spec 1.10, 2.8 path 3, 9.2), over HTTP through a silo.</summary>
 public sealed class HttpRelayTests(RelayHost host) : IClassFixture<RelayHost>
 {
-    private const string Report = "/internal/doors/report";
+    private const string _report = "/internal/doors/report";
 
     [Fact]
     public async Task The_message_reaches_its_grain_whole_and_the_answer_comes_back()
     {
         var sent = Messages.Reported() with { RequestHash = [.. Enumerable.Range(0, 32).Select(i => (byte)i)] };
 
-        var answer = await host.SendAsync(Report, sent);
+        var answer = await host.SendAsync(_report, sent);
 
         Assert.Equal(new RelayAnswer(200, "application/json", null, """{"result":"done"}"""), answer);
         var received = host.Received.Of(sent.Body.DeviceId)!;
@@ -29,7 +29,7 @@ public sealed class HttpRelayTests(RelayHost host) : IClassFixture<RelayHost>
     [Fact]
     public async Task A_refusal_is_a_normal_answer()
     {
-        var answer = await host.SendAsync(Report, Messages.Reported("rejected"));
+        var answer = await host.SendAsync(_report, Messages.Reported("rejected"));
 
         Assert.Equal(new RelayAnswer(200, "application/json", null, """{"result":"rejected","code":"no_device"}"""), answer);
     }
@@ -37,7 +37,7 @@ public sealed class HttpRelayTests(RelayHost host) : IClassFixture<RelayHost>
     [Fact]
     public async Task A_reused_key_is_422_without_the_stored_type()
     {
-        var answer = await host.SendAsync(Report, Messages.Reported("key reused"));
+        var answer = await host.SendAsync(_report, Messages.Reported("key reused"));
 
         Assert.Equal(422, answer.Status);
         Assert.Equal(("key-reused", "The message's Id was already used for another request."), answer.Problem());
@@ -60,7 +60,7 @@ public sealed class HttpRelayTests(RelayHost host) : IClassFixture<RelayHost>
     {
         var sent = Messages.Reported();
 
-        var answer = await host.SendAsync(Report, sent, headers => headers.Remove(UbiHeaders.Actor));
+        var answer = await host.SendAsync(_report, sent, headers => headers.Remove(UbiHeaders.Actor));
 
         Assert.Equal(400, answer.Status);
         Assert.Equal(("malformed-message", $"The message's envelope is refused: {UbiHeaders.Actor} is missing."), answer.Problem());
@@ -75,7 +75,7 @@ public sealed class HttpRelayTests(RelayHost host) : IClassFixture<RelayHost>
     [InlineData("{}", "DoorReported has no key of its grain.")]
     public async Task A_bad_body_is_400_and_the_answer_quotes_none_of_it(string body, string detail)
     {
-        var answer = await host.SendAsync(Report, Messages.Reported(), body);
+        var answer = await host.SendAsync(_report, Messages.Reported(), body);
 
         Assert.Equal(400, answer.Status);
         Assert.Equal(("malformed-message", detail), answer.Problem());
@@ -84,7 +84,7 @@ public sealed class HttpRelayTests(RelayHost host) : IClassFixture<RelayHost>
     [Fact]
     public async Task A_transient_failure_is_503_and_its_text_stays_in_the_log()
     {
-        var answer = await host.SendAsync(Report, Messages.Reported("transient"));
+        var answer = await host.SendAsync(_report, Messages.Reported("transient"));
 
         Assert.Equal((503, "5"), (answer.Status, answer.RetryAfter));
         Assert.Equal(("temporarily-unavailable", "The handling did not end."), answer.Problem());
@@ -97,7 +97,7 @@ public sealed class HttpRelayTests(RelayHost host) : IClassFixture<RelayHost>
     [Fact]
     public async Task Any_other_failure_is_500_and_its_text_stays_in_the_log()
     {
-        var answer = await host.SendAsync(Report, Messages.Reported("a bug"));
+        var answer = await host.SendAsync(_report, Messages.Reported("a bug"));
 
         Assert.Equal((500, null), (answer.Status, answer.RetryAfter));
         Assert.Equal(("unexpected", "The handling failed."), answer.Problem());

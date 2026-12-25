@@ -13,7 +13,7 @@ namespace Ubisum.Kernel.Analyzers;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class FromStorageAnalyzer : DiagnosticAnalyzer
 {
-    private const string KernelAssemblies = "Ubisum.Kernel.";
+    private const string _kernelAssemblies = "Ubisum.Kernel.";
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
         [WireDiagnostics.FromStorageOutsideKernel];
@@ -38,7 +38,7 @@ public sealed class FromStorageAnalyzer : DiagnosticAnalyzer
     }
 
     private static bool IsKernel(Compilation compilation) =>
-        compilation.AssemblyName?.StartsWith(KernelAssemblies, StringComparison.Ordinal) == true;
+        compilation.AssemblyName?.StartsWith(_kernelAssemblies, StringComparison.Ordinal) == true;
 
     /// <summary>A call <c>MessageId.FromStorage(g)</c>, or the method group in <c>guids.Select(MessageId.FromStorage)</c>.</summary>
     private static void ReportFromStorage(OperationAnalysisContext context, INamedTypeSymbol messageId)

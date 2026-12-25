@@ -5,7 +5,7 @@ namespace Ubisum.Kernel.Hosting.Tests;
 /// <summary>One host's log lines, every category's — level, event, text and exception — for the tests to assert and await.</summary>
 internal sealed class ListLoggerProvider : ILoggerProvider
 {
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan _patience = TimeSpan.FromSeconds(30);
 
     private readonly List<LogLine> _lines = [];
 
@@ -29,7 +29,7 @@ internal sealed class ListLoggerProvider : ILoggerProvider
     /// <summary>The first line that <paramref name="matches"/>, once it is written; fails after 30 s.</summary>
     public async Task<LogLine> WaitForAsync(Func<LogLine, bool> matches)
     {
-        var deadline = DateTime.UtcNow + Patience;
+        var deadline = DateTime.UtcNow + _patience;
         while (DateTime.UtcNow < deadline)
         {
             if (Lines.FirstOrDefault(matches) is { } line)
@@ -40,7 +40,7 @@ internal sealed class ListLoggerProvider : ILoggerProvider
             await Task.Delay(50, TestContext.Current.CancellationToken);
         }
 
-        throw new TimeoutException($"no such line within {Patience}:\n{string.Join('\n', Lines)}");
+        throw new TimeoutException($"no such line within {_patience}:\n{string.Join('\n', Lines)}");
     }
 
     /// <summary>The lease's admission: Active after its own activation, or admitted by a switch or a shared try (4.11).</summary>
