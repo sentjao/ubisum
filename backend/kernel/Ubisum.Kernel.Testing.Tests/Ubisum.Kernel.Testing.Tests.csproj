@@ -14,10 +14,13 @@
 
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
+    <!-- The sample hosts of RelayRulesTests are compiled by the tests themselves. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Ubisum.Kernel.Testing\Ubisum.Kernel.Testing.csproj" />
+    <ProjectReference Include="..\Ubisum.Kernel.Relays\Ubisum.Kernel.Relays.csproj" />
   </ItemGroup>
 
 </Project>
