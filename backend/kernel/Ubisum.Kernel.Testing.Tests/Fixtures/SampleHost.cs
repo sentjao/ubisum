@@ -10,7 +10,7 @@ namespace Ubisum.Kernel.Testing.Tests;
 /// </summary>
 internal static class SampleHost
 {
-    private const string Usings =
+    private const string _usings =
         """
         global using System;
         global using System.Threading.Tasks;
@@ -21,11 +21,11 @@ internal static class SampleHost
         global using Ubisum.Kernel.Storage;
         """;
 
-    private static readonly string Folder =
+    private static readonly string _folder =
         Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "samples")).FullName;
 
     /// <summary>What the samples may reference: all that the tests themselves run with, the real Relays included.</summary>
-    private static readonly MetadataReference[] Platform =
+    private static readonly MetadataReference[] _platform =
         [.. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
             .Split(Path.PathSeparator)
             .Select(path => MetadataReference.CreateFromFile(path))];
@@ -51,11 +51,11 @@ internal static class SampleHost
 
     private static string Emit(string name, string code, OutputKind kind, params string[] references)
     {
-        var path = Path.Combine(Folder, $"{name}.dll");
+        var path = Path.Combine(_folder, $"{name}.dll");
         var result = CSharpCompilation.Create(
                 name,
-                [CSharpSyntaxTree.ParseText(Usings), CSharpSyntaxTree.ParseText(code)],
-                [.. Platform, .. references.Select(reference => MetadataReference.CreateFromFile(reference))],
+                [CSharpSyntaxTree.ParseText(_usings), CSharpSyntaxTree.ParseText(code)],
+                [.. _platform, .. references.Select(reference => MetadataReference.CreateFromFile(reference))],
                 new CSharpCompilationOptions(kind))
             .Emit(path);
         Assert.True(result.Success, string.Join('\n', result.Diagnostics));

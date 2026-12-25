@@ -13,7 +13,7 @@ namespace Ubisum.Kernel.Testing;
 internal static class CompiledCode
 {
     /// <summary>The IL instruction <c>call</c>; the four bytes after it are the called method's token.</summary>
-    private const byte Call = 0x28;
+    private const byte _call = 0x28;
 
     /// <summary>Whether the assembly's code uses the type: the compiler lists every foreign type it uses in one table.</summary>
     public static bool Mentions(Assembly assembly, string typeNamespace, string typeName)
@@ -47,6 +47,6 @@ internal static class CompiledCode
 
     private static int CallsIn(byte[] body, HashSet<int> tokens) =>
         Enumerable.Range(0, Math.Max(0, body.Length - sizeof(int)))
-            .Count(at => body[at] == Call
+            .Count(at => body[at] == _call
                 && tokens.Contains(BinaryPrimitives.ReadInt32LittleEndian(body.AsSpan(at + 1))));
 }

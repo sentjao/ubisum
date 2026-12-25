@@ -12,10 +12,13 @@ namespace Ubisum.Kernel.Testing;
 /// </summary>
 public static class RelayRules
 {
-    private const string Relays = "Ubisum.Kernel.Relays";
+    private const string _relays = "Ubisum.Kernel.Relays";
 
-    private const string OnlyRelays =
-        $"only {Relays} reaches a grain (Kernel spec 1.11, rule 2). Declare a link in RelayMap instead";
+    private const string _onlyRelays =
+        $"only {_relays} reaches a grain (Kernel spec 1.11, rule 2). Declare a link in RelayMap instead";
+
+    /// <summary>Orleans' two ways to a grain.</summary>
+    private static readonly System.Type[] _factories = [typeof(IGrainFactory), typeof(IClusterClient)];
 
     /// <summary>
     /// Two rules over the host and every <c>Ubisum.*</c> assembly it references, found here and not listed by the test:
@@ -43,9 +46,13 @@ public static class RelayRules
         var code = new ArchLoader().LoadAssemblies([.. ours]).Build();
 
         Types()
-            .Should().NotDependOnAnyTypesThat().HaveFullName(typeof(IGrainFactory).FullName!)
-            .AndShould().NotDependOnAnyTypesThat().HaveFullName(typeof(IClusterClient).FullName!)
-            .Because(OnlyRelays)
+            .Should()
+            .NotDependOnAnyTypesThat()
+            .HaveFullName(typeof(IGrainFactory).FullName!)
+            .AndShould()
+            .NotDependOnAnyTypesThat()
+            .HaveFullName(typeof(IClusterClient).FullName!)
+            .Because(_onlyRelays)
             .Check(code);
     }
 
@@ -57,11 +64,11 @@ public static class RelayRules
     {
         foreach (var assembly in ours)
         {
-            foreach (var type in new[] { typeof(IGrainFactory), typeof(IClusterClient) })
+            foreach (var type in _factories)
             {
                 Assert.False(
                     CompiledCode.Mentions(assembly, type.Namespace!, type.Name),
-                    $"{assembly.GetName().Name} mentions {type.Name} (in Program.cs?), but {OnlyRelays}.");
+                    $"{assembly.GetName().Name} mentions {type.Name} (in Program.cs?), but {_onlyRelays}.");
             }
         }
     }
@@ -69,7 +76,7 @@ public static class RelayRules
     /// <summary>A forgotten line fails nothing at the start: the host would answer every internal call 404.</summary>
     private static void HostMapsRelaysOnce(Assembly host, IReadOnlyCollection<Assembly> ours)
     {
-        if (!ours.Any(assembly => CompiledCode.Mentions(assembly, Relays, "GrainCapability`1")))
+        if (!ours.Any(assembly => CompiledCode.Mentions(assembly, _relays, "GrainCapability`1")))
         {
             return;
         }
@@ -84,19 +91,27 @@ public static class RelayRules
     /// <summary>The host and, through its references, every assembly of ours but the relays: a new one is never forgotten.</summary>
     private static IReadOnlyCollection<Assembly> OurAssembliesFrom(Assembly host)
     {
-        var found = new HashSet<Assembly> { host };
-        var toVisit = new Queue<Assembly>(found);
-        while (toVisit.TryDequeue(out var assembly))
-        {
-            foreach (var next in assembly.GetReferencedAssemblies().Where(IsOurs).Select(Assembly.Load).Where(found.Add))
-            {
-                toVisit.Enqueue(next);
-            }
-        }
-
+        var found = new HashSet<Assembly>();
+        Visit(host, found);
         return found;
     }
 
-    private static bool IsOurs(AssemblyName name) =>
-        name.Name!.StartsWith("Ubisum.", StringComparison.Ordinal) && name.Name != Relays;
+    private static void Visit(Assembly assembly, HashSet<Assembly> found)
+    {
+        if (!found.Add(assembly))
+        {
+            return;
+        }
+
+        assembly
+            .GetReferencedAssemblies()
+            .Where(IsUbisumAssembly)
+            .Where(name => name.Name != _relays)
+            .Select(Assembly.Load)
+            .ToList()
+            .ForEach(next => Visit(next, found));
+    }
+
+    private static bool IsUbisumAssembly(AssemblyName name) =>
+        name.Name!.StartsWith("Ubisum.", StringComparison.Ordinal);
 }

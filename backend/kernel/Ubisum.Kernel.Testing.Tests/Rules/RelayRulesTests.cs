@@ -9,25 +9,27 @@ namespace Ubisum.Kernel.Testing.Tests;
 /// </summary>
 public sealed class RelayRulesTests
 {
-    private const string MappedOnce = "await Task.Yield(); app.MapKernelRelays();";
+    private const string _mappedOnce = "app.MapKernelRelays(); await app.RunAsync();";
 
-    private const string Doors =
+    private const string _doors =
         """
         public interface IDoorsStore : ICapabilityStore { static string ICapabilityStore.Capability => "doors"; }
         public sealed class Doors : GrainCapability<IDoorsStore> { protected override void MapRelays(RelayMap relays) { } }
         """;
 
     [Fact]
-    public void A_host_that_maps_its_relays_once_passes() => RelayRules.Check(Host(MappedOnce, far: Doors));
+    public void A_host_that_maps_its_relays_once_passes() =>
+        RelayRules.Check(Host(_mappedOnce, far: _doors));
 
     [Fact]
-    public void A_host_without_grains_needs_no_line() => RelayRules.Check(Host("app.Run();"));
+    public void A_host_without_grains_needs_no_line() =>
+        RelayRules.Check(Host("app.Run();"));
 
     [Theory]
     [InlineData("app.Run();", 0)]
     [InlineData("app.MapKernelRelays(); app.MapKernelRelays();", 2)]
     public void A_forgotten_or_a_double_line_fails(string program, int calls) =>
-        Assert.EndsWith($"Calls found: {calls}.", FailureOf(Host(program, far: Doors)));
+        Assert.EndsWith($"Calls found: {calls}.", FailureOf(Host(program, far: _doors)));
 
     /// <summary>One host with all of them, for each host costs a second: the rule names every class at once.</summary>
     [Fact]
@@ -45,7 +47,7 @@ public sealed class RelayRulesTests
 
         const string inHost = "class InHost(IGrainFactory grains) { public int Hash() => grains.GetHashCode(); }";
 
-        var failure = FailureOf(Host(MappedOnce + inHost, far: Doors + far));
+        var failure = FailureOf(Host(_mappedOnce + inHost, far: _doors + far));
 
         Assert.All(
             ["TakesFactory", "TakesClient", "AsksServices", "CallsInAsync", "CallsInLambda", "InHost"],
@@ -56,13 +58,13 @@ public sealed class RelayRulesTests
     public void A_grain_that_only_reads_its_factory_fails() =>
         Assert.Contains(
             ".Far mentions IGrainFactory",
-            FailureOf(Host(MappedOnce, far: Doors + "class Sneaky : Grain { public object Grains => GrainFactory; }")));
+            FailureOf(Host(_mappedOnce, far: _doors + "class Sneaky : Grain { public object Grains => GrainFactory; }")));
 
     [Theory]
     [InlineData("Func<object> grains = () => app.Services.GetRequiredService<IGrainFactory>();", "IGrainFactory")]
     [InlineData("var client = app.Services.GetService<IClusterClient>(); client?.GetHashCode();", "IClusterClient")]
     public void A_program_that_reaches_a_grain_fails(string line, string type) =>
-        Assert.Contains($".Host mentions {type}", FailureOf(Host(MappedOnce + line, far: Doors)));
+        Assert.Contains($".Host mentions {type}", FailureOf(Host(_mappedOnce + line, far: _doors)));
 
     [Fact]
     public void An_assembly_without_an_entry_point_is_refused() =>
