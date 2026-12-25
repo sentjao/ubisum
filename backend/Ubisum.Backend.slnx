@@ -1,1 +1,4 @@
-<Solution />
+<Solution>
+  <Project Path="contracts/device/Ubisum.Device.Protocol.Tests/Ubisum.Device.Protocol.Tests.csproj" />
+  <Project Path="contracts/device/Ubisum.Device.Protocol/Ubisum.Device.Protocol.csproj" />
+</Solution>
