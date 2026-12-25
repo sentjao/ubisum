@@ -64,8 +64,34 @@ public class ProtocolTests
         Assert.Empty(NewValidator().Validate(message));
     }
 
+    /// <summary>
+    /// Where the device is stays out of the logs only while the .proto marks these five fields <c>debug_redact</c>
+    /// (Kernel spec 6.10). Nothing else fails when a mark is lost.
+    /// </summary>
+    [Fact]
+    public void ALocationInALogHidesWhereTheDeviceIs()
+    {
+        var location = new Location
+        {
+            Gnss = new GnssFix { LatitudeE7 = 320853000, LongitudeE7 = 347818000, AccuracyM = 12 },
+            Cells = new CellScan { Cells = { new Cell { Plmn = "42501", Tac = 777, CellId = 8888888 } } },
+            Wifi = new WifiScan { AccessPoints = { new WifiAp { Bssid = Bssid(), RssiDbm = -60 } } },
+        };
+
+        Assert.Equal(
+            """
+            {"gnss":{"latitudeE7":"****","longitudeE7":"****","accuracyM":12},
+            "cells":{"cells":[{"plmn":"42501","tac":"****","cellId":"****"}]},
+            "wifi":{"accessPoints":[{"bssid":"****","rssiDbm":-60}]}}
+            """.ReplaceLineEndings(""),
+            location.ForLog().ToString());
+    }
+
     private static ProtoSizeValidator NewValidator() =>
         new(Batch.Descriptor, Reply.Descriptor);
+
+    private static ByteString Bssid() =>
+        ByteString.CopyFrom(1, 2, 3, 4, 5, 6);
 
     private static MessageParser ParserOf(string type) =>
         ProtocolReflection.Descriptor.FindTypeByName<MessageDescriptor>(type).Parser;
