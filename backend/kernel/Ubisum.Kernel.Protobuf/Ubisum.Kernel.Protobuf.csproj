@@ -5,8 +5,6 @@
        backend/contracts, and the Kernel knows no contract. -->
   <PropertyGroup>
     <Description>The device protocol in .NET: the size bounds of its .proto, checked by its compiled descriptor.</Description>
-    <!-- Deleted by the next PR after the first publish (kernel.yml). -->
-    <KernelFirstRelease>true</KernelFirstRelease>
   </PropertyGroup>
 
   <ItemGroup>
