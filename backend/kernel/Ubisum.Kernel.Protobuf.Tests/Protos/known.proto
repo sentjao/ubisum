@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package ubisum.kernel.protobuf.tests;
+
+import "buf/validate/validate.proto";
+
+// Every bound the device protocol uses, each on a field of its own.
+message Known {
+  optional string text = 1 [(buf.validate.field).string.max_bytes = 4];
+  optional bytes key = 2 [(buf.validate.field).bytes.len = 2];
+  optional bytes blob = 3 [(buf.validate.field).bytes.max_len = 2];
+  repeated uint32 numbers = 4 [(buf.validate.field).repeated = {max_items: 2, items: {uint32: {lte: 65535}}}];
+  repeated string names = 5 [(buf.validate.field).repeated.items.string.max_bytes = 4];
+  optional sint64 value = 6 [(buf.validate.field).sint64 = {gte: -2147483648, lte: 2147483647}];
+  optional uint64 largest = 7 [(buf.validate.field).uint64.lte = 18446744073709551614];
+  optional uint32 free = 8;
+  Known child = 9;
+  repeated Known children = 10 [(buf.validate.field).repeated.max_items = 2];
+  oneof body {
+    string short_text = 11 [(buf.validate.field).string.max_bytes = 1];
+    Known branch = 12;
+  }
+}

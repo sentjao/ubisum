@@ -11,6 +11,8 @@
   <Project Path="Ubisum.Kernel.Hosting/Ubisum.Kernel.Hosting.csproj" />
   <Project Path="Ubisum.Kernel.Lease.Tests/Ubisum.Kernel.Lease.Tests.csproj" />
   <Project Path="Ubisum.Kernel.Lease/Ubisum.Kernel.Lease.csproj" />
+  <Project Path="Ubisum.Kernel.Protobuf.Tests/Ubisum.Kernel.Protobuf.Tests.csproj" />
+  <Project Path="Ubisum.Kernel.Protobuf/Ubisum.Kernel.Protobuf.csproj" />
   <Project Path="Ubisum.Kernel.Relays.Tests/Ubisum.Kernel.Relays.Tests.csproj" />
   <Project Path="Ubisum.Kernel.Relays/Ubisum.Kernel.Relays.csproj" />
   <Project Path="Ubisum.Kernel.Runners.Orleans.Tests/Ubisum.Kernel.Runners.Orleans.Tests.csproj" />

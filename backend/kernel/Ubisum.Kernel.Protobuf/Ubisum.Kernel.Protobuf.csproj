@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The device protocol in .NET (Kernel spec 1.6, 6.9). 0.1 (plan row 1.20) holds the check of its size bounds; the
+       redaction of its messages in logs comes with row 1.21. Never the protocol's own classes: they are generated in
+       backend/contracts, and the Kernel knows no contract. -->
+  <PropertyGroup>
+    <Description>The device protocol in .NET: the size bounds of its .proto, checked by its compiled descriptor.</Description>
+    <!-- Deleted by the next PR after the first publish (kernel.yml). -->
+    <KernelFirstRelease>true</KernelFirstRelease>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Google.Protobuf" />
+    <PackageReference Include="Grpc.Tools" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- protovalidate's own file: the language of the bounds. Its classes exist once in a process, here, because an
+       option is read only through the very type it was compiled with (6.9 item 2). The file is packed too: whoever
+       compiles a .proto that imports it takes it from the package, so it always equals the classes. It is an unchanged
+       copy of the module pinned in contracts/device/buf.lock, held by a test. -->
+  <ItemGroup>
+    <Protobuf Include="Protos\buf\validate\validate.proto" ProtoRoot="Protos" GrpcServices="None" />
+    <None Include="Protos\**\*.proto" Pack="true" PackagePath="protos" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ubisum.Kernel.Protobuf.Tests" />
+  </ItemGroup>
+
+</Project>
