@@ -49,6 +49,7 @@ public abstract class AnalyzerTests<TAnalyzer>
         test.TestState.AdditionalReferences.Add(typeof(Wire.MessageId).Assembly);
         test.TestState.AdditionalReferences.Add(typeof(Microsoft.Extensions.Logging.ILogger).Assembly);
         test.TestState.AdditionalReferences.Add(typeof(Google.Protobuf.IMessage).Assembly);
+        test.TestState.AdditionalReferences.Add(typeof(CompiledRecord).Assembly);
         test.SolutionTransforms.Add((solution, project) => solution.WithProjectAssemblyName(project, assembly));
         return test;
     }

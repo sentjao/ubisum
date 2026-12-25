@@ -12,6 +12,8 @@ public class ProtoLogAnalyzerTests : AnalyzerTests<ProtoLogAnalyzer>
     private const string _useForLog = "use message.ForLog()";
     private const string _logTheHolder = "log the message that holds the list, by its ForLog()";
 
+    private const string _logTheParts = "log its parts one by one, a message by its ForLog()";
+
     private const string _usings = """
         using System;
         using System.Collections.Generic;
@@ -232,6 +234,126 @@ public class ProtoLogAnalyzerTests : AnalyzerTests<ProtoLogAnalyzer>
             One(3, "Position"));
 
     [Fact]
+    public Task A_record_a_tuple_or_an_anonymous_object_that_holds_a_message_is_refused() =>
+        VerifyMessages("""
+            record Seen(string DeviceId, Position Position);
+
+            record struct Scan(RepeatedField<Cell> Cells);
+
+            class C
+            {
+                void Write(ILogger log, Seen seen, Scan scan, Position position)
+                {
+                    log.LogDebug("Seen {Seen}", {|#0:seen|});
+                    _ = $"{{|#1:scan|}}";
+                    _ = "Seen " + {|#2:("D-1", position)|};
+                    log.LogDebug("Seen {Seen}", {|#3:new { Id = 1, position }|});
+                    _ = {|#4:seen|}.ToString();
+                }
+            }
+            """,
+            Holder(0, "Seen"),
+            Holder(1, "Scan"),
+            Holder(2, "(string, Position position)"),
+            Holder(3, "<anonymous type: int Id, Position position>"),
+            Holder(4, "Seen"));
+
+    [Fact]
+    public Task A_message_deeper_in_a_record_is_refused() =>
+        VerifyMessages("""
+            record Seen(string DeviceId, Position? Position);
+
+            record SeenAgain(string DeviceId, Position? Position, int Times) : Seen(DeviceId, Position);
+
+            sealed record Late(string DeviceId, Position? Position) : Seen(DeviceId, Position);
+
+            record Envelope(Guid Id, Late? Payload);
+
+            class C
+            {
+                void Write(ILogger log, Envelope envelope, List<Seen> all, Dictionary<string, Position> byDevice)
+                {
+                    log.LogDebug("{Envelope}", {|#0:envelope|});
+                    log.LogDebug("{All}", {|#1:all|});
+                    log.LogDebug("{ByDevice}", {|#2:byDevice|});
+                    log.LogDebug("{Pair}", {|#3:(1, (2, envelope))|});
+                }
+            }
+            """,
+            Holder(0, "Envelope"),
+            Holder(1, "List<Seen>"),
+            Holder(2, "Dictionary<string, Position>"),
+            Holder(3, "(int, (int, Envelope envelope))"));
+
+    [Fact]
+    public Task A_record_of_another_project_is_refused() =>
+        VerifyMessages("""
+            class C
+            {
+                string Text(
+                    Ubisum.Kernel.Analyzers.Tests.CompiledRecord record,
+                    Ubisum.Kernel.Analyzers.Tests.CompiledRecordStruct recordStruct) =>
+                    $"{{|#0:record|}} {{|#1:recordStruct|}}";
+            }
+            """,
+            Holder(0, "CompiledRecord"),
+            Holder(1, "CompiledRecordStruct"));
+
+    /// <summary>A derived record writes its base's parts too.</summary>
+    [Fact]
+    public Task A_message_in_a_base_record_is_refused() =>
+        VerifyMessages("""
+            record Parent(Position Position);
+
+            record Child(int Times) : Parent(new Position());
+
+            record Grandchild() : Child(0);
+
+            class C
+            {
+                string Text(Grandchild seen) => $"{{|#0:seen|}}";
+            }
+            """,
+            Holder(0, "Grandchild"));
+
+    [Fact]
+    public Task A_record_without_a_message_and_a_records_parts_pass() =>
+        VerifyMessages("""
+            record Seen(string DeviceId, Position Position);
+
+            record Known(string DeviceId, RedactedMessage Position);
+
+            class Holder
+            {
+                public Position? Position { get; set; }
+            }
+
+            class C
+            {
+                void Write(ILogger log, Seen seen, Known known, Holder holder)
+                {
+                    log.LogDebug("From {DeviceId}: {Position}", seen.DeviceId, seen.Position.ForLog());
+                    log.LogDebug("{Known} {Pair}", known, (seen.DeviceId, seen.Position.ForLog()));
+                    log.LogDebug("The class's name only: {Holder}", holder);
+                }
+            }
+            """);
+
+    /// <summary>The search of a type's parts ends, also in a generic type that holds ever new types of itself.</summary>
+    [Fact]
+    public Task A_type_that_holds_itself_passes() =>
+        VerifyMessages("""
+            record Node(int Value, Node? Next, List<Node> Children);
+
+            record Growing<T>(T Value, Growing<List<T>>? Next);
+
+            class C
+            {
+                string Text(Node node, Growing<int> growing) => $"{node} {growing}";
+            }
+            """);
+
+    [Fact]
     public Task ForLog_and_a_messages_plain_fields_pass() =>
         VerifyMessages("""
             static partial class PositionLog
@@ -284,6 +406,9 @@ public class ProtoLogAnalyzerTests : AnalyzerTests<ProtoLogAnalyzer>
 
     private static DiagnosticResult List(int location, string type) =>
         Error(location, type, _logTheHolder);
+
+    private static DiagnosticResult Holder(int location, string type) =>
+        Error(location, type, _logTheParts);
 
     private static Task VerifyMessages(string code, params DiagnosticResult[] expected) =>
         Verify(_usings + code + _protocol, expected);
