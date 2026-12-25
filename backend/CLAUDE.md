@@ -91,7 +91,8 @@ purpose. The session's state and its long rules live in the hand-off.
 - **C# layout (the author, 25.12):** every private field is `_camelCase`, constants and `static readonly` too. An
   expression-bodied method ends its line with `=>`, and its body goes on the next line, even when all would fit in one.
   A chain of three calls or more is broken: the object, then each call on its own line. No chain in a loop's header: a
-  variable before the loop, or `.ToList().ForEach(...)`.
+  variable before the loop, or `.ToList().ForEach(...)`. A line longer than about 100 characters is broken too, even
+  with fewer calls (25.12).
 - A static class only when it is pure (Kernel 1.7). Tests use xUnit.net v3, Moq and `FakeTimeProvider`. xUnit1051:
   pass `TestContext.Current.CancellationToken`.
 - **Tests — his rules (22.12):** unit tests cover as much as possible. Integration tests check how the parts work

@@ -31,7 +31,9 @@ public sealed class ProtoSizeValidator
         ArgumentNullException.ThrowIfNull(message);
         if (!_boundsByMessage.ContainsKey(message.Descriptor))
         {
-            throw new ArgumentException($"{message.Descriptor.FullName} was not given to the validator.", nameof(message));
+            throw new ArgumentException(
+                $"{message.Descriptor.FullName} was not given to the validator.",
+                nameof(message));
         }
 
         return [.. ViolationsIn(message, parent: "")];
@@ -59,7 +61,8 @@ public sealed class ProtoSizeValidator
         if (unknown.Count > 0)
         {
             throw new NotSupportedException(
-                $"The .proto holds rules that ProtoSizeValidator does not check: {string.Join("; ", unknown)}.");
+                "The .proto holds rules that ProtoSizeValidator does not check: "
+                + $"{string.Join("; ", unknown)}.");
         }
     }
 
@@ -73,20 +76,33 @@ public sealed class ProtoSizeValidator
 
     private IEnumerable<SizeViolation> ViolationsOf(FieldBounds bounds, object value, string path) =>
         value is IList list
-            ? [.. Broken(bounds.OnList, list, path), .. ViolationsOfItems(bounds, list, path)]
+            ?
+            [
+                .. Broken(bounds.OnList, list, path),
+                .. ViolationsOfItems(bounds, list, path),
+            ]
             : ViolationsOfOne(bounds, value, path);
 
-    private IEnumerable<SizeViolation> ViolationsOfItems(FieldBounds bounds, IList list, string path) =>
+    private IEnumerable<SizeViolation> ViolationsOfItems(
+        FieldBounds bounds,
+        IList list,
+        string path) =>
         list
             .Cast<object>()
             .SelectMany((item, index) => ViolationsOfOne(bounds, item, $"{path}[{index}]"));
 
-    private IEnumerable<SizeViolation> ViolationsOfOne(FieldBounds bounds, object value, string path) =>
+    private IEnumerable<SizeViolation> ViolationsOfOne(
+        FieldBounds bounds,
+        object value,
+        string path) =>
         value is IMessage nested
             ? ViolationsIn(nested, $"{path}.")
             : Broken(bounds.OnValue, value, path);
 
-    private static IEnumerable<SizeViolation> Broken(IReadOnlyList<SizeRule> rules, object value, string path) =>
+    private static IEnumerable<SizeViolation> Broken(
+        IReadOnlyList<SizeRule> rules,
+        object value,
+        string path) =>
         rules
             .Where(rule => rule.IsKeptBy?.Invoke(value) == false)
             .Select(rule => new SizeViolation(path, rule.Text));
