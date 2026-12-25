@@ -121,5 +121,10 @@ internal sealed class ProtoLogChecks(ProtoMessages messages, LogMethods log)
             LoggingDiagnostics.MessageWithoutForLog,
             location,
             type.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat),
-            messages.IsOne(type) ? "use message.ForLog()" : "log the message that holds the list, by its ForLog()");
+            RemedyFor(type));
+
+    private string RemedyFor(ITypeSymbol type) =>
+        messages.IsOne(type) ? "use message.ForLog()"
+        : messages.IsList(type) ? "log the message that holds the list, by its ForLog()"
+        : "log its parts one by one, a message by its ForLog()";
 }
