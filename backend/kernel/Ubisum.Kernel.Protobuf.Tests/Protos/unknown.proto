@@ -1,0 +1,48 @@
+syntax = "proto3";
+
+package ubisum.kernel.protobuf.tests;
+
+import "buf/validate/validate.proto";
+
+// Rules the size check does not know, each in a message of its own.
+message Pattern {
+  optional string text = 1 [(buf.validate.field).string.pattern = "^a$"];
+}
+
+message Required {
+  optional string text = 1 [(buf.validate.field).required = true];
+}
+
+message Greater {
+  optional uint32 number = 1 [(buf.validate.field).uint32.gt = 0];
+}
+
+message ItemPattern {
+  repeated string texts = 1 [(buf.validate.field).repeated.items.string.pattern = "^a$"];
+}
+
+message Cel {
+  optional uint32 number = 1 [(buf.validate.field).cel = {id: "one", expression: "this == 1u"}];
+}
+
+message OnMessage {
+  option (buf.validate.message).cel = {id: "one", expression: "this.number == 1u"};
+  optional uint32 number = 1;
+}
+
+message OnOneof {
+  oneof body {
+    option (buf.validate.oneof).required = true;
+    uint32 number = 1;
+  }
+}
+
+message OnMap {
+  map<string, uint32> numbers = 1;
+}
+
+// A known bound beside an unknown one, and the unknown one deep inside.
+message Deep {
+  optional string text = 1 [(buf.validate.field).string = {max_bytes: 4, min_bytes: 1}];
+  repeated Pattern inside = 2;
+}

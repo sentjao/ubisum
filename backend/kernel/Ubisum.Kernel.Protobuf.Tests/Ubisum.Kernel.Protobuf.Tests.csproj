@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The size check's tests (Kernel spec 6.9) on small .proto files of their own: the device protocol's are run in
+       backend/contracts, beside its classes. xUnit.net v3 on Microsoft Testing Platform: the tests are an executable, run
+       with dotnet run -project Ubisum.Kernel.Protobuf.Tests. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Grpc.Tools" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ubisum.Kernel.Protobuf\Ubisum.Kernel.Protobuf.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Protobuf Include="Protos\*.proto" ProtoRoot="Protos" GrpcServices="None"
+              AdditionalImportDirs="..\Ubisum.Kernel.Protobuf\Protos" />
+    <!-- The module the device contract pins, and our copy of its file. -->
+    <None Include="..\..\..\contracts\device\buf.lock" Link="Pinned\buf.lock" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Ubisum.Kernel.Protobuf\Protos\buf\validate\validate.proto" Link="Pinned\validate.proto"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

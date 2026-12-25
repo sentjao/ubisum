@@ -11,6 +11,7 @@ on:
       - 'backend/build/**'
       - 'backend/.editorconfig'
       - 'contracts/device/samples/protocol/v1/vectors/kid-guid.json'
+      - 'contracts/device/buf.lock'
       - '.github/workflows/kernel.yml'
   push:
     branches: [main]
@@ -19,6 +20,7 @@ on:
       - 'backend/build/**'
       - 'backend/.editorconfig'
       - 'contracts/device/samples/protocol/v1/vectors/kid-guid.json'
+      - 'contracts/device/buf.lock'
       - '.github/workflows/kernel.yml'
   workflow_dispatch:
 
@@ -51,6 +53,7 @@ jobs:
           - Ubisum.Kernel.Edge
           - Ubisum.Kernel.Hosting
           - Ubisum.Kernel.Lease
+          - Ubisum.Kernel.Protobuf
           - Ubisum.Kernel.Relays
           - Ubisum.Kernel.Runners
           - Ubisum.Kernel.Runners.Orleans

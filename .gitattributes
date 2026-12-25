@@ -11,3 +11,6 @@ firmware/components/protocol/generated/** text eol=lf
 
 # The Kernel's binary golden samples (Kernel spec 1.4, 2.8): bytes, never converted.
 backend/kernel/**/Samples/*.bin binary
+
+# protovalidate's file, copied unchanged: a test pins its hash (Kernel spec 6.9).
+backend/kernel/Ubisum.Kernel.Protobuf/Protos/** text eol=lf
