@@ -20,3 +20,11 @@ UBI0004 | Ubisum.Wire | Error | MessageId.FromStorage only in the Kernel (rule 6
 Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 UBI0005 | Ubisum.Logging | Error | A log line at Information or above only through [LoggerMessage] (8.1)
+
+## Release 0.3
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+UBI0006 | Ubisum.Logging | Error | A protobuf message in a log only through ForLog(), never turned into a string (6.10)

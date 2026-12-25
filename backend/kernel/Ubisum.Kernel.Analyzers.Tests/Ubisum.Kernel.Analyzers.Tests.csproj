@@ -18,8 +18,10 @@
     <!-- The testing library asks only for Roslyn 1.0.1 or newer: the analyzer's own Roslyn, so that the tests compile
          with the compiler the analyzer is built for. -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
-    <!-- UBI0005's tests compile their code against the real ILogger and LoggerExtensions. -->
+    <!-- UBI0005's and UBI0006's tests compile their code against the real ILogger and LoggerExtensions, UBI0006's
+         against the real IMessage and RepeatedField too. -->
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Google.Protobuf" />
   </ItemGroup>
 
   <ItemGroup>
