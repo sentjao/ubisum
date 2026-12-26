@@ -6,7 +6,7 @@ namespace Ubisum.Kernel.Storage.Tests;
 
 /// <summary>
 /// The table writer on PostgreSQL 18 (Kernel spec 5.1, 5.4): a declared table made by the store's schema, its rows
-/// inserted and deleted in the unit of work's one commit, the primary key deciding between two units of work.
+/// written in the unit of work's one commit, and a row another unit of work has changed since it was read.
 /// </summary>
 public sealed class TableWriterTests : IClassFixture<TablesDatabase>, IAsyncDisposable
 {
@@ -36,43 +36,88 @@ public sealed class TableWriterTests : IClassFixture<TablesDatabase>, IAsyncDisp
             .Database
             .AssertDatabaseMatchesConfigurationAsync(CancellationToken);
 
-    [Fact]
-    public async Task A_row_is_changed_by_its_delete_and_insert_in_one_commit()
-    {
-        var held = new RangeRow(Guid.NewGuid(), 1, 5);
-        var other = held with { FirstSeq = 9, LastSeq = 9 };
-        await CommitAsync(unitOfWork =>
-        {
-            Ranges.Insert(unitOfWork, held);
-            Ranges.Insert(unitOfWork, other);
-        });
-
-        var outcome = await CommitAsync(Change(held, lastSeq: 7));
-
-        Assert.IsType<CommitOutcome.Committed>(outcome);
-        Assert.Equal([held with { LastSeq = 7 }, other], await RangesOfAsync(held.DeviceId));
-    }
-
     /// <summary>
-    /// Both read 1..5, and the second commits when the first already has: it must not replace the first one's row.
+    /// Of 1 to 7, 5 and 6 did not come; the next batch brings 5, 6, 8, 9, and the two ranges become one.
     /// </summary>
     [Fact]
-    public async Task Of_two_that_read_the_same_row_the_second_is_refused_and_writes_nothing()
+    public async Task Two_rows_become_one_in_one_commit()
     {
-        var read = new RangeRow(Guid.NewGuid(), 1, 5);
-        await CommitAsync(unitOfWork => Ranges.Insert(unitOfWork, read));
-        await CommitAsync(Change(read, lastSeq: 7));
+        var (low, high) = await HoldTwoRangesAsync();
 
-        var outcome = await CommitAsync(Change(read, lastSeq: 6));
+        var outcome = await CommitAsync(unitOfWork =>
+        {
+            Ranges.Update(unitOfWork, low, low with { LastSeq = 9 });
+            Ranges.Delete(unitOfWork, high);
+        });
+
+        Assert.IsType<CommitOutcome.Committed>(outcome);
+        Assert.Equal([low with { LastSeq = 9 }], await RangesOfAsync(low.DeviceId));
+    }
+
+    [Fact]
+    public async Task The_writes_run_in_the_order_called()
+    {
+        var (low, high) = await HoldTwoRangesAsync();
+
+        var outcome = await CommitAsync(unitOfWork =>
+        {
+            Ranges.Delete(unitOfWork, high);
+            Ranges.Insert(unitOfWork, high with { LastSeq = 8 });
+            Ranges.Update(unitOfWork, high with { LastSeq = 8 }, high with { FirstSeq = 6, LastSeq = 9 });
+        });
+
+        Assert.IsType<CommitOutcome.Committed>(outcome);
+        Assert.Equal([low, high with { FirstSeq = 6, LastSeq = 9 }], await RangesOfAsync(low.DeviceId));
+    }
+
+    /// <summary>Both read the same row, and the second commits when the first already has.</summary>
+    [Theory]
+    [InlineData("update")]
+    [InlineData("delete")]
+    public async Task Of_two_that_read_the_same_row_the_second_is_a_conflict_and_writes_nothing(string second)
+    {
+        var (low, high) = await HoldTwoRangesAsync();
+        await CommitAsync(unitOfWork => Ranges.Update(unitOfWork, high, high with { LastSeq = 9 }));
+
+        var outcome = await CommitAsync(unitOfWork =>
+        {
+            Ranges.Insert(unitOfWork, low with { FirstSeq = 30, LastSeq = 30 });
+            if (second == "update")
+            {
+                Ranges.Update(unitOfWork, high, high with { LastSeq = 10 });
+            }
+            else
+            {
+                Ranges.Delete(unitOfWork, high);
+            }
+        });
+
+        var conflict = Assert.IsType<CommitOutcome.VersionConflict>(outcome);
+        Assert.StartsWith(
+            "A row of public.ranges is not as it was read",
+            conflict.Exception.Message,
+            StringComparison.Ordinal);
+        Assert.Equal([low, high with { LastSeq = 9 }], await RangesOfAsync(low.DeviceId));
+    }
+
+    [Fact]
+    public async Task An_insert_of_a_taken_key_is_refused_by_the_primary_key_even_beside_a_conflict()
+    {
+        var (low, high) = await HoldTwoRangesAsync();
+
+        var outcome = await CommitAsync(unitOfWork =>
+        {
+            Ranges.Delete(unitOfWork, high with { LastSeq = 8 });
+            Ranges.Insert(unitOfWork, low with { LastSeq = 5 });
+        });
 
         var refused = Assert.IsType<CommitOutcome.Refused>(outcome);
         Assert.Equal(PostgresErrorCodes.UniqueViolation, refused.Server.SqlState);
         Assert.Equal("pkey_ranges", refused.Server.ConstraintName);
-        Assert.Equal([read with { LastSeq = 7 }], await RangesOfAsync(read.DeviceId));
     }
 
     [Fact]
-    public async Task A_row_of_every_type_is_written_as_it_is_and_found_again_by_its_delete()
+    public async Task A_row_of_every_type_is_written_as_it_is_and_found_again_as_read()
     {
         var full = new EveryTypeRow(
             Guid.NewGuid(),
@@ -95,20 +140,27 @@ public sealed class TableWriterTests : IClassFixture<TablesDatabase>, IAsyncDisp
 
         Assert.Equivalent(full, Assert.Single(await EveryTypeOfAsync(full.Id)), strict: true);
         Assert.Equivalent(withNulls, Assert.Single(await EveryTypeOfAsync(withNulls.Id)), strict: true);
-        await CommitAsync(unitOfWork =>
+        var outcome = await CommitAsync(unitOfWork =>
         {
-            EveryType.Delete(unitOfWork, full);
+            EveryType.Update(unitOfWork, full, full with { Note = null, Tries = null });
             EveryType.Delete(unitOfWork, withNulls);
         });
-        Assert.Empty(await EveryTypeOfAsync(full.Id, withNulls.Id));
+        Assert.IsType<CommitOutcome.Committed>(outcome);
+        Assert.Null(Assert.Single(await EveryTypeOfAsync(full.Id, withNulls.Id)).Tries);
     }
 
-    private Action<UnitOfWork> Change(RangeRow held, long lastSeq) =>
-        unitOfWork =>
+    /// <summary>A device of its own with the ranges 1..4 and 7..7.</summary>
+    private async Task<(RangeRow Low, RangeRow High)> HoldTwoRangesAsync()
+    {
+        var low = new RangeRow(Guid.NewGuid(), 1, 4);
+        var high = low with { FirstSeq = 7, LastSeq = 7 };
+        await CommitAsync(unitOfWork =>
         {
-            Ranges.Delete(unitOfWork, held);
-            Ranges.Insert(unitOfWork, held with { LastSeq = lastSeq });
-        };
+            Ranges.Insert(unitOfWork, low);
+            Ranges.Insert(unitOfWork, high);
+        });
+        return (low, high);
+    }
 
     private Task<CommitOutcome> CommitAsync(Action<UnitOfWork> work) =>
         _provider.GetRequiredService<UnitOfWorkExecutor<ITablesStore>>().ExecuteAsync(

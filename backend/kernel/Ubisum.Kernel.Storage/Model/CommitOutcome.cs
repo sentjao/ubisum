@@ -18,10 +18,11 @@ public abstract record CommitOutcome
     public sealed record Committed : CommitOutcome;
 
     /// <summary>
-    /// A stream's or a document's version had moved: rolled back. The owner reloads the state and calls
-    /// <c>ExecuteAsync</c> again (guarantee 1).
+    /// A stream's or a document's version had moved, or a table's row is not as it was read
+    /// (<see cref="ITableWriter{TRow}"/>): rolled back. The owner reloads the state and calls <c>ExecuteAsync</c> again
+    /// (guarantee 1).
     /// </summary>
-    /// <param name="Exception">Marten's own conflict exception, for the log or as the owner's inner exception.</param>
+    /// <param name="Exception">The conflict's exception, for the log or as the owner's inner exception.</param>
     public sealed record VersionConflict(Exception Exception) : CommitOutcome;
 
     /// <summary>

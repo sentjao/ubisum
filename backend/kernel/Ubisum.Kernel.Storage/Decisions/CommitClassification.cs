@@ -44,7 +44,8 @@ internal static class CommitClassification
     /// Marten's native conflict types, as thrown by Marten 9.64.1; the list grows as a type is met (the author, 27.11):
     /// <list type="bullet">
     /// <item>a document's or a stream's version had moved: <see cref="ConcurrencyException"/>, which
-    /// <see cref="EventStreamUnexpectedMaxEventIdException"/> derives from;</item>
+    /// <see cref="EventStreamUnexpectedMaxEventIdException"/> derives from; the Kernel's own <see cref="RowOperation"/>
+    /// gives it too, for a table's row that is not as it was read;</item>
     /// <item>a stream started twice: Marten's own <see cref="MartenStreamCollision"/>, and JasperFx's, which the stores
     /// move to;</item>
     /// <item>a document inserted twice, found by Marten itself — its insert does nothing on a taken <c>Id</c>, and

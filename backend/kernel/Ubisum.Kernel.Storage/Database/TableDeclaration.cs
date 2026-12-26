@@ -53,7 +53,7 @@ internal sealed class TableDeclaration<TRow>(string name, IReadOnlyList<TableCol
 
     private static void AddTo(Table table, TableColumn<TRow> column)
     {
-        var added = table.AddColumn(column.Name, column.Type);
+        var added = table.AddColumn(column.Name, column.Type.Name);
         if (column.IsKey)
         {
             added.AsPrimaryKey();

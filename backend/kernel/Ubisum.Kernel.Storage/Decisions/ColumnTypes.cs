@@ -1,3 +1,5 @@
+using NpgsqlTypes;
+
 namespace Ubisum.Kernel.Storage;
 
 /// <summary>
@@ -7,26 +9,29 @@ namespace Ubisum.Kernel.Storage;
 /// </summary>
 internal static class ColumnTypes
 {
-    private static readonly Dictionary<Type, string> _types = new()
+    private static readonly Dictionary<Type, ColumnType> _types = new()
     {
-        [typeof(bool)] = "boolean",
-        [typeof(int)] = "integer",
-        [typeof(long)] = "bigint",
-        [typeof(double)] = "double precision",
-        [typeof(string)] = "text",
-        [typeof(Guid)] = "uuid",
-        [typeof(DateTimeOffset)] = "timestamptz",
-        [typeof(byte[])] = "bytea",
+        [typeof(bool)] = new("boolean", NpgsqlDbType.Boolean),
+        [typeof(int)] = new("integer", NpgsqlDbType.Integer),
+        [typeof(long)] = new("bigint", NpgsqlDbType.Bigint),
+        [typeof(double)] = new("double precision", NpgsqlDbType.Double),
+        [typeof(string)] = new("text", NpgsqlDbType.Text),
+        [typeof(Guid)] = new("uuid", NpgsqlDbType.Uuid),
+        [typeof(DateTimeOffset)] = new("timestamptz", NpgsqlDbType.TimestampTz),
+        [typeof(byte[])] = new("bytea", NpgsqlDbType.Bytea),
     };
 
     /// <summary>The type for <paramref name="type"/>; <c>int?</c> has <c>int</c>'s.</summary>
     /// <param name="column">The column's name, for the refusal.</param>
     /// <param name="type">The property's type.</param>
     /// <exception cref="ArgumentException">The type is not in the list.</exception>
-    public static string Of(string column, Type type) =>
+    public static ColumnType Of(string column, Type type) =>
         _types.GetValueOrDefault(Nullable.GetUnderlyingType(type) ?? type)
         ?? throw new ArgumentException(
             $"The column {column} is a {type.Name}; a column can be " +
             $"{string.Join(", ", _types.Keys.Select(known => known.Name))} (Kernel spec 5.4).",
             nameof(type));
 }
+
+/// <summary>A column's type: its name in the table's DDL, and the type its values are sent with.</summary>
+internal sealed record ColumnType(string Name, NpgsqlDbType Parameter);
