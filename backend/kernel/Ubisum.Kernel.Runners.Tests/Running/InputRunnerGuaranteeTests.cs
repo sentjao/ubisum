@@ -4,9 +4,11 @@ using Ubisum.Kernel.Testing;
 namespace Ubisum.Kernel.Runners.Tests;
 
 /// <summary>The guarantee kit (Kernel spec 4.4) against the bare runner steps, on PostgreSQL 18.</summary>
-public sealed class InputRunnerGuaranteeTests(CounterDatabase counters) : GuaranteeTests<ICounterStore>, IAsyncDisposable
+public sealed class InputRunnerGuaranteeTests(CounterDatabase database)
+    : GuaranteeTests<ICounterStore>, IAsyncDisposable
 {
-    private readonly ServiceProvider _services = counters.Services(new ServiceCollection().AddLogging());
+    private readonly ServiceProvider _services =
+        database.Services(new ServiceCollection().AddLogging());
 
     protected override IServiceProvider Services => _services;
 
