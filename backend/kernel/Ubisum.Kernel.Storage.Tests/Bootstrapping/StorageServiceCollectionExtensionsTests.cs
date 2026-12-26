@@ -3,6 +3,7 @@ using Marten;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Npgsql;
+using Ubisum.Kernel.Testing;
 
 namespace Ubisum.Kernel.Storage.Tests;
 
@@ -12,10 +13,8 @@ public sealed class StorageServiceCollectionExtensionsTests(PostgreSqlServer ser
     [Fact]
     public async Task Each_capability_stores_in_its_own_database()
     {
-        await server.CreateCapabilityAsync<IFirstStore>();
-        await server.CreateCapabilityAsync<ISecondStore>();
-        await CreateNotesTableAsync<IFirstStore>();
-        await CreateNotesTableAsync<ISecondStore>();
+        await server.CreateCapabilityAsync<IFirstStore>(DeclareNotes);
+        await server.CreateCapabilityAsync<ISecondStore>(DeclareNotes);
         await using var provider = new ServiceCollection()
             .AddCapabilityStore<IFirstStore>(server.Section())
             .AddCapabilityStore<ISecondStore>(server.Section())
@@ -35,7 +34,7 @@ public sealed class StorageServiceCollectionExtensionsTests(PostgreSqlServer ser
     [Fact]
     public async Task The_store_creates_no_schema_objects()
     {
-        await server.CreateCapabilityAsync<IEmptyStore>();
+        await server.CreateCapabilityAsync("empty-one");
         await using var provider = new ServiceCollection()
             .AddCapabilityStore<IEmptyStore>(server.Section())
             .BuildServiceProvider();
@@ -75,8 +74,7 @@ public sealed class StorageServiceCollectionExtensionsTests(PostgreSqlServer ser
     [Fact]
     public async Task The_EntraToken_mode_signs_in_with_the_identitys_token()
     {
-        await server.CreateCapabilityAsync<IEntraStore>();
-        await CreateNotesTableAsync<IEntraStore>();
+        await server.CreateCapabilityAsync<IEntraStore>(DeclareNotes);
         var credential = TokenCredentialGiving(PostgreSqlServer.Password);
         var credentials = new Mock<IDatabaseCredentials>();
         credentials.Setup(c => c.For("c-entra")).Returns(credential.Object);
@@ -135,9 +133,8 @@ public sealed class StorageServiceCollectionExtensionsTests(PostgreSqlServer ser
         return credential;
     }
 
-    private Task CreateNotesTableAsync<TStore>()
-        where TStore : ICapabilityStore =>
-        server.CreateTablesAsync<TStore>(options => options.Schema.For<Note>());
+    private static void DeclareNotes(StoreOptions options) =>
+        options.Schema.For<Note>();
 
     private static async Task<Note?> LoadAsync(IDocumentStore store, Guid id)
     {

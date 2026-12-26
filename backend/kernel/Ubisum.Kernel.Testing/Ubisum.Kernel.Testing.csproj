@@ -5,6 +5,7 @@
        0.3 (plan row 1.16c) adds the first architecture rule by reflection, GrainRules (7.4), and Orleans for its IGrain.
        0.4 (plan row 1.18c) adds RelayRules over the compiled code, by ArchUnitNET and System.Reflection.Metadata.
        0.5 (plan row 1.23b2) adds the test database: PostgreSQL 18 in a container, a capability's database in it (5.7).
+       0.6 (plan row 1.23d) makes a store's tables in that database, for a test without a host.
        A library, not a test project: xUnit's core and its assertions, without the runner that xunit.v3 brings. -->
   <PropertyGroup>
     <Description>The Kernel's test kit: the runner's guarantees as an abstract test class, the architecture rules, by reflection and over the compiled code, and a capability's database on PostgreSQL in a container.</Description>

@@ -2,7 +2,7 @@ using Npgsql;
 
 namespace Ubisum.Kernel.Testing;
 
-/// <summary>The tests' SQL: a statement, or one column of rows as text.</summary>
+/// <summary>The tests' SQL: a statement, one column of rows as text, or a statement the server refuses.</summary>
 public static class Sql
 {
     public static async Task ExecuteAsync(NpgsqlConnection connection, string sql)
@@ -22,5 +22,13 @@ public static class Sql
         }
 
         return values;
+    }
+
+    /// <summary>The statement fails with this SQLSTATE.</summary>
+    public static async Task<PostgresException> RefusedAsync(NpgsqlConnection connection, string sql, string sqlState)
+    {
+        var refused = await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(connection, sql));
+        Assert.True(refused.SqlState == sqlState, $"{sql}: {refused.SqlState} {refused.MessageText}");
+        return refused;
     }
 }

@@ -11,7 +11,7 @@ namespace Ubisum.Kernel.Storage.Tests;
 /// The processed table on PostgreSQL 18 (Kernel spec 4.3 steps 0, 1, 6, 7; 4.5): the row goes in with the decision's
 /// one commit, is read in the state's snapshot, and a twin's commit is refused by its key.
 /// </summary>
-public sealed class ProcessedMessagesTests(PostgreSqlServer server) : IAsyncLifetime
+public sealed class ProcessedMessagesTests : IClassFixture<ProcessedDatabase>, IAsyncDisposable
 {
     private static readonly Guid _personId = new("9e8d7c6b-5a49-4b38-a271-6f5e4d3c2b1a");
 
@@ -19,7 +19,14 @@ public sealed class ProcessedMessagesTests(PostgreSqlServer server) : IAsyncLife
 
     private readonly FakeTimeProvider _time = new(_now);
 
-    private ServiceProvider _provider = null!;
+    private readonly ServiceProvider _provider;
+
+    public ProcessedMessagesTests(ProcessedDatabase database) =>
+        _provider = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<TimeProvider>(_time)
+            .AddCapabilityStore<IProcessedStore>(database.Section)
+            .BuildServiceProvider();
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
@@ -28,16 +35,6 @@ public sealed class ProcessedMessagesTests(PostgreSqlServer server) : IAsyncLife
 
     private ProcessedMessages<IProcessedStore> Processed =>
         _provider.GetRequiredService<ProcessedMessages<IProcessedStore>>();
-
-    public async ValueTask InitializeAsync()
-    {
-        await server.CreateSharedCapabilityAsync<IProcessedStore>(options => options.Schema.For<Note>());
-        _provider = new ServiceCollection()
-            .AddLogging()
-            .AddSingleton<TimeProvider>(_time)
-            .AddCapabilityStore<IProcessedStore>(server.Section())
-            .BuildServiceProvider();
-    }
 
     public ValueTask DisposeAsync() => _provider.DisposeAsync();
 

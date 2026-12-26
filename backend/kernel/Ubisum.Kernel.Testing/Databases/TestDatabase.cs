@@ -1,3 +1,4 @@
+using Marten;
 using Npgsql;
 using Ubisum.Kernel.Lease;
 
@@ -95,6 +96,20 @@ public sealed class TestDatabase
         await Sql.ExecuteAsync(admin, $"SET ROLE {DdlRole}");
         await new GenerationHistorySchema(RuntimeRole).EnsureAsync(admin, TestContext.Current.CancellationToken);
         await new ReaperFunction(RuntimeRole).EnsureAsync(admin, TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// The store's tables, for a test without a host - its stand-in for the start's migration (Kernel spec 11.1): made by
+    /// the DDL role, the runtime role given only their data by the default privileges. Once, on a database without them.
+    /// </summary>
+    public async Task CreateTablesAsync(IDocumentStore store)
+    {
+        await ExecuteAsDdlRoleAsync(
+            $"""
+             ALTER DEFAULT PRIVILEGES GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {RuntimeRole};
+             ALTER DEFAULT PRIVILEGES GRANT USAGE, SELECT ON SEQUENCES TO {RuntimeRole};
+             """);
+        await ExecuteAsDdlRoleAsync(store.Storage.ToDatabaseScript());
     }
 
     /// <summary>Statements run as the DDL role, as an earlier release's migration would have run them.</summary>

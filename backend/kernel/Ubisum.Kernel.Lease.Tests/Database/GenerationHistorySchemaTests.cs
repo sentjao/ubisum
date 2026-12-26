@@ -1,5 +1,6 @@
 using Npgsql;
-using static Ubisum.Kernel.Lease.Tests.Sql;
+using Ubisum.Kernel.Testing;
+using static Ubisum.Kernel.Testing.Sql;
 
 namespace Ubisum.Kernel.Lease.Tests;
 
