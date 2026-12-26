@@ -4,7 +4,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Ubisum.Kernel.Wire;
-using Weasel.Postgresql.Tables;
 
 namespace Ubisum.Kernel.Storage.Tests;
 
@@ -12,31 +11,23 @@ namespace Ubisum.Kernel.Storage.Tests;
 /// The unit of work on PostgreSQL 18 (Kernel spec 5.2, 4.3 step 7): one <c>ExecuteAsync</c> begins, runs the work,
 /// commits once and returns the outcome; real refusals and real conflicts as Marten 9.64.1 throws them.
 /// </summary>
-public sealed class UnitOfWorkExecutorTests(PostgreSqlServer server) : IAsyncLifetime
+public sealed class UnitOfWorkExecutorTests : IClassFixture<WorkDatabase>, IAsyncDisposable
 {
     private static readonly Guid _deviceId = new("3f2a9c1e-7b4d-4e8a-9c21-5d6f0a1b2c3d");
 
     private readonly ListLogger<UnitOfWorkExecutor<IWorkStore>> _log = new();
 
-    private ServiceProvider _provider = null!;
+    private readonly ServiceProvider _provider;
+
+    public UnitOfWorkExecutorTests(WorkDatabase database) =>
+        _provider = new ServiceCollection()
+            .AddSingleton<ILogger<UnitOfWorkExecutor<IWorkStore>>>(_log)
+            .AddCapabilityStore<IWorkStore>(database.Section)
+            .BuildServiceProvider();
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
     private UnitOfWorkExecutor<IWorkStore> Executor => _provider.GetRequiredService<UnitOfWorkExecutor<IWorkStore>>();
-
-    public async ValueTask InitializeAsync()
-    {
-        await server.CreateSharedCapabilityAsync<IWorkStore>(options =>
-        {
-            options.Schema.For<Note>();
-            options.Events.AddEventType<NoteWritten>();
-            options.Storage.ExtendedSchemaObjects.Add(KeysTable());
-        });
-        _provider = new ServiceCollection()
-            .AddSingleton<ILogger<UnitOfWorkExecutor<IWorkStore>>>(_log)
-            .AddCapabilityStore<IWorkStore>(server.Section())
-            .BuildServiceProvider();
-    }
 
     public ValueTask DisposeAsync() => _provider.DisposeAsync();
 
@@ -269,14 +260,6 @@ public sealed class UnitOfWorkExecutorTests(PostgreSqlServer server) : IAsyncLif
             unitOfWork.Append(stream, loadedVersion, [new NoteWritten("the runner's")]);
             return Task.CompletedTask;
         };
-
-    /// <summary>A table of the owner's own, written by SQL: the server's refusal comes as is.</summary>
-    private static Table KeysTable()
-    {
-        var keys = new Table("work_keys");
-        keys.AddColumn<string>("key").AsPrimaryKey();
-        return keys;
-    }
 
     private async Task<Note?> LoadAsync(Guid id)
     {

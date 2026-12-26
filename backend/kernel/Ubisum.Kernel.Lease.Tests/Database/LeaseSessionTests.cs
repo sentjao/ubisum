@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Npgsql;
+using Ubisum.Kernel.Testing;
 
 namespace Ubisum.Kernel.Lease.Tests;
 
