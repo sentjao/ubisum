@@ -1,0 +1,35 @@
+{
+  "version": 2,
+  "dependencies": {
+    "net10.0": {
+      "Google.Protobuf": {
+        "type": "Direct",
+        "requested": "[3.37.1, )",
+        "resolved": "3.37.1",
+        "contentHash": "VqdUbXoLypd3ujQCN4Z06LOlBDMUQT76pLHUhyZDBUdhFRbKUiNljmHyWWUx9MYCLAeenTVoe+mP2jaqnaUsbQ=="
+      },
+      "Ubisum.Kernel.Wire": {
+        "type": "Direct",
+        "requested": "[0.8.20, )",
+        "resolved": "0.8.20",
+        "contentHash": "49Jhq8zkakoVupgBoDRcCuXCa8USWYw6do06rxjqkHeoXdHKPMt5Ls2WlrK9L3PE+cLgTuQ82gzE68K6tGroCg=="
+      },
+      "ubisum.device.protocol": {
+        "type": "Project",
+        "dependencies": {
+          "Google.Protobuf": "[3.37.1, )",
+          "Ubisum.Kernel.Protobuf": "[0.2.1, )"
+        }
+      },
+      "Ubisum.Kernel.Protobuf": {
+        "type": "CentralTransitive",
+        "requested": "[0.2.1, )",
+        "resolved": "0.2.1",
+        "contentHash": "902jBKGp53pRlhHADA3Vsmd6+jc9suJRFBimJuM5Ftp7+c1ADbH86ay66Z+9CaLbwsXrwGChim65S0m90fVfHQ==",
+        "dependencies": {
+          "Google.Protobuf": "3.37.1"
+        }
+      }
+    }
+  }
+}

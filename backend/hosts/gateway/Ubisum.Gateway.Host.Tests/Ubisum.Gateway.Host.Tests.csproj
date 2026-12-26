@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The Gateway's unit tests. xUnit.net v3 on Microsoft Testing Platform: the tests are an executable, run with
+       dotnet run -project Ubisum.Gateway.Host.Tests. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ubisum.Gateway.Host\Ubisum.Gateway.Host.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The Gateway (HLD 4.4): the devices' entrance, which checks a batch, hands it to the Core and answers with a signed
+       reply. A library with pure functions only, until row 1.26 of the plan adds Program.cs. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Google.Protobuf" />
+    <PackageReference Include="Ubisum.Kernel.Wire" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\contracts\device\Ubisum.Device.Protocol\Ubisum.Device.Protocol.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ubisum.Gateway.Host.Tests" />
+  </ItemGroup>
+
+</Project>
