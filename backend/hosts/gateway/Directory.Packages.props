@@ -8,6 +8,8 @@
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The Kernel's architecture rules, referenced by Directory.Build.props (Kernel spec 7.4). -->
+    <PackageVersion Include="Ubisum.Kernel.Analyzers" Version="0.3.2" />
     <!-- A GUID's 16 bytes on the wire (Kernel spec 2.9). -->
     <PackageVersion Include="Ubisum.Kernel.Wire" Version="0.8.20" />
     <!-- The rules of a reply before it is signed (HLD 14.2 rule 8). -->

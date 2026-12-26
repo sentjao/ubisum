@@ -7,6 +7,8 @@
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The Kernel's architecture rules, referenced by Directory.Build.props (Kernel spec 7.4). -->
+    <PackageVersion Include="Ubisum.Kernel.Analyzers" Version="0.3.2" />
     <!-- validate.proto and its classes, the check of the size bounds (Kernel spec 6.9), ForLog() (6.10). -->
     <PackageVersion Include="Ubisum.Kernel.Protobuf" Version="0.2.1" />
     <!-- protobuf's runtime, and protoc for the build only. The same versions as the Kernel's. -->

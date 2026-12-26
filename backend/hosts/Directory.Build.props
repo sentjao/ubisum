@@ -1,4 +1,11 @@
 <Project>
   <!-- The hosts and their capabilities: the backend's common build settings (Kernel spec 1.7). -->
   <Import Project="$(MSBuildThisFileDirectory)..\build\Common.props" />
+
+  <!-- The Kernel's architecture rules (Kernel spec 7.4) check every project here as it builds, the tests included: from
+       the package, never passed on to who references the project (PrivateAssets). Its version is in each version list
+       below this folder: a list that forgets it fails the restore (NU1010), so no project builds unchecked. -->
+  <ItemGroup>
+    <PackageReference Include="Ubisum.Kernel.Analyzers" PrivateAssets="all" />
+  </ItemGroup>
 </Project>

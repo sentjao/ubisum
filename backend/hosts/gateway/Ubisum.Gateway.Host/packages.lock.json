@@ -14,6 +14,12 @@
         "resolved": "3.37.1",
         "contentHash": "VqdUbXoLypd3ujQCN4Z06LOlBDMUQT76pLHUhyZDBUdhFRbKUiNljmHyWWUx9MYCLAeenTVoe+mP2jaqnaUsbQ=="
       },
+      "Ubisum.Kernel.Analyzers": {
+        "type": "Direct",
+        "requested": "[0.3.2, )",
+        "resolved": "0.3.2",
+        "contentHash": "30cPNzyQE/8KYQzQ2QWojpcatJ417M8Xq7EP491CbCmah/DCG8FCp1wqF6bmCMRWod1Qp1PgyJirShL8Oa05Uw=="
+      },
       "Ubisum.Kernel.Protobuf": {
         "type": "Direct",
         "requested": "[0.2.1, )",
