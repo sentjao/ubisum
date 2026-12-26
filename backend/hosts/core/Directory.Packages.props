@@ -1,0 +1,34 @@
+<Project>
+  <!-- The Core's one version list, and its capabilities' (Kernel spec 1.7): no VersionOverride, transitive versions pinned
+       here, a lock file per project. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageVersionOverrideEnabled>false</CentralPackageVersionOverrideEnabled>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The Kernel's architecture rules, referenced by Directory.Build.props (Kernel spec 7.4). -->
+    <PackageVersion Include="Ubisum.Kernel.Analyzers" Version="0.3.3" />
+    <!-- The Kernel, every package that comes into the process, the transitive ones too: the tests' Ubisum.Kernel.Testing
+         would otherwise raise one of them above the version the Core itself runs. -->
+    <PackageVersion Include="Ubisum.Kernel" Version="0.6.5" />
+    <PackageVersion Include="Ubisum.Kernel.Diagnostics" Version="0.4.1" />
+    <PackageVersion Include="Ubisum.Kernel.Edge" Version="0.1.7" />
+    <PackageVersion Include="Ubisum.Kernel.Hosting" Version="0.6.7" />
+    <PackageVersion Include="Ubisum.Kernel.Lease" Version="0.9.8" />
+    <PackageVersion Include="Ubisum.Kernel.Relays" Version="0.1.5" />
+    <PackageVersion Include="Ubisum.Kernel.Runners" Version="0.2.7" />
+    <PackageVersion Include="Ubisum.Kernel.Runners.Orleans" Version="0.2.4" />
+    <PackageVersion Include="Ubisum.Kernel.Storage" Version="0.5.8" />
+    <PackageVersion Include="Ubisum.Kernel.Wire" Version="0.8.21" />
+    <!-- The silo (Kernel spec 5.8). One version for all of Orleans, the Kernel's. -->
+    <PackageVersion Include="Microsoft.Orleans.Server" Version="10.4.2" />
+    <!-- The stack's Npgsql, the version Marten and Weasel are built on (Kernel spec 1.7), to 11 together with them (YouTrack
+         BE-13): a package that asks for a higher one fails the restore (NU1109). -->
+    <PackageVersion Include="Npgsql" Version="9.0.4" />
+    <!-- The tests: PostgreSQL in a container and the architecture rules; the host started from its own Program.cs. -->
+    <PackageVersion Include="Ubisum.Kernel.Testing" Version="0.5.1" />
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
+    <PackageVersion Include="xunit.v3" Version="4.0.3" />
+  </ItemGroup>
+</Project>
