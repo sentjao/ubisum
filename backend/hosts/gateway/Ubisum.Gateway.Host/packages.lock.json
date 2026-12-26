@@ -2,11 +2,26 @@
   "version": 2,
   "dependencies": {
     "net10.0": {
+      "FluentValidation": {
+        "type": "Direct",
+        "requested": "[12.2.0, )",
+        "resolved": "12.2.0",
+        "contentHash": "DR3lFbdnKucaaj1/8zMNOACMz/64igzox1yVZSFVsLxYB5mxAB+wFP1WZ8fjwrZnbU1KA1DoMzHKYKxUfuZ4wQ=="
+      },
       "Google.Protobuf": {
         "type": "Direct",
         "requested": "[3.37.1, )",
         "resolved": "3.37.1",
         "contentHash": "VqdUbXoLypd3ujQCN4Z06LOlBDMUQT76pLHUhyZDBUdhFRbKUiNljmHyWWUx9MYCLAeenTVoe+mP2jaqnaUsbQ=="
+      },
+      "Ubisum.Kernel.Protobuf": {
+        "type": "Direct",
+        "requested": "[0.2.1, )",
+        "resolved": "0.2.1",
+        "contentHash": "902jBKGp53pRlhHADA3Vsmd6+jc9suJRFBimJuM5Ftp7+c1ADbH86ay66Z+9CaLbwsXrwGChim65S0m90fVfHQ==",
+        "dependencies": {
+          "Google.Protobuf": "3.37.1"
+        }
       },
       "Ubisum.Kernel.Wire": {
         "type": "Direct",
@@ -19,15 +34,6 @@
         "dependencies": {
           "Google.Protobuf": "[3.37.1, )",
           "Ubisum.Kernel.Protobuf": "[0.2.1, )"
-        }
-      },
-      "Ubisum.Kernel.Protobuf": {
-        "type": "CentralTransitive",
-        "requested": "[0.2.1, )",
-        "resolved": "0.2.1",
-        "contentHash": "902jBKGp53pRlhHADA3Vsmd6+jc9suJRFBimJuM5Ftp7+c1ADbH86ay66Z+9CaLbwsXrwGChim65S0m90fVfHQ==",
-        "dependencies": {
-          "Google.Protobuf": "3.37.1"
         }
       }
     }
