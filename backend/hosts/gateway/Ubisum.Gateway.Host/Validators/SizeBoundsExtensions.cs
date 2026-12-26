@@ -5,7 +5,7 @@ using Ubisum.Kernel.Protobuf;
 namespace Ubisum.Gateway.Host;
 
 /// <summary>The .proto's size bounds as one FluentValidation rule, never typed again in a validator (HLD 14.2).</summary>
-internal static class SizeBoundsRule
+internal static class SizeBoundsExtensions
 {
     public static void KeepsTheSizeBounds<T>(
         this IRuleBuilderInitial<T, T> message,
@@ -15,5 +15,5 @@ internal static class SizeBoundsRule
             sizes
                 .Validate(value)
                 .ToList()
-                .ForEach(broken => context.AddFailure(broken.Path, broken.Rule)));
+                .ForEach(violation => context.AddFailure(violation.Path, violation.Rule)));
 }

@@ -22,8 +22,8 @@ public class ReplyCheckTests
         ["a deferral"] = new BatchOutcome.Deferred(RetryAfterSeconds: 5),
     };
 
-    private static readonly Dictionary<string, (Action<Reply> Break, BrokenRule Cause)> _brokenCores =
-        new()
+    private static readonly Dictionary<string, (Action<Reply> Break, ReplyViolation Cause)>
+        _brokenCores = new()
         {
             ["no version"] = (reply => reply.ClearV(), new("v", "missing or 0")),
             ["version 0"] = (reply => reply.V = 0, new("v", "missing or 0")),
@@ -48,8 +48,8 @@ public class ReplyCheckTests
             ["a refusal without a reason"] = (RefuseWithoutReason, WrongReason()),
         };
 
-    private static readonly Dictionary<string, (Action<Reply> Break, BrokenRule Cause)> _badFaultAcks =
-        new()
+    private static readonly Dictionary<string, (Action<Reply> Break, ReplyViolation Cause)>
+        _badFaultAcks = new()
         {
             ["no record"] = (reply => reply.FaultAck.ClearRecordId(), NoRecord()),
             ["record 0"] = (reply => reply.FaultAck.RecordId = 0, NoRecord()),
@@ -184,7 +184,7 @@ public class ReplyCheckTests
     private static void AssertSigned(
         ReplyVerdict verdict,
         Reply expected,
-        IReadOnlyList<BrokenRule> leftOut)
+        IReadOnlyList<ReplyViolation> leftOut)
     {
         var sign = Assert.IsType<ReplyVerdict.Sign>(verdict);
         Assert.Equal(expected, sign.Reply);
@@ -233,16 +233,16 @@ public class ReplyCheckTests
         reply.DeferredBatch = 17;
     }
 
-    private static BrokenRule NotOneOutcome() =>
+    private static ReplyViolation NotOneOutcome() =>
         new("ack_batch, refused_batch, deferred_batch", "not exactly one of them");
 
-    private static BrokenRule WrongReason() =>
+    private static ReplyViolation WrongReason() =>
         new("refusal_reason", "without refused_batch, or missing with it");
 
-    private static BrokenRule NoRecord() =>
+    private static ReplyViolation NoRecord() =>
         new("fault_ack.record_id", "missing or 0");
 
-    private static BrokenRule BadServerTime() =>
+    private static ReplyViolation BadServerTime() =>
         new("server_time_unix_s", "missing or before 2026-01-01");
 
     private static ByteString Bytes(int length) =>

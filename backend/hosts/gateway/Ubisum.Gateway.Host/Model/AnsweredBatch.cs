@@ -6,7 +6,9 @@ namespace Ubisum.Gateway.Host;
 /// The batch a reply answers: what every reply repeats, so that the device knows the reply is about this batch of its
 /// own (HLD 6.6, BF-24).
 /// </summary>
-/// <param name="Version">The batch's own <c>v</c>, also when we do not support it (HLD 6.7).</param>
+/// <param name="Version">
+/// The batch's own <c>v</c>, also when we do not support it; our own version when the batch has none (HLD 6.7).
+/// </param>
 /// <param name="DeviceId">
 /// The batch's <c>kid</c>, not the <c>device_id</c> inside it: when the two differ, the real sender must recognise its
 /// refusal (HLD 6.6).
