@@ -19,4 +19,12 @@
     <ProjectReference Include="..\Ubisum.Gateway.Host\Ubisum.Gateway.Host.csproj" />
   </ItemGroup>
 
+  <!-- The contract's files, shared with the firmware: linked, never copied. -->
+  <ItemGroup>
+    <None Include="..\..\..\..\contracts\device\samples\protocol\v1\good\reply\*.payload.bin" LinkBase="GoodReplies"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\contracts\device\samples\protocol\v1\vectors\batch-envelope.json" LinkBase="Vectors"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

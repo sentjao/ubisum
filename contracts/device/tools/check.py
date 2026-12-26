@@ -7,8 +7,8 @@
  3  the size bounds against every release tag fw/*
  4  the descriptor rules
  5  the nanopb options and code = regenerated
- 6  the vectors and invalid samples = regenerated
- 7  the "all set" good samples
+ 6  the vectors, the invalid samples and the signed good replies = regenerated
+ 7  every field of the reply set in at least one good reply
  8  every sample's payload decodes - or fails - as its verdict says
 
 Each failure names the file and the rule.
@@ -50,6 +50,8 @@ FIXED_FOR_EVER = (
 FAULT_ACK_IDS = f"{V1}.FaultAck.fault_ids"
 FAULT_REPORT_ROWS = f"{V1}.FaultReport.rows"
 FAULT_ACK_EXTRA_IDS = 2
+# Set in no good reply yet: the commands come with the backend's command queue (its slice 4).
+NOT_SET_YET = (f"{V1}.Reply.commands",)
 
 
 def check_lint(_schema) -> list[str]:
@@ -138,12 +140,43 @@ def check_samples_regenerated(_schema) -> list[str]:
     return [] if result.returncode == 0 else (result.stdout + result.stderr).strip().splitlines()
 
 
-def check_all_set(_schema) -> list[str]:
-    good = paths.SAMPLES / "good"
-    if not good.exists() or not any(good.rglob("*.bin")):
-        print("    (no good samples yet: they come with the writers)")
-        return []
-    return ["good samples exist: check 7 is to be written with them"]
+def check_all_set(schema) -> list[str]:
+    """Every field of the reply, those of its inner messages too, is set in at least one good reply."""
+    if any((paths.SAMPLES / "good" / "batch").glob("*.bin")):
+        return ["good batches exist: their half of check 7 is to be written with them"]
+    print("    (no good batches yet: they come with the device's batch writer)")
+    reply_class = schema.message_class(f"{V1}.Reply")
+    already_set = set()
+    for payload_file in sorted((paths.SAMPLES / "good" / "reply").glob("*.payload.bin")):
+        already_set |= _set_fields(reply_class.FromString(payload_file.read_bytes()))
+    problems = [f"{path}: set in no good reply"
+                for path in _all_fields(reply_class.DESCRIPTOR) if path not in already_set]
+    problems += [f"{path}: set in a good reply now - take it off NOT_SET_YET"
+                 for path in NOT_SET_YET if path in already_set]
+    return problems
+
+
+def _all_fields(message_type) -> list[str]:
+    """The full names of a message's fields and of its inner messages', without those not set yet."""
+    names = []
+    for field in message_type.fields:
+        if field.full_name in NOT_SET_YET:
+            continue
+        names.append(field.full_name)
+        if field.message_type is not None:
+            names += _all_fields(field.message_type)
+    return names
+
+
+def _set_fields(message) -> set[str]:
+    """The full names of the fields set in a message and in its inner messages."""
+    names = set()
+    for field, value in message.ListFields():
+        names.add(field.full_name)
+        if field.message_type is not None:
+            for inner in value if field.is_repeated else [value]:
+                names |= _set_fields(inner)
+    return names
 
 
 def check_payload_decode(schema) -> list[str]:

@@ -21,7 +21,8 @@ The protocol between the device and the cloud: one buf module, owned by both sid
 | `../../firmware/components/protocol/generated/` | nanopb's C code for the device | `tools/gen_nanopb.py` |
 | `samples/protocol/v1/keys/` | The two test key pairs - no secret, for tests only; kids `7e57c10d-…` (cloud) and `7e57de71-…` (device) | `python -m samplegen --new-test-keys`, once |
 | `samples/protocol/v1/vectors/` | The test vectors: a kid's byte order, RFC 6979 A.2.5, one batch and its reply with every value of the envelope | `python -m samplegen` |
-| `samples/protocol/v1/good/` | The real writers' messages: our batch writer's batches; the backend's reply payloads (`*.payload.bin`), signed by the generator | the writers' tests |
+| `samples/protocol/v1/good/reply/` | The backend's replies, all to the vector's batch 17: the payload (`<name>.payload.bin`), and the whole message signed with the test cloud key (`<name>.bin`, `<name>.txt`) | the payload by the backend's reply writer (`ReplySamplesTests`); the signed message by `python -m samplegen` |
+| `samples/protocol/v1/good/batch/` | The device's batches - none yet | the device's batch writer's test |
 | `samples/protocol/v1/invalid/` | One sample per invalid case: `.bin`, `.txt`, `.verdict.json` | `python -m samplegen`, from the case methods in `tools/samplegen/cases.py` |
 | `tools/` | The generator, the checks, the nanopb generation, the image check | hand |
 
@@ -46,8 +47,9 @@ From `contracts\device`, with `tools\.venv\Scripts\python` (`python` below):
 |---|---|
 | `python tools\check.py` | All contract checks - **first in the commit order** |
 | `python tools\gen_nanopb.py` | Regenerates the nanopb options and code after a `.proto` change |
-| `cd tools` then `python -m samplegen` | Regenerates the vectors and the invalid samples |
-| `python tools	est_server.py [--tls <folder>] [--port N]` | A TEST stand-in for the batch endpoint on 127.0.0.1, for the firmware's host device (K-119, FW-55): verifies, prints, acknowledges; with `--tls`, HTTPS as the Gateway's for the modem, a throw-away root written to `<folder>/test-tls-root.der` |
+| `cd tools` then `python -m samplegen` | Regenerates the vectors and the invalid samples, signs the good replies |
+| `dotnet run --project Ubisum.Gateway.Host.Tests -- -explicit only`, from `backend\hosts\gateway` | Writes the payload of a new good reply (a new line in `ReplySamplesTests.cs`), never over an existing file; then `python -m samplegen` signs it |
+| `python tools\test_server.py [--tls <folder>] [--port N]` | A TEST stand-in for the batch endpoint on 127.0.0.1, for the firmware's host device (K-119, FW-55): verifies, prints, acknowledges; with `--tls`, HTTPS as the Gateway's for the modem, a throw-away root written to `<folder>/test-tls-root.der` |
 | `python tools\check_image.py ..\..\firmware\build\ubisum.bin` | No test or example key in the firmware image - after every `idf.py build` |
 | `buf dep update` | Writes `buf.lock` (protovalidate) - once, and to upgrade it |
 
