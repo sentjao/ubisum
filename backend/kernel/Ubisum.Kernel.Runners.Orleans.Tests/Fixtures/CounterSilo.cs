@@ -3,9 +3,7 @@ using Marten;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Npgsql;
 using Orleans.Serialization;
-using Testcontainers.PostgreSql;
 using Ubisum.Kernel.Storage;
 using Ubisum.Kernel.Testing;
 using Ubisum.Kernel.Wire;
@@ -13,14 +11,12 @@ using Ubisum.Kernel.Wire;
 namespace Ubisum.Kernel.Runners.Orleans.Tests;
 
 /// <summary>
-/// One silo in memory over one PostgreSQL 18 (Testcontainers) for all the tests of a class; they keep apart by their own
-/// counters. The runtime role owns the database - enough to make the store's tables, as in the runner steps' tests.
+/// One silo in memory over one capability's database, on a PostgreSQL 18 of its own (<see cref="PostgreSqlServer"/>),
+/// for all the tests of a class; they keep apart by their own counters.
 /// </summary>
 public sealed class CounterSilo : IAsyncLifetime
 {
-    private const string _password = "grains-test";
-
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18").Build();
+    private readonly PostgreSqlServer _server = new();
 
     private IHost? _host;
 
@@ -28,12 +24,11 @@ public sealed class CounterSilo : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        await _container.StartAsync(TestContext.Current.CancellationToken);
-        await ExecuteAsync($"CREATE ROLE id_counter_one LOGIN PASSWORD '{_password}'");
-        await ExecuteAsync("CREATE DATABASE ubisum_counter_one OWNER id_counter_one");
+        await _server.InitializeAsync();
+        var database = await _server.CreateCapabilityAsync("counter-one");
         _host = LocalSilo.Build(Register);
-        await Services.GetRequiredService<ICounterStore>()
-            .Storage.ApplyAllConfiguredChangesToDatabaseAsync(JasperFx.AutoCreate.CreateOrUpdate);
+        await database.CreateTablesAsync(Services.GetRequiredService<ICounterStore>());
+        await GuaranteeTests<ICounterStore>.AddCommitFaultAsync(database);
         await _host.StartAsync(TestContext.Current.CancellationToken);
     }
 
@@ -45,7 +40,7 @@ public sealed class CounterSilo : IAsyncLifetime
             _host.Dispose();
         }
 
-        await _container.DisposeAsync();
+        await _server.DisposeAsync();
     }
 
     private void Register(IServiceCollection services)
@@ -65,21 +60,11 @@ public sealed class CounterSilo : IAsyncLifetime
         new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Database:Server"] = _container.Hostname,
-                ["Database:Port"] = _container.GetMappedPublicPort(PostgreSqlBuilder.PostgreSqlPort)
-                    .ToString(CultureInfo.InvariantCulture),
+                ["Database:Server"] = _server.Host,
+                ["Database:Port"] = _server.Port.ToString(CultureInfo.InvariantCulture),
                 ["Database:Authentication"] = "Password",
-                ["Database:Password"] = _password,
+                ["Database:Password"] = PostgreSqlServer.Password,
             })
             .Build()
             .GetSection("Database");
-
-    private async Task ExecuteAsync(string sql)
-    {
-        await using var connection = new NpgsqlConnection(
-            new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Pooling = false }.ConnectionString);
-        await connection.OpenAsync(TestContext.Current.CancellationToken);
-        await using var command = new NpgsqlCommand(sql, connection);
-        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
-    }
 }

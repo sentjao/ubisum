@@ -2,8 +2,9 @@
 
   <!-- How a grain call travels (Kernel spec 2.8 path 2): over bytes, with Orleans' serializer alone, and one call through
        a real silo; and the guarantee kit of Ubisum.Kernel.Testing (4.4) against a real grain, on a silo in memory and
-       PostgreSQL 18 in a container (Testcontainers; Docker must run). xUnit.net v3 on Microsoft Testing Platform: the tests are an executable, run with
-       dotnet run -project Ubisum.Kernel.Runners.Orleans.Tests. Samples/ holds the binary samples, never edited (1.4). -->
+       PostgreSQL 18 in a container (the kit's too; Docker must run). xUnit.net v3 on Microsoft Testing Platform: the
+       tests are an executable, run with dotnet run -project Ubisum.Kernel.Runners.Orleans.Tests. Samples/ holds the
+       binary samples, never edited (1.4). -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
@@ -17,7 +18,6 @@
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
     <PackageReference Include="Microsoft.Orleans.Server" />
-    <PackageReference Include="Testcontainers.PostgreSql" />
   </ItemGroup>
 
   <ItemGroup>
