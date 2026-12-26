@@ -56,6 +56,16 @@ FetchContent_Declare(
 set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
+# nlohmann/json reads the contract samples' verdicts, in the PC tests only;
+# never in the firmware.
+FetchContent_Declare(
+    nlohmann_json
+    URL      https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+    URL_HASH SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa
+    SYSTEM   # Its headers do not carry our warning flags into our files (GCC 15 deprecates is_trivial).
+)
+FetchContent_MakeAvailable(nlohmann_json)
+
 # Mbed TLS for the PC: the same release as the one ESP-IDF v6.1 compiles into
 # the firmware (Mbed TLS 4.1.0, with its TF-PSA-Crypto 1.1.0), so the host
 # tests run the board's crypto code, and the host device (FW-55, K-123) gets
@@ -266,6 +276,7 @@ add_executable(ubisum_tests
     tests/protocoltests/test_envelopereader.cpp
     tests/protocoltests/test_versionreader.cpp
     tests/protocoltests/test_replyreader.cpp
+    tests/protocoltests/test_invalidreplies.cpp
     tests/protocoltests/test_replyfaultcounter.cpp
     tests/protocoltests/test_replycommands.cpp
     tests/protocoltests/test_replyapplier.cpp
@@ -276,7 +287,7 @@ add_executable(ubisum_tests
 target_include_directories(ubisum_tests PRIVATE fakes tests/unittests)
 # White-box tests of the dispatch (test_dispatch.cpp) see the core's private headers.
 target_include_directories(ubisum_tests PRIVATE ${CORE_DIR}/src)
-target_link_libraries(ubisum_tests PRIVATE core platform_mappers platform_nvs platform_keys protocol GTest::gtest_main Threads::Threads)
+target_link_libraries(ubisum_tests PRIVATE core platform_mappers platform_nvs platform_keys protocol GTest::gtest_main nlohmann_json::nlohmann_json Threads::Threads)
 target_compile_options(ubisum_tests PRIVATE ${UBISUM_WARNINGS})
 # The contract's samples: the protocol's tests read the vectors and the test keys from there.
 target_compile_definitions(ubisum_tests PRIVATE
