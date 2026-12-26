@@ -10,7 +10,9 @@
   <ItemGroup>
     <!-- A GUID's 16 bytes on the wire (Kernel spec 2.9). -->
     <PackageVersion Include="Ubisum.Kernel.Wire" Version="0.8.20" />
-    <!-- Comes with the protocol's classes. -->
+    <!-- The rules of a reply before it is signed (HLD 14.2 rule 8). -->
+    <PackageVersion Include="FluentValidation" Version="12.2.0" />
+    <!-- Comes with the protocol's classes too; its ProtoSizeValidator checks a reply's sizes (Kernel spec 6.9). -->
     <PackageVersion Include="Ubisum.Kernel.Protobuf" Version="0.2.1" />
     <PackageVersion Include="Google.Protobuf" Version="3.37.1" />
     <PackageVersion Include="xunit.v3" Version="4.0.3" />

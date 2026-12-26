@@ -139,10 +139,18 @@
       "ubisum.gateway.host": {
         "type": "Project",
         "dependencies": {
+          "FluentValidation": "[12.2.0, )",
           "Google.Protobuf": "[3.37.1, )",
           "Ubisum.Device.Protocol": "[1.0.0, )",
+          "Ubisum.Kernel.Protobuf": "[0.2.1, )",
           "Ubisum.Kernel.Wire": "[0.8.20, )"
         }
+      },
+      "FluentValidation": {
+        "type": "CentralTransitive",
+        "requested": "[12.2.0, )",
+        "resolved": "12.2.0",
+        "contentHash": "DR3lFbdnKucaaj1/8zMNOACMz/64igzox1yVZSFVsLxYB5mxAB+wFP1WZ8fjwrZnbU1KA1DoMzHKYKxUfuZ4wQ=="
       },
       "Google.Protobuf": {
         "type": "CentralTransitive",
