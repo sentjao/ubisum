@@ -32,6 +32,29 @@ public sealed class CapabilityHostingExtensionsTests
     }
 
     [Fact]
+    public async Task A_table_the_capability_declares_gets_its_writer()
+    {
+        var builder = BuilderWith(DatabaseSection("visits"));
+
+        builder.AddCapability<Visits>();
+
+        await using var provider = builder.Services.BuildServiceProvider();
+        Assert.NotNull(provider.GetService<ITableWriter<VisitRow>>());
+    }
+
+    [Fact]
+    public void A_table_that_cannot_be_declared_is_refused_and_adds_nothing()
+    {
+        var builder = BuilderWith(DatabaseSection("keyless"));
+        var registrations = builder.Services.Count;
+
+        var refused = Assert.Throws<ArgumentException>(() => builder.AddCapability<Keyless>());
+
+        Assert.StartsWith("The table visits has no KeyColumn", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(registrations, builder.Services.Count);
+    }
+
+    [Fact]
     public async Task The_host_lists_its_capabilities()
     {
         var builder = BuilderWith([.. DatabaseSection("device_connectivity"), .. DatabaseSection("incident")]);

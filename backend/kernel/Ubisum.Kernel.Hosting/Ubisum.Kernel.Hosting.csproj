@@ -7,8 +7,8 @@
        type, and Polly.Core for step 0's retry; 0.5 (1.13) each capability's gate, opened at the admission and closed at
        the stop; 0.6 (1.15) the platform's probes, /ready and /alive (10.4), so ASP.NET Core's shared framework, which
        also holds Microsoft.Extensions.Hosting.Abstractions (NU1510 refuses a reference to it). The probes' paths are in
-       Diagnostics, whose request telemetry leaves them out (1.23b). Npgsql, Azure.Core, Marten and Weasel come through
-       Storage. -->
+       Diagnostics, whose request telemetry leaves them out (1.23b); 0.7 (1.10b) a capability's tables, declared in its
+       Storage(StorageMap). Npgsql, Azure.Core, Marten and Weasel come through Storage. -->
   <PropertyGroup>
     <Description>The Kernel's hosting: a capability's class, Capability&lt;TStore&gt;, the host's AddCapability and its leases.</Description>
   </PropertyGroup>

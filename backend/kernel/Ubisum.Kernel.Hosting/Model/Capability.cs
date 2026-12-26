@@ -9,8 +9,8 @@ namespace Ubisum.Kernel.Hosting;
 /// <summary>
 /// The one point where a capability joins a host (Kernel spec 1.9): the common base of every capability, which derives
 /// from <see cref="Capability{TStore}"/> only. A host finds its capabilities as <c>IEnumerable&lt;Capability&gt;</c>.
-/// Its members come one by one, each with the first code that uses it (the author, 19.12): the first version holds only
-/// the capability's name and its store.
+/// Its members come one by one, each with the first code that uses it (the author, 19.12): so far the capability's name,
+/// its store and what it keeps there.
 /// </summary>
 public abstract class Capability
 {
@@ -41,7 +41,13 @@ public abstract class Capability
 /// <summary>
 /// A capability, generic over its store's marker (Kernel spec 1.9, 5.6 item 1; the author, 19.12):
 /// <code>
-/// public sealed class Incident : Capability&lt;IIncidentStore&gt; { }
+/// public sealed class Incident : Capability&lt;IIncidentStore&gt;
+/// {
+///     protected override void Storage(StorageMap map) =>
+///         map.Table&lt;IncidentListRow&gt;("incident_list", t => t
+///             .KeyColumn("incident_id", row => row.IncidentId)
+///             .Column("opened_at", row => row.OpenedAt));
+/// }
 /// </code>
 /// Each capability has exactly one database (HLD 9.1), so exactly one store, named once, in the class's declaration,
 /// and checked by the compiler. Its name is the marker's, written once, in the marker.
@@ -53,9 +59,16 @@ public abstract class Capability<TStore> : Capability
     /// <summary>The marker's name (<see cref="ICapabilityStore.Capability"/>), never overridden.</summary>
     public sealed override string Name => TStore.Capability;
 
+    /// <summary>
+    /// Declares what the capability keeps in its database (Kernel spec 5.4): today its tables. Called once, as the host
+    /// adds the capability. Abstract, so no capability forgets it: one that keeps nothing of its own has an empty body.
+    /// </summary>
+    /// <param name="map">The map to fill; it is read right after and never kept.</param>
+    protected abstract void Storage(StorageMap map);
+
     /// <summary>Known here without reflection: the class names <typeparamref name="TStore"/>.</summary>
     internal sealed override void AddStore(IServiceCollection services, IConfigurationSection database) =>
-        services.AddCapabilityStore<TStore>(database);
+        services.AddCapabilityStore<TStore>(database, Storage);
 
     internal sealed override CapabilityAdmission AddAdmission(IServiceCollection services)
     {

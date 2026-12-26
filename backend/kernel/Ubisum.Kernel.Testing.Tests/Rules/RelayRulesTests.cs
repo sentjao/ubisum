@@ -17,7 +17,11 @@ public sealed class RelayRulesTests
     private const string _doors =
         """
         public interface IDoorsStore : ICapabilityStore { static string ICapabilityStore.Capability => "doors"; }
-        public sealed class Doors : GrainCapability<IDoorsStore> { protected override void MapRelays(RelayMap relays) { } }
+        public sealed class Doors : GrainCapability<IDoorsStore>
+        {
+            protected override void Storage(StorageMap map) { }
+            protected override void MapRelays(RelayMap relays) { }
+        }
         """;
 
     [Fact]

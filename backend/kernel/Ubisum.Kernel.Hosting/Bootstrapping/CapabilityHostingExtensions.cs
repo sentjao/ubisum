@@ -17,7 +17,7 @@ public static class CapabilityHostingExtensions
 {
     /// <summary>
     /// Makes the capability, which only declares, and registers its store from its database section
-    /// (<c>Capabilities:&lt;key&gt;:Database</c>), itself as a singleton <see cref="Capability"/>, its gate as
+    /// (<c>Capabilities:&lt;key&gt;:Database</c>) and its storage map (5.4), itself as a singleton <see cref="Capability"/>, its gate as
     /// <see cref="ICapabilityAdmission{TStore}"/> (1.13), and its lease, start's migration and post-lease steps — the DDL
     /// identity's credential from the section's <c>Ddl</c> (1.12b, the author, 20.12); its steps found by its type
     /// (1.12c). The first capability also registers the host's one lease service, reads the process's generation from the
@@ -27,7 +27,8 @@ public static class CapabilityHostingExtensions
     /// <see cref="InvalidOperationException"/>; a generation that cannot be read by
     /// <see cref="InvalidGenerationSettingsException"/>, naming the key; a section that cannot be used and a name that
     /// is not a capability's, by Storage, with the section's path; a <c>Ddl</c> sub-section that cannot be used by
-    /// Storage's <see cref="InvalidDatabaseSettingsException"/>, naming its key.
+    /// Storage's <see cref="InvalidDatabaseSettingsException"/>, naming its key; a table that cannot be declared by the
+    /// storage map's <see cref="ArgumentException"/>, naming the table.
     /// </summary>
     /// <typeparam name="TCapability">The capability: <c>Incident</c>.</typeparam>
     /// <param name="builder">The host's builder: <c>HostApplicationBuilder</c> or <c>WebApplicationBuilder</c>.</param>
