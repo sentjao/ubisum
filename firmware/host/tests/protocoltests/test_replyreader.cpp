@@ -127,6 +127,50 @@ TEST_F(ReplyReaderTest, ReadsTheVector) {
     EXPECT_FALSE(reply->faultAckInvalid());
 }
 
+// The backend's good replies, made by its real writer and signed with the
+// test cloud key; every one answers the committed batch.
+TEST_F(ReplyReaderTest, TheBackendsAcknowledgements) {
+    message_ = readSampleBytes("good/reply/ack-plain.bin");
+    auto reply = reader_.read(message_, sent_);
+    ASSERT_TRUE(reply);
+    EXPECT_EQ(reply->kind, ReplyKind::Acknowledgement);
+    EXPECT_EQ(reply->serverTimeUnixS, kTime);
+    EXPECT_EQ(reply->faultAckState, FaultAckDecoder::State::Absent);
+    EXPECT_TRUE(reply->commands.empty());
+
+    message_ = readSampleBytes("good/reply/ack-fault-ack.bin");
+    reply = reader_.read(message_, sent_);
+    ASSERT_TRUE(reply);
+    EXPECT_EQ(reply->kind, ReplyKind::Acknowledgement);
+    EXPECT_EQ(reply->serverTimeUnixS, kTime);
+    ASSERT_EQ(reply->faultAckState, FaultAckDecoder::State::Sound);
+    ASSERT_NE(reply->faultAck, nullptr);
+    EXPECT_EQ(reply->faultAck->record_id, 2u);
+    ASSERT_EQ(reply->faultAck->fault_ids_count, 3u);
+    EXPECT_EQ(reply->faultAck->fault_ids[0], 1u);
+    EXPECT_EQ(reply->faultAck->fault_ids[1], 2u);
+    EXPECT_EQ(reply->faultAck->fault_ids[2], 130u);
+    EXPECT_TRUE(reply->commands.empty());
+}
+
+TEST_F(ReplyReaderTest, TheBackendsRefusals) {
+    const std::vector<std::pair<std::string, ubisum_device_protocol_v1_BatchRefusalReason>> samples = {
+        {"refused-unknown-device", ubisum_device_protocol_v1_BatchRefusalReason_BATCH_REFUSAL_REASON_UNKNOWN_DEVICE},
+        {"refused-bad-signature",  ubisum_device_protocol_v1_BatchRefusalReason_BATCH_REFUSAL_REASON_BAD_SIGNATURE},
+        {"refused-server-fault",   ubisum_device_protocol_v1_BatchRefusalReason_BATCH_REFUSAL_REASON_SERVER_FAULT},
+    };
+    for (const auto& [name, reason] : samples)
+    {
+        SCOPED_TRACE(name);
+        message_ = readSampleBytes("good/reply/" + name + ".bin");
+        const auto reply = reader_.read(message_, sent_);
+        ASSERT_TRUE(reply);
+        EXPECT_EQ(reply->kind, ReplyKind::Refusal);
+        EXPECT_EQ(reply->refusalReason, reason);
+        EXPECT_EQ(reply->serverTimeUnixS, kTime);
+    }
+}
+
 // Class 1: the envelope fails; nothing of the payload is read, no counter reason.
 TEST_F(ReplyReaderTest, AnEnvelopeFaultIsClassOne) {
     Bytes message = readSampleBytes("vectors/reply-envelope.bin");
@@ -276,6 +320,11 @@ TEST_F(ReplyReaderTest, ADeferralIsAnInvalidHeader) {
     expectRefused(concat({binding(), uintField(kDeferred, kBatchId), time}), ReplyClass::BreaksContract, kInvalidHeader);
     expectRefused(concat({ackHeader(), uintField(kDeferred, kBatchId)}), ReplyClass::BreaksContract, kInvalidHeader);
     expectRefused(concat({refusalHeader(), uintField(kDeferred, kBatchId)}), ReplyClass::BreaksContract, kInvalidHeader);
+    // The backend's deferral too, until the firmware reads deferrals.
+    message_ = readSampleBytes("good/reply/deferred-plain.bin");
+    const auto deferral = reader_.read(message_, sent_);
+    ASSERT_FALSE(deferral);
+    EXPECT_EQ(deferral.error().reason, kInvalidHeader);
     // retry_after_s alone is ignored.
     EXPECT_EQ(expectSound(concat({ackHeader(), uintField(kRetryAfter, 5)})).kind, ReplyKind::Acknowledgement);
 }
