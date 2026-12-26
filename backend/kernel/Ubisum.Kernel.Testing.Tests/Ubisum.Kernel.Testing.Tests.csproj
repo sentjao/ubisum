@@ -21,6 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Ubisum.Kernel.Testing\Ubisum.Kernel.Testing.csproj" />
     <ProjectReference Include="..\Ubisum.Kernel.Relays\Ubisum.Kernel.Relays.csproj" />
+    <ProjectReference Include="..\Ubisum.Kernel.Runners.Orleans\Ubisum.Kernel.Runners.Orleans.csproj" />
   </ItemGroup>
 
 </Project>
