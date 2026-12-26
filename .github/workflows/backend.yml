@@ -1,0 +1,56 @@
+# The hosts and their capabilities (Kernel spec 1.7), on every pull request that changes them, the Contracts or the build
+# settings. Also on the device contract: a change of the .proto that breaks the Gateway is red here, and
+# device-contract.yml checks the contract itself. One job per host. The same commands as by hand.
+name: backend
+
+on:
+  pull_request:
+    paths:
+      - 'backend/hosts/**'
+      - 'backend/contracts/**'
+      - 'backend/build/**'
+      - 'backend/.editorconfig'
+      - 'contracts/device/**'
+      - '.github/workflows/backend.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gateway:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read            # Ubisum.Kernel.* from our feed
+    defaults:
+      run:
+        working-directory: backend/hosts/gateway
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      # Each project is restored with the nuget.config nearest to it, and the protocol's project has its own.
+      - name: The feed's credentials (the run's token, in the runner's copies of nuget.config only)
+        run: |
+          for config in nuget.config ../../contracts/device/nuget.config; do
+            dotnet nuget update source github --configfile "$config" \
+              --username "${{ github.actor }}" --password "${{ secrets.GITHUB_TOKEN }}" --store-password-in-clear-text
+          done
+
+      - name: Restore (locked mode)
+        run: dotnet restore Ubisum.Gateway.Host.Tests --locked-mode
+
+      - name: Build (warnings as errors)
+        run: dotnet build Ubisum.Gateway.Host.Tests --no-restore -c Release
+
+      - name: Unit tests
+        run: dotnet run --no-build -c Release --project Ubisum.Gateway.Host.Tests
