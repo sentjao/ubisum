@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Configuration.Memory;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,7 +11,7 @@ namespace Ubisum.Kernel.Diagnostics;
 
 /// <summary>
 /// OpenTelemetry's registration for a host (Kernel spec 8): a package's registration method, 1.7's composition-root
-/// exception. The host adds its libraries' instrumentation itself (ASP.NET Core, HttpClient, Orleans, Wolverine).
+/// exception. The host adds its other libraries' instrumentation itself (HttpClient, Orleans, Wolverine).
 /// </summary>
 public static class KernelTelemetryExtensions
 {
@@ -29,8 +30,9 @@ public static class KernelTelemetryExtensions
     };
 
     /// <summary>
-    /// Tracing with the Kernel's source, logs through OpenTelemetry without scopes (8.2 item 4), the default levels, and
-    /// the OTLP exporter when <see cref="OtlpEndpointSetting"/> is set.
+    /// Tracing with the Kernel's source and ASP.NET Core's incoming requests, the platform's probes left out (10.4
+    /// item 7); logs through OpenTelemetry without scopes (8.2 item 4), the default levels, and the OTLP exporter when
+    /// <see cref="OtlpEndpointSetting"/> is set.
     /// </summary>
     public static TBuilder AddKernelTelemetry<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
     {
@@ -45,11 +47,20 @@ public static class KernelTelemetryExtensions
         });
 
         var telemetry = builder.Services.AddOpenTelemetry()
-            .WithTracing(tracing => tracing.AddSource(KernelTelemetry.SourceName));
+            .WithTracing(tracing => tracing
+                .AddSource(KernelTelemetry.SourceName)
+                .AddAspNetCoreInstrumentation(requests => requests.Filter = IsRecorded));
 
         if (!string.IsNullOrWhiteSpace(builder.Configuration[OtlpEndpointSetting]))
             telemetry.UseOtlpExporter();
 
         return builder;
     }
+
+    /// <summary>
+    /// Every request but the probes: 6–12 a minute from each replica would be noise and cost (10.4 item 7). The path is
+    /// compared as routing compares it, without case.
+    /// </summary>
+    private static bool IsRecorded(HttpContext context) =>
+        context.Request.Path != ProbePaths.Ready && context.Request.Path != ProbePaths.Alive;
 }

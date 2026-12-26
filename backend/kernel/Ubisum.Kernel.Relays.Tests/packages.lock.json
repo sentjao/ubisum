@@ -574,6 +574,7 @@
         "dependencies": {
           "OpenTelemetry.Exporter.OpenTelemetryProtocol": "[1.22.0, )",
           "OpenTelemetry.Extensions.Hosting": "[1.22.0, )",
+          "OpenTelemetry.Instrumentation.AspNetCore": "[1.22.0, )",
           "Ubisum.Kernel": "[1.0.0, )"
         }
       },
@@ -588,6 +589,7 @@
         "dependencies": {
           "Microsoft.Extensions.Diagnostics.HealthChecks.Common": "[10.11.1, )",
           "Polly.Core": "[8.9.1, )",
+          "Ubisum.Kernel.Diagnostics": "[1.0.0, )",
           "Ubisum.Kernel.Storage": "[1.0.0, )"
         }
       },
@@ -726,6 +728,15 @@
         "contentHash": "carHs4AXV6LbGN0R72tV3nEuwGCg5E4oxfPLbroijAF2CXq2+aXnmJG85/9sV78s3vW+Dc3x85zdwlQbJ9TWXg==",
         "dependencies": {
           "OpenTelemetry": "1.22.0"
+        }
+      },
+      "OpenTelemetry.Instrumentation.AspNetCore": {
+        "type": "CentralTransitive",
+        "requested": "[1.22.0, )",
+        "resolved": "1.22.0",
+        "contentHash": "iQNbF/bs5Ra6ty8w+D5IZ6yaSIErt/pNxTbHVBTH9vX1ba7TYCZ5FdHbYtG50XH5DFad3PRQe/VSFiZ3Us0zpg==",
+        "dependencies": {
+          "OpenTelemetry.Api.ProviderBuilderExtensions": "[1.22.0, 2.0.0)"
         }
       },
       "Polly.Core": {
