@@ -1,0 +1,20 @@
+{
+  "device": {
+    "clock_set": false,
+    "cls": 0,
+    "commands": [],
+    "counter_reason": "SERVER_TIME_INVALID",
+    "counts_toward_backup": false,
+    "items_deleted": false,
+    "l_moves": false
+  },
+  "payload_decode": "ok",
+  "server": {
+    "details": {},
+    "field": null,
+    "item_seq": null,
+    "pre_sign_check": "leave_out",
+    "reason": null,
+    "verdict": null
+  }
+}

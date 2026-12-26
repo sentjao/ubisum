@@ -1,0 +1,45 @@
+18([h'a2012604507e57c10d000040008000000000000001', {}, h'080112107e57de71ce00400080000000000000011a10eb4f139992cc6ea6d003cfbbd827b7722011389ab1dbd7064227080212230102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20212223', h'240dbf8168611b251b341db426ac8ee15236d1c98863a26e4625ea8667d573e376cd0a1beeb92ab7e8bce94909f9d038d9ae698ca292683038e505626d8e2b73'])
+
+v: 1
+device_id: "~W\336q\316\000@\000\200\000\000\000\000\000\000\001"
+batch_digest: "\353O\023\231\222\314n\246\320\003\317\273\330\'\267r"
+ack_batch: 17
+server_time_unix_s: 1794562202
+fault_ack {
+  record_id: 2
+  fault_ids: 1
+  fault_ids: 2
+  fault_ids: 3
+  fault_ids: 4
+  fault_ids: 5
+  fault_ids: 6
+  fault_ids: 7
+  fault_ids: 8
+  fault_ids: 9
+  fault_ids: 10
+  fault_ids: 11
+  fault_ids: 12
+  fault_ids: 13
+  fault_ids: 14
+  fault_ids: 15
+  fault_ids: 16
+  fault_ids: 17
+  fault_ids: 18
+  fault_ids: 19
+  fault_ids: 20
+  fault_ids: 21
+  fault_ids: 22
+  fault_ids: 23
+  fault_ids: 24
+  fault_ids: 25
+  fault_ids: 26
+  fault_ids: 27
+  fault_ids: 28
+  fault_ids: 29
+  fault_ids: 30
+  fault_ids: 31
+  fault_ids: 32
+  fault_ids: 33
+  fault_ids: 34
+  fault_ids: 35
+}
