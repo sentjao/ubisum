@@ -131,8 +131,9 @@ public abstract class GuaranteeTests<TStore>
     {
         var counter = Guid.NewGuid();
         var input = Command(10);
+        var faulty = input with { ReceivedAt = _faultyReceipt };
 
-        await Assert.ThrowsAnyAsync<Exception>(() => CommandAsync(counter, input with { ReceivedAt = _faultyReceipt }));
+        await Assert.ThrowsAnyAsync<Exception>(() => CommandAsync(counter, faulty));
 
         Assert.Empty(await MovesAsync(counter));
         Assert.Null(await Outside.ProcessedAsync(input, Cancellation));
