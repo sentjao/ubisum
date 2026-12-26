@@ -1,6 +1,9 @@
 <Solution>
   <Project Path="contracts/device/Ubisum.Device.Protocol.Tests/Ubisum.Device.Protocol.Tests.csproj" />
   <Project Path="contracts/device/Ubisum.Device.Protocol/Ubisum.Device.Protocol.csproj" />
+  <Project Path="hosts/core/capabilities/device-connectivity/Ubisum.DeviceConnectivity.Infrastructure/Ubisum.DeviceConnectivity.Infrastructure.csproj" />
+  <Project Path="hosts/core/Ubisum.Core.Host.Tests/Ubisum.Core.Host.Tests.csproj" />
+  <Project Path="hosts/core/Ubisum.Core.Host/Ubisum.Core.Host.csproj" />
   <Project Path="hosts/gateway/Ubisum.Gateway.Host.Tests/Ubisum.Gateway.Host.Tests.csproj" />
   <Project Path="hosts/gateway/Ubisum.Gateway.Host/Ubisum.Gateway.Host.csproj" />
 </Solution>

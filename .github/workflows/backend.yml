@@ -50,6 +50,37 @@ jobs:
       - name: The planted violation is refused
         run: bash build/planted-violation.tests.sh
 
+  core:
+    # Its own Program.cs started on a real PostgreSQL 18, in the runner's Docker.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read            # Ubisum.Kernel.* from our feed
+    defaults:
+      run:
+        working-directory: backend/hosts/core
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: The feed's credentials (the run's token, in the runner's copy of nuget.config only)
+        run: >
+          dotnet nuget update source github --configfile nuget.config
+          --username "${{ github.actor }}" --password "${{ secrets.GITHUB_TOKEN }}" --store-password-in-clear-text
+
+      - name: Restore (locked mode)
+        run: dotnet restore Ubisum.Core.Host.Tests --locked-mode
+
+      - name: Build (warnings as errors)
+        run: dotnet build Ubisum.Core.Host.Tests --no-restore -c Release
+
+      - name: Tests (PostgreSQL in a container)
+        run: dotnet run --no-build -c Release --project Ubisum.Core.Host.Tests
+
   gateway:
     runs-on: ubuntu-latest
     timeout-minutes: 10
