@@ -1,0 +1,18 @@
+<Project>
+  <!-- The Gateway's one version list (Kernel spec 1.7): no VersionOverride, transitive versions pinned here, a lock file
+       per project. Ubisum.Kernel.Protobuf, Google.Protobuf and xunit.v3 are also in backend/contracts/device's list, which
+       builds the protocol's classes: raise them in both. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageVersionOverrideEnabled>false</CentralPackageVersionOverrideEnabled>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- A GUID's 16 bytes on the wire (Kernel spec 2.9). -->
+    <PackageVersion Include="Ubisum.Kernel.Wire" Version="0.8.20" />
+    <!-- Comes with the protocol's classes. -->
+    <PackageVersion Include="Ubisum.Kernel.Protobuf" Version="0.2.1" />
+    <PackageVersion Include="Google.Protobuf" Version="3.37.1" />
+    <PackageVersion Include="xunit.v3" Version="4.0.3" />
+  </ItemGroup>
+</Project>
