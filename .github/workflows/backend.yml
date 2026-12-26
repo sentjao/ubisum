@@ -1,6 +1,7 @@
 # The hosts and their capabilities (Kernel spec 1.7), on every pull request that changes them, the Contracts or the build
 # settings. Also on the device contract: a change of the .proto that breaks the Gateway is red here, and
-# device-contract.yml checks the contract itself. One job per host. The same commands as by hand.
+# device-contract.yml checks the contract itself. One job per host, and one that proves the Kernel's architecture rules
+# reach them all. The same commands as by hand.
 name: backend
 
 on:
@@ -22,6 +23,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  analyzers:
+    # A project that breaks a rule on purpose is refused in every folder of hosts/ and contracts/ (Kernel spec 7.4).
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read            # Ubisum.Kernel.Analyzers from our feed
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: The feed's credentials (the run's token, in the runner's copies of nuget.config only)
+        run: |
+          for config in $(find hosts contracts -name nuget.config); do
+            dotnet nuget update source github --configfile "$config" \
+              --username "${{ github.actor }}" --password "${{ secrets.GITHUB_TOKEN }}" --store-password-in-clear-text
+          done
+
+      - name: The planted violation is refused
+        run: bash build/planted-violation.tests.sh
+
   gateway:
     runs-on: ubuntu-latest
     timeout-minutes: 10
