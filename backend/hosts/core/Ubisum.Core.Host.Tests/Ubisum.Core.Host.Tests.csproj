@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The Core's tests (Kernel spec 7.1, 7.4): the host started from its own Program.cs, by Microsoft's test host, against
+       a real PostgreSQL 18 in a container (Ubisum.Kernel.Testing's; Docker must run), and the Kernel's architecture rules
+       over the host and its capabilities. xUnit.net v3 on Microsoft Testing Platform: the tests are an executable, run with
+       dotnet run -project Ubisum.Core.Host.Tests. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Ubisum.Kernel.Testing" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ubisum.Core.Host\Ubisum.Core.Host.csproj" />
+  </ItemGroup>
+
+</Project>
