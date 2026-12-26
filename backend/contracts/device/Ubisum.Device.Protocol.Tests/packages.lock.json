@@ -2,6 +2,12 @@
   "version": 2,
   "dependencies": {
     "net10.0": {
+      "Ubisum.Kernel.Analyzers": {
+        "type": "Direct",
+        "requested": "[0.3.2, )",
+        "resolved": "0.3.2",
+        "contentHash": "30cPNzyQE/8KYQzQ2QWojpcatJ417M8Xq7EP491CbCmah/DCG8FCp1wqF6bmCMRWod1Qp1PgyJirShL8Oa05Uw=="
+      },
       "xunit.v3": {
         "type": "Direct",
         "requested": "[4.0.3, )",
