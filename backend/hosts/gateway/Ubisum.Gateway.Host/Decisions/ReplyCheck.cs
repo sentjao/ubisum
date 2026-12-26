@@ -11,52 +11,54 @@ namespace Ubisum.Gateway.Host;
 /// </summary>
 internal sealed class ReplyCheck
 {
-    private readonly ServerTimeValidator _serverTime = new();
-    private readonly FaultAckValidator _faultAck;
-    private readonly ReplyCoreValidator _core;
+    private readonly ServerTimeValidator _serverTimeValidator = new();
+    private readonly FaultAckValidator _faultAckValidator;
+    private readonly ReplyCoreValidator _coreValidator;
 
     public ReplyCheck()
     {
         var sizes = new ProtoSizeValidator(Reply.Descriptor);
-        _faultAck = new FaultAckValidator(sizes);
-        _core = new ReplyCoreValidator(sizes);
+        _faultAckValidator = new FaultAckValidator(sizes);
+        _coreValidator = new ReplyCoreValidator(sizes);
     }
 
     public ReplyVerdict BeforeSigning(Reply reply)
     {
         var (sound, leftOut) = LeaveOutBadParts(reply);
-        var causes = BrokenRules(_core, sound);
+        var causes = ValidateReply(_coreValidator, sound);
         return causes.Count > 0
             ? new ReplyVerdict.DoNotSign(causes)
             : new ReplyVerdict.Sign(sound, leftOut);
     }
 
     /// <summary>The caller's reply stays as it was: the parts are taken out of a copy.</summary>
-    private (Reply Sound, IReadOnlyList<BrokenRule> LeftOut) LeaveOutBadParts(Reply reply)
+    private (Reply Sound, IReadOnlyList<ReplyViolation> LeftOut) LeaveOutBadParts(Reply reply)
     {
         var sound = reply.Clone();
-        var inServerTime = BrokenRules(_serverTime, reply);
-        if (inServerTime.Count > 0)
+        var serverTimeViolations = ValidateReply(_serverTimeValidator, reply);
+        if (serverTimeViolations.Count > 0)
         {
             sound.ClearServerTimeUnixS();
         }
 
-        var inFaultAck = BrokenRules(_faultAck, reply);
-        if (inFaultAck.Count > 0)
+        var faultAckViolations = ValidateReply(_faultAckValidator, reply);
+        if (faultAckViolations.Count > 0)
         {
             sound.FaultAck = null;
         }
 
-        return (sound, [.. inServerTime, .. inFaultAck]);
+        return (sound, [.. serverTimeViolations, .. faultAckViolations]);
     }
 
-    private static IReadOnlyList<BrokenRule> BrokenRules(IValidator<Reply> validator, Reply reply)
+    private static IReadOnlyList<ReplyViolation> ValidateReply(
+        IValidator<Reply> validator,
+        Reply reply)
     {
         var failures = validator.Validate(reply).Errors;
         return
         [
             .. failures.Select(failure =>
-                new BrokenRule(failure.PropertyName, failure.ErrorMessage)),
+                new ReplyViolation(failure.PropertyName, failure.ErrorMessage)),
         ];
     }
 }
