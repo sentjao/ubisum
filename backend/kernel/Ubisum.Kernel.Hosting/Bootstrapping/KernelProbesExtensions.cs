@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Ubisum.Kernel.Diagnostics;
 
 namespace Ubisum.Kernel.Hosting;
 
@@ -29,8 +30,8 @@ public static class KernelProbesExtensions
     public static IEndpointRouteBuilder MapKernelProbes(this IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
-        endpoints.MapHealthChecks("/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains(ReadyTag) });
-        endpoints.MapHealthChecks("/alive", new HealthCheckOptions { Predicate = _ => false });
+        endpoints.MapHealthChecks(ProbePaths.Ready, new HealthCheckOptions { Predicate = check => check.Tags.Contains(ReadyTag) });
+        endpoints.MapHealthChecks(ProbePaths.Alive, new HealthCheckOptions { Predicate = _ => false });
         return endpoints;
     }
 

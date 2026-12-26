@@ -2,17 +2,22 @@
 
   <!-- Logging and tracing (Kernel spec 8): ILogger and OpenTelemetry, nothing else. Its first version holds what slice 1
        uses: the Kernel's ActivitySource, the input's span tags, the outcome line and the registration with the OTLP
-       exporter. The Azure Monitor exporter comes with the deployment to dev; each host adds its libraries'
-       instrumentation itself (the author, 14.12). -->
+       exporter. The Azure Monitor exporter comes with the deployment to dev. 0.4 (plan row 1.23b) adds ASP.NET Core's
+       incoming requests without the probes (10.4 item 7), so ASP.NET Core's shared framework, which also holds
+       Microsoft.Extensions.Hosting.Abstractions and Logging.Abstractions; each host adds its other libraries'
+       instrumentation itself (HttpClient, Orleans, Wolverine). -->
   <PropertyGroup>
     <Description>The Kernel's logging and tracing: KernelTelemetry, the outcome line, OpenTelemetry's registration.</Description>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
   </ItemGroup>
 
   <ItemGroup>
