@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Ubisum.Kernel.Lease;
+using Ubisum.Kernel.Testing;
 
 namespace Ubisum.Kernel.Hosting.Tests;
 

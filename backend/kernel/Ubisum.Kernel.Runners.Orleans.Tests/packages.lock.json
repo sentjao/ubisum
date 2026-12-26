@@ -1094,6 +1094,7 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.Orleans.Sdk": "[10.4.2, )",
+          "Testcontainers.PostgreSql": "[4.17.0, )",
           "TngTech.ArchUnitNET.xUnitV3": "[0.13.5, )",
           "Ubisum.Kernel": "[1.0.0, )",
           "Ubisum.Kernel.Storage": "[1.0.0, )",

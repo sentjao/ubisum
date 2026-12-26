@@ -5,6 +5,7 @@ using Moq;
 using Npgsql;
 using Ubisum.Kernel.Lease;
 using Ubisum.Kernel.Storage;
+using Ubisum.Kernel.Testing;
 using Weasel.Postgresql.Tables;
 using static Ubisum.Kernel.Hosting.Tests.MigrationModel;
 

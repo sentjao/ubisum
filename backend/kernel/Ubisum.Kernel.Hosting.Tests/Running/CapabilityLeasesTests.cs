@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Moq;
 using Ubisum.Kernel.Lease;
 using Ubisum.Kernel.Storage;
+using Ubisum.Kernel.Testing;
 
 namespace Ubisum.Kernel.Hosting.Tests;
 

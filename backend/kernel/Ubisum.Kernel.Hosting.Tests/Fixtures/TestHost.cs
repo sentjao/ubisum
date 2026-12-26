@@ -4,6 +4,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Ubisum.Kernel.Lease;
+using Ubisum.Kernel.Testing;
 
 namespace Ubisum.Kernel.Hosting.Tests;
 
