@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Npgsql;
+using Ubisum.Kernel.Testing;
 using Weasel.Core;
 using Weasel.Postgresql.Tables;
 using static Ubisum.Kernel.Hosting.Tests.MigrationModel;

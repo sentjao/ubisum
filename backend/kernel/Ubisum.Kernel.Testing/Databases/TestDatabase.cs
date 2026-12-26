@@ -1,24 +1,34 @@
 using Npgsql;
 using Ubisum.Kernel.Lease;
 
-namespace Ubisum.Kernel.Hosting.Tests;
+namespace Ubisum.Kernel.Testing;
 
 /// <summary>
 /// A capability's database and its two roles, as the roles step makes them (Kernel spec 5.7) — the test's stand-in for
 /// that step: the roles, the database owned by the DDL role, <c>CONNECT</c> for the two roles only, then the Kernel's
 /// part (the generation history, the reaper) under <c>SET ROLE</c> to the DDL role. What a test looks at, it reads as
-/// the administrator.
+/// the administrator. Made by <see cref="PostgreSqlServer.CreateCapabilityAsync"/> only, so one a test holds is set up.
 /// </summary>
-public sealed class TestDatabase(PostgreSqlServer server, string capability)
+public sealed class TestDatabase
 {
-    public string Capability => capability;
+    private readonly PostgreSqlServer _server;
+
+    internal TestDatabase(PostgreSqlServer server, string capability)
+    {
+        _server = server;
+        Capability = capability;
+        RuntimeRole = PgRole.Create(capability, RoleType.RuntimeRole);
+        DdlRole = PgRole.Create(capability, RoleType.DdlRole);
+    }
+
+    public string Capability { get; }
 
     /// <summary><c>ubisum_&lt;capability&gt;</c>, its <c>-</c> written <c>_</c> (5.7).</summary>
-    public string Name => $"ubisum_{capability.Replace('-', '_')}";
+    public string Name => $"ubisum_{Capability.Replace('-', '_')}";
 
-    public PgRole RuntimeRole { get; } = PgRole.Create(capability, RoleType.RuntimeRole);
+    public PgRole RuntimeRole { get; }
 
-    public PgRole DdlRole { get; } = PgRole.Create(capability, RoleType.DdlRole);
+    public PgRole DdlRole { get; }
 
     /// <summary>The generation's state, or null when its stamp has no row.</summary>
     public async Task<string?> StateOfAsync(GenerationStamp stamp)
@@ -71,7 +81,7 @@ public sealed class TestDatabase(PostgreSqlServer server, string capability)
 
     internal async Task SetUpAsync()
     {
-        await using (var onServer = await server.OpenAsAdminAsync())
+        await using (var onServer = await _server.OpenAsAdminAsync())
         {
             await Sql.ExecuteAsync(onServer, $"CREATE ROLE {RuntimeRole} LOGIN PASSWORD '{PostgreSqlServer.Password}'");
             await Sql.ExecuteAsync(onServer, $"CREATE ROLE {DdlRole} LOGIN PASSWORD '{PostgreSqlServer.Password}'");
@@ -81,7 +91,7 @@ public sealed class TestDatabase(PostgreSqlServer server, string capability)
             await Sql.ExecuteAsync(onServer, $"GRANT CONNECT ON DATABASE {Name} TO {RuntimeRole}, {DdlRole}");
         }
 
-        await using var admin = await server.OpenAsAdminAsync(Name);
+        await using var admin = await _server.OpenAsAdminAsync(Name);
         await Sql.ExecuteAsync(admin, $"SET ROLE {DdlRole}");
         await new GenerationHistorySchema(RuntimeRole).EnsureAsync(admin, TestContext.Current.CancellationToken);
         await new ReaperFunction(RuntimeRole).EnsureAsync(admin, TestContext.Current.CancellationToken);
@@ -90,7 +100,7 @@ public sealed class TestDatabase(PostgreSqlServer server, string capability)
     /// <summary>Statements run as the DDL role, as an earlier release's migration would have run them.</summary>
     public async Task ExecuteAsDdlRoleAsync(string sql)
     {
-        await using var admin = await server.OpenAsAdminAsync(Name);
+        await using var admin = await _server.OpenAsAdminAsync(Name);
         await Sql.ExecuteAsync(admin, $"SET ROLE {DdlRole}");
         await Sql.ExecuteAsync(admin, sql);
     }
@@ -98,7 +108,7 @@ public sealed class TestDatabase(PostgreSqlServer server, string capability)
     /// <summary>The capability's runtime role on its database, as Marten's data source signs in.</summary>
     public async Task<NpgsqlConnection> OpenAsRuntimeRoleAsync()
     {
-        await using var admin = await server.OpenAsAdminAsync(Name);
+        await using var admin = await _server.OpenAsAdminAsync(Name);
         var settings = new NpgsqlConnectionStringBuilder(admin.ConnectionString)
         {
             Username = RuntimeRole.Name,
@@ -110,18 +120,19 @@ public sealed class TestDatabase(PostgreSqlServer server, string capability)
     }
 
     /// <summary>The administrator on the database: a test's own session, as another start's would be.</summary>
-    public Task<NpgsqlConnection> OpenAsAdminAsync() => server.OpenAsAdminAsync(Name);
+    public Task<NpgsqlConnection> OpenAsAdminAsync() =>
+        _server.OpenAsAdminAsync(Name);
 
     /// <summary>One column of rows as text, read as the administrator.</summary>
     public async Task<List<string>> ColumnAsync(string sql)
     {
-        await using var admin = await server.OpenAsAdminAsync(Name);
+        await using var admin = await _server.OpenAsAdminAsync(Name);
         return await Sql.ColumnAsync(admin, sql);
     }
 
     private async Task ExecuteAsync(string sql)
     {
-        await using var admin = await server.OpenAsAdminAsync(Name);
+        await using var admin = await _server.OpenAsAdminAsync(Name);
         await Sql.ExecuteAsync(admin, sql);
     }
 }

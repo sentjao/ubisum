@@ -1,9 +1,9 @@
 using Npgsql;
 
-namespace Ubisum.Kernel.Hosting.Tests;
+namespace Ubisum.Kernel.Testing;
 
 /// <summary>The tests' SQL: a statement, or one column of rows as text.</summary>
-internal static class Sql
+public static class Sql
 {
     public static async Task ExecuteAsync(NpgsqlConnection connection, string sql)
     {
