@@ -35,8 +35,30 @@ public interface IProcessedStore : ICapabilityStore
     static string ICapabilityStore.Capability => "processed-one";
 }
 
+/// <summary>The table writer's capability, shared by <c>TableWriterTests</c> (Kernel spec 5.1, 5.4).</summary>
+public interface ITablesStore : ICapabilityStore
+{
+    static string ICapabilityStore.Capability => "tables-one";
+}
+
 /// <summary>A document the tests store.</summary>
 public sealed record Note(Guid Id, string Text);
 
 /// <summary>An event the tests append to a stream.</summary>
 public sealed record NoteWritten(string Text);
+
+/// <summary>A row with a composite key and a value, like Device connectivity's processed ranges (HLD 6.8).</summary>
+public sealed record RangeRow(Guid DeviceId, long FirstSeq, long LastSeq);
+
+/// <summary>A row with a column of every type a column can be, and two that may be null.</summary>
+public sealed record EveryTypeRow(
+    Guid Id,
+    bool Flag,
+    int Count,
+    long Seq,
+    double Latitude,
+    string Text,
+    DateTimeOffset At,
+    byte[] Bytes,
+    string? Note,
+    int? Tries);

@@ -10,15 +10,18 @@ namespace Ubisum.Kernel.Storage.Tests;
 internal static class PostgreSqlServerExtensions
 {
     /// <summary>
-    /// The marker's database with the tables <paramref name="tables"/> declares and the Kernel's own (the processed
-    /// table, Kernel spec 4.5), from the store as the capability registers it.
+    /// The marker's database with the tables <paramref name="tables"/> declares, the storage map's and the Kernel's own
+    /// (the processed table, Kernel spec 4.5), from the store as the capability registers it.
     /// </summary>
-    public static async Task CreateCapabilityAsync<TStore>(this PostgreSqlServer server, Action<StoreOptions> tables)
+    public static async Task CreateCapabilityAsync<TStore>(
+        this PostgreSqlServer server,
+        Action<StoreOptions> tables,
+        Action<StorageMap>? storage = null)
         where TStore : class, ICapabilityStore
     {
         var database = await server.CreateCapabilityAsync(TStore.Capability);
         await using var provider = new ServiceCollection()
-            .AddCapabilityStore<TStore>(server.Section())
+            .AddCapabilityStore<TStore>(server.Section(), storage ?? (_ => { }))
             .ConfigureMarten<TStore>(tables)
             .BuildServiceProvider();
         await database.CreateTablesAsync(provider.GetRequiredService<TStore>());

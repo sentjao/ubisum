@@ -72,6 +72,18 @@ public sealed class StorageServiceCollectionExtensionsTests(PostgreSqlServer ser
     }
 
     [Fact]
+    public void A_row_type_with_two_tables_is_refused_in_two_capabilities_too()
+    {
+        var services = new ServiceCollection()
+            .AddCapabilityStore<IFirstStore>(Sections.WithPassword(), DeclareRanges);
+
+        var refused = Assert.Throws<InvalidOperationException>(
+            () => services.AddCapabilityStore<ISecondStore>(Sections.WithPassword(), DeclareRanges));
+
+        Assert.Contains("The row type RangeRow has two tables", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_EntraToken_mode_signs_in_with_the_identitys_token()
     {
         await server.CreateCapabilityAsync<IEntraStore>(DeclareNotes);
@@ -135,6 +147,9 @@ public sealed class StorageServiceCollectionExtensionsTests(PostgreSqlServer ser
 
     private static void DeclareNotes(StoreOptions options) =>
         options.Schema.For<Note>();
+
+    private static void DeclareRanges(StorageMap map) =>
+        map.Table<RangeRow>("ranges", t => t.KeyColumn("device_id", row => row.DeviceId));
 
     private static async Task<Note?> LoadAsync(IDocumentStore store, Guid id)
     {

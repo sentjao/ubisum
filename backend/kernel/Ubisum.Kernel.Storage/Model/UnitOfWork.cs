@@ -5,7 +5,8 @@ namespace Ubisum.Kernel.Storage;
 /// <summary>
 /// What an owner's work queues into (Kernel spec 5.2): one Marten session, written only at the one commit that
 /// <c>UnitOfWorkExecutor.ExecuteAsync</c> makes. No public constructor, no commit, no dispose. It is passed by the stack to
-/// everything that writes (item 5): the runner's stream writes are here (4.3 step 6), the writers come with plan row 1.10a.
+/// everything that writes (item 5): the runner's stream writes are here (4.3 step 6), a table's rows are written by its
+/// <see cref="ITableWriter{TRow}"/> (5.1).
 /// </summary>
 public sealed class UnitOfWork
 {
