@@ -10,22 +10,30 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from devicecontract import buf, cose, keys, paths  # noqa: E402
 from devicecontract.schema import Schema  # noqa: E402
 
-from . import cases, vectors  # noqa: E402
+from . import cases, good_replies, vectors  # noqa: E402
 from .output import write_case, write_tree  # noqa: E402
 
 
 def generate(root: Path, schema: Schema) -> None:
     """Writes every generated file below root (the samples folder or a temporary one)."""
     write_tree(root / "vectors", vectors.build(schema))
+    write_tree(root, good_replies.build(paths.SAMPLES, schema))
     for name, method in sorted(cases.REGISTRY.items()):
         write_case(root, name, method(), schema)
 
 
+def is_generated(name: str) -> bool:
+    """Not the keys, made once, and not what the real writers commit: the replies' payloads, the good batches."""
+    if name.startswith(f"{good_replies.FOLDER}/"):
+        return not name.endswith(good_replies.PAYLOAD)
+    return name.startswith(("vectors/", "invalid/"))
+
+
 def compare(fresh: Path, committed: Path) -> list[str]:
-    """The generated files that differ, are missing, or are left over. The keys are not generated."""
+    """The generated files that differ, are missing, or are left over."""
     def listing(root: Path) -> dict[str, Path]:
-        return {p.relative_to(root).as_posix(): p for p in root.rglob("*")
-                if p.is_file() and p.relative_to(root).parts[0] in ("vectors", "invalid")}
+        files = {p.relative_to(root).as_posix(): p for p in root.rglob("*") if p.is_file()}
+        return {name: path for name, path in files.items() if is_generated(name)}
     new, old = listing(fresh), listing(committed)
     problems = [f"missing: {name}" for name in sorted(new.keys() - old.keys())]
     problems += [f"not generated: {name}" for name in sorted(old.keys() - new.keys())]
