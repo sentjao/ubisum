@@ -22,8 +22,8 @@ public static class RelayRules
 
     /// <summary>
     /// Two rules over the host and every <c>Ubisum.*</c> assembly it references, found here and not listed by the test:
-    /// nobody but the relays mentions Orleans' grain factory, and a host that has a capability with grains maps their
-    /// routes exactly once.
+    /// nobody but the relays mentions Orleans' grain factory, and a host that has a capability with grains registers how
+    /// their calls travel and maps their routes, each exactly once.
     /// </summary>
     /// <param name="host">The host's assembly, the one with <c>Program.cs</c>.</param>
     public static void Check(Assembly host)
@@ -35,7 +35,7 @@ public static class RelayRules
         var ours = OurAssembliesFrom(host);
         NoTypeReachesAGrain(ours);
         NoAssemblyMentionsTheFactory(ours);
-        HostMapsRelaysOnce(host, ours);
+        HostWithGrainsWritesItsLines(host, ours);
     }
 
     /// <summary>
@@ -73,19 +73,27 @@ public static class RelayRules
         }
     }
 
-    /// <summary>A forgotten line fails nothing at the start: the host would answer every internal call 404.</summary>
-    private static void HostMapsRelaysOnce(Assembly host, IReadOnlyCollection<Assembly> ours)
+    /// <summary>
+    /// A forgotten line fails nothing at the start, and the host says it is ready. Without the first, every call of a grain
+    /// fails on its body; without the second, every internal call is answered 404.
+    /// </summary>
+    private static void HostWithGrainsWritesItsLines(Assembly host, IReadOnlyCollection<Assembly> ours)
     {
         if (!ours.Any(assembly => CompiledCode.Mentions(assembly, _relays, "GrainCapability`1")))
         {
             return;
         }
 
-        var calls = CompiledCode.CallsIn(host, "MapKernelRelays");
+        HostCallsOnce(host, "AddGrainCalls", "builder.Services.AddGrainCalls() exactly once (Kernel spec 2.8)");
+        HostCallsOnce(host, "MapKernelRelays", "app.MapKernelRelays() exactly once (Kernel spec 1.10)");
+    }
+
+    private static void HostCallsOnce(Assembly host, string method, string rule)
+    {
+        var calls = CompiledCode.CallsIn(host, method);
         Assert.True(
             calls == 1,
-            $"{host.GetName().Name} has a capability with grains, so its own code calls app.MapKernelRelays() exactly once "
-            + $"(Kernel spec 1.10). Calls found: {calls}.");
+            $"{host.GetName().Name} has a capability with grains, so its own code calls {rule}. Calls found: {calls}.");
     }
 
     /// <summary>The host and, through its references, every assembly of ours but the relays: a new one is never forgotten.</summary>

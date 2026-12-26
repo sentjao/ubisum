@@ -5,10 +5,13 @@ namespace Ubisum.Kernel.Testing.Tests;
 
 /// <summary>
 /// The rules of a host's relays (Kernel spec 1.10; 1.11, rule 2), each seen red on a small host that breaks it. The hosts
-/// use the real <c>Ubisum.Kernel.Relays</c>, so a renamed type or method, which the rules know by name, fails here.
+/// use the real <c>Ubisum.Kernel.Relays</c> and <c>Ubisum.Kernel.Runners.Orleans</c>, so a renamed type or method, which
+/// the rules know by name, fails here.
 /// </summary>
 public sealed class RelayRulesTests
 {
+    private const string _grainCalls = "builder.Services.AddGrainCalls();";
+
     private const string _mappedOnce = "app.MapKernelRelays(); await app.RunAsync();";
 
     private const string _doors =
@@ -18,18 +21,28 @@ public sealed class RelayRulesTests
         """;
 
     [Fact]
-    public void A_host_that_maps_its_relays_once_passes() =>
+    public void A_host_with_grains_and_both_its_lines_passes() =>
         RelayRules.Check(Host(_mappedOnce, far: _doors));
 
     [Fact]
     public void A_host_without_grains_needs_no_line() =>
-        RelayRules.Check(Host("app.Run();"));
+        RelayRules.Check(Host("app.Run();", services: ""));
 
     [Theory]
     [InlineData("app.Run();", 0)]
     [InlineData("app.MapKernelRelays(); app.MapKernelRelays();", 2)]
-    public void A_forgotten_or_a_double_line_fails(string program, int calls) =>
-        Assert.EndsWith($"Calls found: {calls}.", FailureOf(Host(program, far: _doors)));
+    public void Relays_not_mapped_or_mapped_twice_fail(string program, int calls) =>
+        Assert.EndsWith(
+            $"app.MapKernelRelays() exactly once (Kernel spec 1.10). Calls found: {calls}.",
+            FailureOf(Host(program, far: _doors)));
+
+    [Theory]
+    [InlineData("", 0)]
+    [InlineData(_grainCalls + _grainCalls, 2)]
+    public void Grain_calls_not_registered_or_registered_twice_fail(string services, int calls) =>
+        Assert.EndsWith(
+            $"builder.Services.AddGrainCalls() exactly once (Kernel spec 2.8). Calls found: {calls}.",
+            FailureOf(Host(_mappedOnce, far: _doors, services: services)));
 
     /// <summary>One host with all of them, for each host costs a second: the rule names every class at once.</summary>
     [Fact]
@@ -70,8 +83,10 @@ public sealed class RelayRulesTests
     public void An_assembly_without_an_entry_point_is_refused() =>
         Assert.Contains("is not a host", FailureOf(typeof(RelayRules).Assembly));
 
-    private static Assembly Host(string program, string far = "") =>
-        SampleHost.Compile($"var app = WebApplication.CreateBuilder(args).Build(); {program}", far: far);
+    private static Assembly Host(string program, string far = "", string services = _grainCalls) =>
+        SampleHost.Compile(
+            $"var builder = WebApplication.CreateBuilder(args); {services} var app = builder.Build(); {program}",
+            far: far);
 
     private static string FailureOf(Assembly host) =>
         Assert.ThrowsAny<Exception>(() => RelayRules.Check(host)).Message;

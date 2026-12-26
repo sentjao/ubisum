@@ -18,6 +18,7 @@ internal static class SampleHost
         global using Microsoft.Extensions.DependencyInjection;
         global using Orleans;
         global using Ubisum.Kernel.Relays;
+        global using Ubisum.Kernel.Runners.Orleans;
         global using Ubisum.Kernel.Storage;
         """;
 
