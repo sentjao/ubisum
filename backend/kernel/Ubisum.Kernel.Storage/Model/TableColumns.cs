@@ -58,13 +58,13 @@ public sealed class TableColumns<TRow>
 
 /// <summary>One declared column: its place in the database, and its value in a row.</summary>
 /// <param name="Name">The column's name.</param>
-/// <param name="Type">The column's PostgreSQL type (<see cref="ColumnTypes"/>).</param>
+/// <param name="Type">The column's type, of the closed list (<see cref="ColumnTypes"/>).</param>
 /// <param name="IsKey">Whether it belongs to the primary key.</param>
 /// <param name="IsNullable">Whether it may hold <c>NULL</c>.</param>
 /// <param name="ValueIn">The column's value in a row.</param>
 internal sealed record TableColumn<TRow>(
     string Name,
-    string Type,
+    ColumnType Type,
     bool IsKey,
     bool IsNullable,
     Func<TRow, object?> ValueIn);

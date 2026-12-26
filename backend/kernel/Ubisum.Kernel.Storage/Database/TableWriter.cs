@@ -4,26 +4,37 @@ namespace Ubisum.Kernel.Storage;
 
 /// <summary>
 /// The writer of a declared table: its SQL is made once, from the same definition the migration makes the table by, and
-/// queued into the unit of work's session. Marten keeps the order of queued commands (9.64.1), so a delete and an insert
-/// of one key in one commit run as called.
+/// each write is queued into the unit of work's session as a <see cref="RowOperation"/>.
 /// </summary>
 internal sealed class TableWriter<TRow>(Table table, IReadOnlyList<TableColumn<TRow>> columns) : ITableWriter<TRow>
 {
-    private readonly string _insert = RowSql.InsertInto(table);
+    private readonly string _insert = RowSql.Insert(table);
 
-    private readonly string _delete = RowSql.DeleteFrom(table);
+    private readonly string _update = RowSql.Update(table);
+
+    private readonly string _delete = RowSql.Delete(table);
 
     public void Insert(UnitOfWork unitOfWork, TRow row) =>
-        Queue(unitOfWork, _insert, row);
+        Queue(unitOfWork, _insert, ValuesOf(row));
 
-    public void Delete(UnitOfWork unitOfWork, TRow row) =>
-        Queue(unitOfWork, _delete, row);
+    public void Update(UnitOfWork unitOfWork, TRow read, TRow changed) =>
+        Queue(unitOfWork, _update, [.. ValuesOf(changed), .. ValuesOf(read)]);
 
-    private void Queue(UnitOfWork unitOfWork, string sql, TRow row)
+    public void Delete(UnitOfWork unitOfWork, TRow read) =>
+        Queue(unitOfWork, _delete, ValuesOf(read));
+
+    private void Queue(UnitOfWork unitOfWork, string sql, IReadOnlyList<ColumnValue> values)
     {
         ArgumentNullException.ThrowIfNull(unitOfWork);
+        unitOfWork.Session.QueueOperation(new RowOperation(table.Identifier.QualifiedName, sql, values));
+    }
+
+    /// <summary>The row's values, in the order the columns are declared, as <see cref="RowSql"/> expects them.</summary>
+    private List<ColumnValue> ValuesOf(TRow row)
+    {
         ArgumentNullException.ThrowIfNull(row);
-        var values = columns.Select(column => column.ValueIn(row) ?? DBNull.Value);
-        unitOfWork.Session.QueueSqlCommand(sql, [.. values]);
+        return columns
+            .Select(column => new ColumnValue(column.Type.Parameter, column.ValueIn(row)))
+            .ToList();
     }
 }

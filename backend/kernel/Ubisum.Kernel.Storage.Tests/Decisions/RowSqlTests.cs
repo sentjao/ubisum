@@ -18,13 +18,22 @@ public sealed class RowSqlTests
     [Fact]
     public void The_insert_names_every_column_in_the_order_declared() =>
         Assert.Equal(
-            """insert into public.ranges (device_id, "order", first_seq, note) values (?, ?, ?, ?)""",
-            RowSql.InsertInto(_table));
+            """insert into public.ranges (device_id, "order", first_seq, note) values (?, ?, ?, ?) returning 1""",
+            RowSql.Insert(_table));
 
     [Fact]
-    public void The_delete_compares_every_column_and_a_null_with_a_null() =>
+    public void The_update_sets_every_column_of_the_row_as_it_was_read() =>
+        Assert.Equal(
+            """update public.ranges set device_id = ?, "order" = ?, first_seq = ?, note = ? """ +
+            """where device_id = ? and "order" = ? and first_seq = ? and note is not distinct from ? """ +
+            "returning 1",
+            RowSql.Update(_table));
+
+    [Fact]
+    public void The_delete_is_of_the_row_as_it_was_read() =>
         Assert.Equal(
             "delete from public.ranges " +
-            """where device_id = ? and "order" = ? and first_seq = ? and note is not distinct from ?""",
-            RowSql.DeleteFrom(_table));
+            """where device_id = ? and "order" = ? and first_seq = ? and note is not distinct from ? """ +
+            "returning 1",
+            RowSql.Delete(_table));
 }
