@@ -45,13 +45,15 @@ public sealed class StartMigrationTests(PostgreSqlServer server)
             ["id_first_start_ddl"],
             (await database.ColumnAsync(
                 "SELECT DISTINCT tableowner FROM pg_catalog.pg_tables " +
-                "WHERE tablename IN ('widgets', 'kernel_processed_messages', 'mt_doc_gadget')")));
+                "WHERE tablename IN ('widgets', 'visits', 'kernel_processed_messages', 'mt_doc_gadget')")));
         await using var runtime = await database.OpenAsRuntimeRoleAsync();
         await Sql.ExecuteAsync(runtime, $"INSERT INTO {Schema}.widgets (id, name) VALUES (gen_random_uuid(), 'first')");
         Assert.Equal(["first"], await Sql.ColumnAsync(runtime, $"SELECT name FROM {Schema}.widgets"));
         Assert.Equal(["1"], await Sql.ColumnAsync(runtime, $"SELECT nextval('{Schema}.widget_numbers')::text"));
         Assert.Equal(["1"], await Sql.ColumnAsync(runtime, $"SELECT {Schema}.widget_count()::text"));
         Assert.Equal(["0"], await Sql.ColumnAsync(runtime, "SELECT count(*)::text FROM kernel_processed_messages"));
+        await Sql.ExecuteAsync(runtime, "INSERT INTO visits (id, visitor) VALUES (gen_random_uuid(), 'first')");
+        Assert.Equal(["first"], await Sql.ColumnAsync(runtime, "SELECT visitor FROM visits"));
         await AssertTheStoreWritesAndReadsAsync(host.Host.Services.GetRequiredService<IFirstStartStore>());
     }
 
