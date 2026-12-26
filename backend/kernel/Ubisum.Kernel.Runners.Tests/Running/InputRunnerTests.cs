@@ -24,8 +24,8 @@ public sealed class InputRunnerTests : IAsyncDisposable
 
     private readonly ServiceProvider _services;
 
-    public InputRunnerTests(PostgreSqlServer server) =>
-        _services = server.Services(new ServiceCollection()
+    public InputRunnerTests(CounterDatabase database) =>
+        _services = database.Services(new ServiceCollection()
             .AddLogging()
             .AddSingleton<ILogger<InputRunner<ICounterStore>>>(_log)
             .AddSingleton<TimeProvider>(_time));

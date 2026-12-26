@@ -14,7 +14,7 @@ namespace Ubisum.Kernel.Runners.Tests;
 /// </summary>
 public sealed class InputRunnerTransientFailureTests : IAsyncDisposable
 {
-    private readonly PostgreSqlServer _server;
+    private readonly CounterDatabase _database;
 
     private readonly ListLogger<UnitOfWorkExecutor<ICounterStore>> _executorLog = new();
 
@@ -24,10 +24,10 @@ public sealed class InputRunnerTransientFailureTests : IAsyncDisposable
 
     private readonly ServiceProvider _services;
 
-    public InputRunnerTransientFailureTests(PostgreSqlServer server)
+    public InputRunnerTransientFailureTests(CounterDatabase database)
     {
-        _server = server;
-        _services = server.Services(new ServiceCollection()
+        _database = database;
+        _services = database.Services(new ServiceCollection()
             .AddLogging()
             .AddSingleton<ILogger<UnitOfWorkExecutor<ICounterStore>>>(_executorLog));
     }
@@ -40,7 +40,7 @@ public sealed class InputRunnerTransientFailureTests : IAsyncDisposable
     public async Task A_connection_lost_before_the_load_is_transient_and_the_same_input_then_passes()
     {
         var input = Inputs.Fact(10);
-        await _server.EndBackendAsync(await PooledBackendAsync());
+        await _database.EndBackendAsync(await PooledBackendAsync());
 
         var failure = await FailureOfAsync(input);
 
@@ -85,7 +85,7 @@ public sealed class InputRunnerTransientFailureTests : IAsyncDisposable
     public async Task A_connection_lost_before_the_commit_is_told_once_as_an_unknown_outcome()
     {
         var backend = await PooledBackendAsync();
-        _decider.Deciding = _ => _server.EndBackendAsync(backend).GetAwaiter().GetResult();
+        _decider.Deciding = _ => _database.EndBackendAsync(backend).GetAwaiter().GetResult();
 
         var failure = await FailureOfAsync(Inputs.Fact(10));
 
@@ -102,9 +102,9 @@ public sealed class InputRunnerTransientFailureTests : IAsyncDisposable
     private async Task<TransientHandlingException> FailureOfStreamReadAsync(string cut)
     {
         var backend = await PooledBackendAsync();
-        await using var locked = await _server.LockEventsAsync();
+        await using var locked = await _database.LockEventsAsync();
         var failing = FailureOfAsync(Inputs.Fact(10));
-        await _server.CutWhenBlockedAsync(backend, cut);
+        await _database.CutWhenBlockedAsync(backend, cut);
         return await failing;
     }
 
@@ -114,8 +114,8 @@ public sealed class InputRunnerTransientFailureTests : IAsyncDisposable
     /// </summary>
     private async Task EndAfterMartensOwnWriteAsync(int backend)
     {
-        await _server.WaitForCommitAsync(backend);
-        await _server.EndBackendAsync(backend);
+        await _database.WaitForCommitAsync(backend);
+        await _database.EndBackendAsync(backend);
     }
 
     /// <summary>The one connection in this test's own pool, given back to it: the runner's next.</summary>

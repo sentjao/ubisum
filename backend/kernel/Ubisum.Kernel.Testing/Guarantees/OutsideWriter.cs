@@ -6,8 +6,8 @@ using Ubisum.Kernel.Storage;
 namespace Ubisum.Kernel.Testing;
 
 /// <summary>
-/// Another process, as a guarantee test sees it: it commits to the capability's database behind the runner's back, may
-/// break the runner's commit, and reads what is there. Its synchronous methods are for <see cref="CounterDecider.Deciding"/>,
+/// Another process, as a guarantee test sees it: it commits to the capability's database behind the runner's back and
+/// reads what is there. Its synchronous methods are for <see cref="CounterDecider.Deciding"/>,
 /// which is not asynchronous; they run outside the runner's flow, so its unit of work does not count as theirs.
 /// </summary>
 /// <typeparam name="TStore">The capability's store marker.</typeparam>
@@ -52,25 +52,6 @@ public sealed class OutsideWriter<TStore>(IServiceProvider services)
             .ReadAsync(connection, input.Id, cancellationToken);
     }
 
-    /// <summary>
-    /// Until the returned fault is disposed, the server refuses this input's processed row — in the middle of the
-    /// commit's batch, the events beside it. The database's user must own the table.
-    /// </summary>
-    public async Task<IAsyncDisposable> BreakCommitOfAsync<T>(Message<T> input, CancellationToken cancellationToken)
-    {
-        var schema = Store.Options.DatabaseSchemaName;
-        var name = $"{schema}.fault_{input.Id.Value:N}";
-        await ExecuteAsync(
-            $"""
-             create function {name}() returns trigger language plpgsql as
-             $$ begin raise exception 'a fault injected at the commit' using errcode = '23514'; end $$;
-             create trigger fault_{input.Id.Value:N} before insert on {schema}.kernel_processed_messages
-             for each row when (new.id = '{input.Id.Value}') execute function {name}();
-             """,
-            cancellationToken);
-        return new Fault(() => ExecuteAsync($"drop function {name}() cascade", CancellationToken.None));
-    }
-
     private static void Apart(Func<Task> work)
     {
         Task running;
@@ -82,19 +63,7 @@ public sealed class OutsideWriter<TStore>(IServiceProvider services)
         running.GetAwaiter().GetResult();
     }
 
-    private async Task ExecuteAsync(string sql, CancellationToken cancellationToken)
-    {
-        await using var connection = await OpenAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(sql, connection);
-        await command.ExecuteNonQueryAsync(cancellationToken);
-    }
-
     private async Task<NpgsqlConnection> OpenAsync(CancellationToken cancellationToken) =>
         await services.GetRequiredKeyedService<CapabilityDataSources>(typeof(TStore))
             .Pooled.OpenConnectionAsync(cancellationToken);
-
-    private sealed class Fault(Func<Task> end) : IAsyncDisposable
-    {
-        public ValueTask DisposeAsync() => new(end());
-    }
 }

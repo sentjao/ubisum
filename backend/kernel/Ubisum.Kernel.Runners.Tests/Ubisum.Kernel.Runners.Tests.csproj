@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- The runner steps' tests (Kernel spec 4.3, 4.4): the pure decisions as unit tests; the guarantee kit of
-       Ubisum.Kernel.Testing against the bare steps on a real PostgreSQL 18 in a container (Testcontainers; Docker must
+       Ubisum.Kernel.Testing against the bare steps on a real PostgreSQL 18 in a container (the kit's too; Docker must
        run). xUnit.net v3 on Microsoft Testing Platform: the tests are an executable, run with
        dotnet run -project Ubisum.Kernel.Runners.Tests. -->
   <PropertyGroup>
@@ -15,7 +15,6 @@
 
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
-    <PackageReference Include="Testcontainers.PostgreSql" />
     <PackageReference Include="Microsoft.Extensions.Configuration" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />

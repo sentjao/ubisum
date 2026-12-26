@@ -17,11 +17,31 @@ public abstract class GuaranteeTests<TStore>
 
     private static readonly DateTimeOffset _receivedAt = new(2026, 12, 22, 10, 15, 30, 250, TimeSpan.Zero);
 
+    /// <summary>The kit's convention: an input received at this time fails at its commit.</summary>
+    private static readonly DateTimeOffset _faultyReceipt = new(1999, 12, 31, 0, 0, 0, TimeSpan.Zero);
+
     /// <summary>The kit's events in the capability's store: called where the store is configured.</summary>
     public static void DeclareCounterIn(StoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
         options.Events.AddEventType<CounterMoved>();
+    }
+
+    /// <summary>
+    /// The kit's fault in the capability's database: called once, where the store's tables have been made. From then on
+    /// the server refuses the processed row of an input received at <see cref="_faultyReceipt"/>, in the middle of its
+    /// commit's batch, the events beside it; any other input passes.
+    /// </summary>
+    public static Task AddCommitFaultAsync(TestDatabase database)
+    {
+        ArgumentNullException.ThrowIfNull(database);
+        return database.ExecuteAsDdlRoleAsync(
+            $"""
+             create function fail_the_commit() returns trigger language plpgsql as
+             $$ begin raise exception 'a fault injected at the commit' using errcode = '23514'; end $$;
+             create trigger fail_the_commit before insert on kernel_processed_messages
+             for each row when (new.received_at = '{_faultyReceipt:O}') execute function fail_the_commit();
+             """);
     }
 
     /// <summary>The services with the capability's store, its tables made.</summary>
@@ -111,10 +131,8 @@ public abstract class GuaranteeTests<TStore>
     {
         var counter = Guid.NewGuid();
         var input = Command(10);
-        await using (await Outside.BreakCommitOfAsync(input, Cancellation))
-        {
-            await Assert.ThrowsAnyAsync<Exception>(() => CommandAsync(counter, input));
-        }
+
+        await Assert.ThrowsAnyAsync<Exception>(() => CommandAsync(counter, input with { ReceivedAt = _faultyReceipt }));
 
         Assert.Empty(await MovesAsync(counter));
         Assert.Null(await Outside.ProcessedAsync(input, Cancellation));
