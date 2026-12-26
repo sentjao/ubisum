@@ -23,7 +23,7 @@ The protocol between the device and the cloud: one buf module, owned by both sid
 | `samples/protocol/v1/vectors/` | The test vectors: a kid's byte order, RFC 6979 A.2.5, one batch and its reply with every value of the envelope | `python -m samplegen` |
 | `samples/protocol/v1/good/reply/` | The backend's replies, all to the vector's batch 17: the payload (`<name>.payload.bin`), and the whole message signed with the test cloud key (`<name>.bin`, `<name>.txt`) | the payload by the backend's reply writer (`ReplySamplesTests`); the signed message by `python -m samplegen` |
 | `samples/protocol/v1/good/batch/` | The device's batches - none yet | the device's batch writer's test |
-| `samples/protocol/v1/invalid/` | One sample per invalid case: `.bin`, `.txt`, `.verdict.json` | `python -m samplegen`, from the case methods in `tools/samplegen/cases.py` |
+| `samples/protocol/v1/invalid/` | One sample per invalid case: `.bin`, `.txt`, `.verdict.json` | `python -m samplegen`, from the case methods registered in `tools/samplegen/cases.py` (the replies' in `reply_cases.py`) |
 | `tools/` | The generator, the checks, the nanopb generation, the image check | hand |
 
 ## The tools, once per machine

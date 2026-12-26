@@ -30,3 +30,7 @@ def case(name: str):
         REGISTRY[name] = method
         return method
     return register
+
+
+# The case modules register themselves on import.
+from . import reply_cases  # noqa: E402,F401
