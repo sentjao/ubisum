@@ -18,7 +18,7 @@
     <PackageVersion Include="Ubisum.Kernel.Hosting" Version="0.7.4" />
     <PackageVersion Include="Ubisum.Kernel.Lease" Version="0.9.9" />
     <PackageVersion Include="Ubisum.Kernel.Relays" Version="0.1.7" />
-    <PackageVersion Include="Ubisum.Kernel.Runners" Version="0.4.3" />
+    <PackageVersion Include="Ubisum.Kernel.Runners" Version="0.5.1" />
     <PackageVersion Include="Ubisum.Kernel.Runners.Orleans" Version="0.2.5" />
     <PackageVersion Include="Ubisum.Kernel.Storage" Version="0.9.2" />
     <PackageVersion Include="Ubisum.Kernel.Wire" Version="0.8.22" />
