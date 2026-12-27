@@ -5,8 +5,9 @@ using Npgsql;
 namespace Ubisum.Kernel.Storage.Tests;
 
 /// <summary>
-/// The table writer on PostgreSQL 18 (Kernel spec 5.1, 5.4): a declared table made by the store's schema, its rows
-/// written in the unit of work's one commit, and a row another unit of work has changed since it was read.
+/// The table writer and the snapshot's reader on PostgreSQL 18 (Kernel spec 5.1, 5.3, 5.4): a declared table made by the
+/// store's schema, its rows written in the unit of work's one commit and read by a named query, and a row another unit
+/// of work has changed since it was read.
 /// </summary>
 public sealed class TableWriterTests : IClassFixture<TablesDatabase>, IAsyncDisposable
 {
@@ -25,6 +26,8 @@ public sealed class TableWriterTests : IClassFixture<TablesDatabase>, IAsyncDisp
     private ITableWriter<RangeRow> Ranges => _provider.GetRequiredService<ITableWriter<RangeRow>>();
 
     private ITableWriter<EveryTypeRow> EveryType => _provider.GetRequiredService<ITableWriter<EveryTypeRow>>();
+
+    private StateSnapshots<ITablesStore> Snapshots => _provider.GetRequiredService<StateSnapshots<ITablesStore>>();
 
     public ValueTask DisposeAsync() => _provider.DisposeAsync();
 
@@ -128,9 +131,10 @@ public sealed class TableWriterTests : IClassFixture<TablesDatabase>, IAsyncDisp
             Text: "ש",
             At: _at,
             Bytes: [0, 255],
+            Ranges: [1, 4, 7, 7],
             Note: "a note",
             Tries: 4);
-        var withNulls = full with { Id = Guid.NewGuid(), Note = null, Tries = null };
+        var withNulls = full with { Id = Guid.NewGuid(), Ranges = [], Note = null, Tries = null };
 
         await CommitAsync(unitOfWork =>
         {
@@ -140,13 +144,33 @@ public sealed class TableWriterTests : IClassFixture<TablesDatabase>, IAsyncDisp
 
         Assert.Equivalent(full, Assert.Single(await EveryTypeOfAsync(full.Id)), strict: true);
         Assert.Equivalent(withNulls, Assert.Single(await EveryTypeOfAsync(withNulls.Id)), strict: true);
+        var (readFull, readWithNulls) = (
+            Assert.Single(await EveryTypeOfAsync(full.Id)),
+            Assert.Single(await EveryTypeOfAsync(withNulls.Id)));
         var outcome = await CommitAsync(unitOfWork =>
         {
-            EveryType.Update(unitOfWork, full, full with { Note = null, Tries = null });
-            EveryType.Delete(unitOfWork, withNulls);
+            EveryType.Update(unitOfWork, readFull, readFull with { Ranges = [1, 9], Note = null, Tries = null });
+            EveryType.Delete(unitOfWork, readWithNulls);
         });
         Assert.IsType<CommitOutcome.Committed>(outcome);
-        Assert.Null(Assert.Single(await EveryTypeOfAsync(full.Id, withNulls.Id)).Tries);
+        var changed = Assert.Single(await EveryTypeOfAsync(full.Id, withNulls.Id));
+        Assert.Equal([1, 9], changed.Ranges);
+        Assert.Null(changed.Tries);
+    }
+
+    /// <summary>The stream is read first, then another unit of work changes the row the snapshot has not read yet.</summary>
+    [Fact]
+    public async Task The_rows_are_of_the_moment_the_stream_was_read()
+    {
+        var (low, high) = await HoldTwoRangesAsync();
+        await using var snapshot = await Snapshots.OpenAsync(CancellationToken);
+        await snapshot.LoadStreamAsync(low.DeviceId, CancellationToken);
+
+        await CommitAsync(unitOfWork => Ranges.Update(unitOfWork, high, high with { LastSeq = 9 }));
+
+        var query = RowQuery.Named("by-device", new { deviceId = low.DeviceId });
+        Assert.Equal([low, high], await snapshot.ReadAsync<RangeRow>(query, CancellationToken));
+        Assert.Equal([low, high with { LastSeq = 9 }], await RangesOfAsync(low.DeviceId));
     }
 
     /// <summary>A device of its own with the ranges 1..4 and 7..7.</summary>
@@ -173,40 +197,15 @@ public sealed class TableWriterTests : IClassFixture<TablesDatabase>, IAsyncDisp
             },
             CancellationToken);
 
-    private Task<List<RangeRow>> RangesOfAsync(Guid deviceId) =>
-        ReadAsync(
-            "select * from ranges where device_id = any(@ids) order by first_seq",
-            [deviceId],
-            reader => new RangeRow(reader.GetGuid(0), reader.GetInt64(1), reader.GetInt64(2)));
+    private Task<IReadOnlyList<RangeRow>> RangesOfAsync(Guid deviceId) =>
+        ReadAsync<RangeRow>(RowQuery.Named("by-device", new { deviceId }));
 
-    private Task<List<EveryTypeRow>> EveryTypeOfAsync(params Guid[] ids) =>
-        ReadAsync("select * from every_type where id = any(@ids)", ids, EveryTypeRowOf);
+    private Task<IReadOnlyList<EveryTypeRow>> EveryTypeOfAsync(params Guid[] ids) =>
+        ReadAsync<EveryTypeRow>(RowQuery.Named("by-ids", new { ids }));
 
-    private static EveryTypeRow EveryTypeRowOf(NpgsqlDataReader reader) =>
-        new(
-            reader.GetGuid(0),
-            reader.GetBoolean(1),
-            reader.GetInt32(2),
-            reader.GetInt64(3),
-            reader.GetDouble(4),
-            reader.GetString(5),
-            reader.GetFieldValue<DateTimeOffset>(6),
-            reader.GetFieldValue<byte[]>(7),
-            reader.IsDBNull(8) ? null : reader.GetString(8),
-            reader.IsDBNull(9) ? null : reader.GetInt32(9));
-
-    private async Task<List<TRow>> ReadAsync<TRow>(string sql, Guid[] ids, Func<NpgsqlDataReader, TRow> rowOf)
+    private async Task<IReadOnlyList<TRow>> ReadAsync<TRow>(RowQuery query)
     {
-        var dataSource = _provider.GetRequiredKeyedService<CapabilityDataSources>(typeof(ITablesStore)).Pooled;
-        await using var command = dataSource.CreateCommand(sql);
-        command.Parameters.AddWithValue("ids", ids);
-        await using var reader = await command.ExecuteReaderAsync(CancellationToken);
-        var rows = new List<TRow>();
-        while (await reader.ReadAsync(CancellationToken))
-        {
-            rows.Add(rowOf(reader));
-        }
-
-        return rows;
+        await using var snapshot = await Snapshots.OpenAsync(CancellationToken);
+        return await snapshot.ReadAsync<TRow>(query, CancellationToken);
     }
 }

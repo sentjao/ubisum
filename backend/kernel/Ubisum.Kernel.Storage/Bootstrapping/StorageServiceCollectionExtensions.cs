@@ -10,10 +10,10 @@ namespace Ubisum.Kernel.Storage;
 /// Registers a capability's Marten store under its marker (Kernel spec 5.6, item 1): Marten's separate store on the
 /// capability's pooled data source, its automatic migrations off (11.1, rule 2), the Kernel's processed table among its
 /// schema objects (4.5), its <see cref="UnitOfWorkExecutor{TStore}"/> (5.2), its
-/// <see cref="ProcessedMessages{TStore}"/>, its <see cref="StateSnapshots{TStore}"/> (5.3), and the tables of its
-/// storage map, each with its <see cref="ITableWriter{TRow}"/>, all of them in its <see cref="TableWriters{TStore}"/>
-/// (5.4). Called by <c>AddCapability</c> (plan row 1.11)
-/// with the marker the capability's class names.
+/// <see cref="ProcessedMessages{TStore}"/>, its <see cref="StateSnapshots{TStore}"/> (5.3), which read rows by the storage
+/// map's named queries, and the map's tables, each with its <see cref="ITableWriter{TRow}"/>, all of them in its
+/// <see cref="TableWriters{TStore}"/> (5.4). Called by <c>AddCapability</c> (plan row 1.11) with the marker the
+/// capability's class names.
 /// </summary>
 public static class StorageServiceCollectionExtensions
 {
@@ -59,7 +59,8 @@ public static class StorageServiceCollectionExtensions
         services.AddSingleton<ProcessedMessages<TStore>>();
         services.AddSingleton(provider => new StateSnapshots<TStore>(
             provider.GetRequiredService<TStore>(),
-            provider.GetRequiredKeyedService<CapabilityDataSources>(typeof(TStore))));
+            provider.GetRequiredKeyedService<CapabilityDataSources>(typeof(TStore)),
+            map.Queries));
         services.AddSingleton(provider => new TableWriters<TStore>(
             map.Tables,
             provider.GetRequiredService<TStore>().Options.DatabaseSchemaName));

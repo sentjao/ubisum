@@ -1,7 +1,8 @@
 namespace Ubisum.Kernel.Storage.Tests;
 
 /// <summary>
-/// A capability's tables as it declares them (Kernel spec 5.4): the definition made, the declarations refused.
+/// A capability's tables and queries as it declares them (Kernel spec 5.4): the definition made, the declarations
+/// refused.
 /// </summary>
 public sealed class StorageMapTests
 {
@@ -65,5 +66,49 @@ public sealed class StorageMapTests
                 .Column("ID", row => row.Text)));
 
         Assert.Contains("The column ID is declared twice", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Two_row_types_may_each_have_a_query_of_one_name()
+    {
+        _map.Query<RangeRow>("by-id", "select 1");
+        _map.Query<Note>("by-id", "select 2");
+
+        Assert.Equal("select 1", _map.Queries.SqlOf<RangeRow>("by-id"));
+        Assert.Equal("select 2", _map.Queries.SqlOf<Note>("by-id"));
+    }
+
+    [Fact]
+    public void A_query_declared_twice_for_one_row_type_is_refused()
+    {
+        _map.Query<Note>("by-id", "select 1");
+
+        var refused = Assert.Throws<ArgumentException>(() => _map.Query<Note>("by-id", "select 2"));
+
+        Assert.Contains("The query by-id of Note is declared twice", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_query_not_declared_for_the_row_type_is_refused()
+    {
+        _map.Query<Note>("by-id", "select 1");
+
+        var refused = Assert.Throws<InvalidOperationException>(() => _map.Queries.SqlOf<RangeRow>("by-id"));
+
+        Assert.Contains("There is no query by-id of RangeRow", refused.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>Dapper would leave a property without a column at its default and say nothing.</summary>
+    [Fact]
+    public void A_row_that_is_not_a_positional_record_is_refused()
+    {
+        var refused = Assert.Throws<ArgumentException>(() => _map.Query<RowOfProperties>("by-id", "select 1"));
+
+        Assert.Contains("RowOfProperties has a parameterless constructor", refused.Message, StringComparison.Ordinal);
+    }
+
+    private sealed record RowOfProperties
+    {
+        public Guid Id { get; init; }
     }
 }

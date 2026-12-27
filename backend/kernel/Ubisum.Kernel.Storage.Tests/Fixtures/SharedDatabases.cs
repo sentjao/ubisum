@@ -28,9 +28,12 @@ public abstract class SharedDatabase<TStore>(
 public sealed class ProcessedDatabase(PostgreSqlServer server)
     : SharedDatabase<IProcessedStore>(server, options => options.Schema.For<Note>());
 
-/// <summary>The table writer's, for <c>TableWriterTests</c>: its tables are the storage map's.</summary>
+/// <summary>
+/// The table writer's and the snapshot reader's, for <c>TableWriterTests</c>: its tables and queries are the storage
+/// map's, and its event tables are for the stream read beside the rows.
+/// </summary>
 public sealed class TablesDatabase(PostgreSqlServer server)
-    : SharedDatabase<ITablesStore>(server, _ => { }, DeclareStorage)
+    : SharedDatabase<ITablesStore>(server, options => options.Events.AddEventType<NoteWritten>(), DeclareStorage)
 {
     public static void DeclareStorage(StorageMap map)
     {
@@ -47,8 +50,19 @@ public sealed class TablesDatabase(PostgreSqlServer server)
             .Column("order", row => row.Text)          // a reserved word, on purpose
             .Column("at", row => row.At)
             .Column("bytes", row => row.Bytes)
+            .Column("ranges", row => row.Ranges)
             .NullableColumn("note", row => row.Note)
             .NullableColumn("tries", row => row.Tries));
+        map.Query<RangeRow>(
+            "by-device",
+            "select device_id, first_seq, last_seq from ranges where device_id = @deviceId order by first_seq");
+        map.Query<EveryTypeRow>(
+            "by-ids",
+            """
+            select id, flag, count, seq, latitude, "order" as text, at, bytes, ranges, note, tries
+            from every_type
+            where id = any(@ids)
+            """);
     }
 }
 
