@@ -1,14 +1,21 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Device connectivity's infrastructure (Kernel spec 1.7): its Capability class and its store; its grains and storage
-       from the plan's row 1.24 on. -->
+  <!-- Device connectivity's infrastructure (Kernel spec 1.7): its Capability class, its store and its grains. -->
   <PropertyGroup>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Orleans.Sdk" />
+    <PackageReference Include="System.Security.Cryptography.Cose" />
     <PackageReference Include="Ubisum.Kernel.Relays" />
+    <PackageReference Include="Ubisum.Kernel.Runners" />
     <PackageReference Include="Ubisum.Kernel.Storage" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ubisum.DeviceConnectivity\Ubisum.DeviceConnectivity.csproj" />
+    <ProjectReference Include="..\..\..\..\..\contracts\device-connectivity\Ubisum.DeviceConnectivity.Contracts\Ubisum.DeviceConnectivity.Contracts.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,3 +1,4 @@
+using Ubisum.DeviceConnectivity.Contracts;
 using Ubisum.Kernel.Relays;
 using Ubisum.Kernel.Storage;
 
@@ -8,13 +9,15 @@ namespace Ubisum.DeviceConnectivity.Infrastructure;
 /// </summary>
 public sealed class DeviceConnectivity : GrainCapability<IDeviceConnectivityStore>
 {
-    /// <summary>No tables yet: the first holds the processed item numbers, with the device grain (plan row 1.24).</summary>
-    protected override void Storage(StorageMap map)
-    {
-    }
+    protected override void Storage(StorageMap map) =>
+        map.Table<DeviceRanges>("processed_ranges", table => table
+            .KeyColumn("device_id", row => row.DeviceId)
+            .Column("ranges", row => row.Ranges));
 
-    /// <summary>No links yet: the first is the device batch's, with the device grain (plan row 1.24).</summary>
-    protected override void MapRelays(RelayMap relays)
-    {
-    }
+    protected override void MapRelays(RelayMap relays) =>
+        relays.Http<DeviceBatch, IDeviceGrain>(
+            path: "/device/batch",
+            current: DeviceBatchVersions.Current,
+            key: message => message.Body.DeviceId,
+            call: (grain, message) => grain.TakeBatchAsync(message));
 }

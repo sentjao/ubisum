@@ -1,0 +1,78 @@
+using Ubisum.Device.Protocol.V1;
+
+namespace Ubisum.Core.Host.Tests;
+
+/// <summary>
+/// A device's batch from the internal route to the database and back (HLD 4.6; plan row 1.24c): the relay, the grain, the
+/// runner and Device connectivity's table together.
+/// </summary>
+public sealed class DeviceBatchTests(RunningCore core)
+{
+    private static readonly (int, string) _done = (200, """{"result":"done"}""");
+
+    private static readonly (int, string) _alreadyDone = (200, """{"result":"already_done"}""");
+
+    [Fact]
+    public async Task A_batch_is_committed_and_its_repeat_changes_nothing()
+    {
+        var device = await core.NewDeviceAsync();
+        var batch = DeviceBatches.Of(device, 1, Hello(1), Heartbeat(2));
+
+        var first = await core.SendAsync(batch);
+        var repeat = await core.SendAsync(batch);
+
+        Assert.Equal(_done, first);
+        Assert.Equal(_alreadyDone, repeat);
+        Assert.Equal(["{1,2}"], await core.RangesOfAsync(device));
+        Assert.Empty(core.WarningsOf(device));
+    }
+
+    /// <summary>The device sends what was not acknowledged in a new batch, with what is new since.</summary>
+    [Fact]
+    public async Task Items_sent_again_in_a_new_batch_are_taken_once()
+    {
+        var device = await core.NewDeviceAsync();
+        await core.SendAsync(DeviceBatches.Of(device, 1, Hello(1), Heartbeat(2)));
+
+        var again = await core.SendAsync(DeviceBatches.Of(device, 2, Heartbeat(2), Heartbeat(3), Heartbeat(7)));
+        var empty = await core.SendAsync(DeviceBatches.Of(device, 3));
+
+        Assert.Equal(_done, again);
+        Assert.Equal(_done, empty);
+        Assert.Equal(["{1,3,7,7}"], await core.RangesOfAsync(device));
+    }
+
+    /// <summary>One grain takes a device's batches one after another, whatever their order of arrival.</summary>
+    [Fact]
+    public async Task Batches_of_one_new_device_at_once_are_all_taken()
+    {
+        var device = await core.NewDeviceAsync();
+
+        var answers = await Task.WhenAll(Enumerable
+            .Range(1, 5)
+            .Select(number => core.SendAsync(DeviceBatches.Of(device, (uint)number, Heartbeat((uint)number)))));
+
+        Assert.All(answers, answer => Assert.Equal(_done, answer));
+        Assert.Equal(["{1,5}"], await core.RangesOfAsync(device));
+    }
+
+    [Fact]
+    public async Task An_item_this_version_does_not_handle_is_taken_with_a_warning()
+    {
+        var device = await core.NewDeviceAsync();
+        var tamper = new Item { Seq = 2, Tamper = new Tamper() };
+
+        var answer = await core.SendAsync(DeviceBatches.Of(device, 1, Heartbeat(1), tamper));
+
+        Assert.Equal(_done, answer);
+        Assert.Equal(["{1,2}"], await core.RangesOfAsync(device));
+        var warning = Assert.Single(core.WarningsOf(device));
+        Assert.Contains("the item 2, a Tamper,", warning, StringComparison.Ordinal);
+    }
+
+    private static Item Hello(uint seq) =>
+        new() { Seq = seq, Hello = new Hello() };
+
+    private static Item Heartbeat(uint seq) =>
+        new() { Seq = seq, Heartbeat = new StatusReport() };
+}

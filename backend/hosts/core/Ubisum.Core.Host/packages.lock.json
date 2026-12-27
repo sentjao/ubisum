@@ -340,23 +340,6 @@
           "System.Memory.Data": "10.0.3"
         }
       },
-      "Microsoft.Orleans.Sdk": {
-        "type": "Transitive",
-        "resolved": "10.4.2",
-        "contentHash": "gWbwpObPrqfTNt3CbDRYoromVtg+aLggm7RLZGW9u4KXYX3iOc503sz4odIqUTdSNHNskUlIc6cKuE8rU6Qt8Q==",
-        "dependencies": {
-          "Microsoft.CodeAnalysis.Analyzers": "5.9.0",
-          "Microsoft.CodeAnalysis.Common": "5.0.0",
-          "Microsoft.CodeAnalysis.Workspaces.Common": "5.0.0",
-          "Microsoft.Extensions.DependencyModel": "10.0.5",
-          "Microsoft.Orleans.Analyzers": "10.4.2",
-          "Microsoft.Orleans.CodeGenerator": "10.4.2",
-          "Microsoft.Orleans.Core": "10.4.2",
-          "Newtonsoft.Json": "13.0.4",
-          "System.IO.Hashing": "10.0.3",
-          "System.Memory.Data": "10.0.3"
-        }
-      },
       "Microsoft.Orleans.Serialization": {
         "type": "Transitive",
         "resolved": "10.4.2",
@@ -626,11 +609,60 @@
           "Weasel.Core": "9.51.0"
         }
       },
+      "ubisum.device.protocol": {
+        "type": "Project",
+        "dependencies": {
+          "Google.Protobuf": "[3.37.1, )",
+          "Ubisum.Kernel.Protobuf": "[0.2.1, )"
+        }
+      },
+      "ubisum.deviceconnectivity": {
+        "type": "Project",
+        "dependencies": {
+          "Ubisum.Device.Protocol": "[1.0.0, )",
+          "Ubisum.Kernel": "[0.8.3, )"
+        }
+      },
+      "ubisum.deviceconnectivity.contracts": {
+        "type": "Project",
+        "dependencies": {
+          "Ubisum.Kernel.Annotations": "[0.1.18, )"
+        }
+      },
       "ubisum.deviceconnectivity.infrastructure": {
         "type": "Project",
         "dependencies": {
+          "Microsoft.Orleans.Sdk": "[10.4.2, )",
+          "System.Security.Cryptography.Cose": "[10.0.16, )",
+          "Ubisum.DeviceConnectivity": "[1.0.0, )",
+          "Ubisum.DeviceConnectivity.Contracts": "[1.0.0, )",
           "Ubisum.Kernel.Relays": "[0.1.7, )",
+          "Ubisum.Kernel.Runners": "[0.4.3, )",
           "Ubisum.Kernel.Storage": "[0.9.1, )"
+        }
+      },
+      "Google.Protobuf": {
+        "type": "CentralTransitive",
+        "requested": "[3.37.1, )",
+        "resolved": "3.37.1",
+        "contentHash": "VqdUbXoLypd3ujQCN4Z06LOlBDMUQT76pLHUhyZDBUdhFRbKUiNljmHyWWUx9MYCLAeenTVoe+mP2jaqnaUsbQ=="
+      },
+      "Microsoft.Orleans.Sdk": {
+        "type": "CentralTransitive",
+        "requested": "[10.4.2, )",
+        "resolved": "10.4.2",
+        "contentHash": "gWbwpObPrqfTNt3CbDRYoromVtg+aLggm7RLZGW9u4KXYX3iOc503sz4odIqUTdSNHNskUlIc6cKuE8rU6Qt8Q==",
+        "dependencies": {
+          "Microsoft.CodeAnalysis.Analyzers": "5.9.0",
+          "Microsoft.CodeAnalysis.Common": "5.0.0",
+          "Microsoft.CodeAnalysis.Workspaces.Common": "5.0.0",
+          "Microsoft.Extensions.DependencyModel": "10.0.5",
+          "Microsoft.Orleans.Analyzers": "10.4.2",
+          "Microsoft.Orleans.CodeGenerator": "10.4.2",
+          "Microsoft.Orleans.Core": "10.4.2",
+          "Newtonsoft.Json": "13.0.4",
+          "System.IO.Hashing": "10.0.3",
+          "System.Memory.Data": "10.0.3"
         }
       },
       "Npgsql": {
@@ -638,6 +670,12 @@
         "requested": "[9.0.4, )",
         "resolved": "9.0.4",
         "contentHash": "68BASXH0FAEuL/J4J0eRfYC8/3vzqQTmoW8zDzNf0JgaVxc7LZeEkS6jaG0ib3voFLxY5ZiCwJG+uQM+mzuu0Q=="
+      },
+      "System.Security.Cryptography.Cose": {
+        "type": "CentralTransitive",
+        "requested": "[10.0.16, )",
+        "resolved": "10.0.16",
+        "contentHash": "qaBr8MCfiKSPSNKSXvp55FMm21Ah/6U75uWi7nsO8iECqu+R08nubmFYvhwzzNNeznpl7UT1sjs4mtWujf+trw=="
       },
       "Ubisum.Kernel": {
         "type": "CentralTransitive",
@@ -647,6 +685,12 @@
         "dependencies": {
           "Ubisum.Kernel.Wire": "0.8.22"
         }
+      },
+      "Ubisum.Kernel.Annotations": {
+        "type": "CentralTransitive",
+        "requested": "[0.1.18, )",
+        "resolved": "0.1.18",
+        "contentHash": "b+8/yReWd+2wYrGFzfWaxwjXvYGkJDtL2c8wdUW+RqLXRho+KtBwESzeYIa17fL1Bmw2JWZjQECVJmt+sDfrwQ=="
       },
       "Ubisum.Kernel.Edge": {
         "type": "CentralTransitive",
@@ -665,6 +709,15 @@
         "dependencies": {
           "Npgsql": "9.0.4",
           "Polly.Core": "8.9.1"
+        }
+      },
+      "Ubisum.Kernel.Protobuf": {
+        "type": "CentralTransitive",
+        "requested": "[0.2.1, )",
+        "resolved": "0.2.1",
+        "contentHash": "902jBKGp53pRlhHADA3Vsmd6+jc9suJRFBimJuM5Ftp7+c1ADbH86ay66Z+9CaLbwsXrwGChim65S0m90fVfHQ==",
+        "dependencies": {
+          "Google.Protobuf": "3.37.1"
         }
       },
       "Ubisum.Kernel.Runners": {

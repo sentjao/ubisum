@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Logging;
 using Ubisum.Kernel.Testing;
 
 namespace Ubisum.Core.Host.Tests;
@@ -9,7 +10,7 @@ namespace Ubisum.Core.Host.Tests;
 /// The Core as its own <c>Program.cs</c> makes it, on the test's server, asked over HTTP in memory: Microsoft's
 /// <see cref="WebApplicationFactory{TEntryPoint}"/>. Its settings are those Azure's variables would give.
 /// </summary>
-internal sealed class CoreHost(PostgreSqlServer server) : WebApplicationFactory<Program>
+internal sealed class CoreHost(PostgreSqlServer server, ILoggerProvider log) : WebApplicationFactory<Program>
 {
     private const string _database = "Capabilities:device_connectivity:Database";
 
@@ -23,6 +24,8 @@ internal sealed class CoreHost(PostgreSqlServer server) : WebApplicationFactory<
         {
             builder.UseSetting(key, value);
         }
+
+        builder.ConfigureLogging(logging => logging.AddProvider(log));
     }
 
     /// <summary>The process's generation, as our Bicep and the platform set it (Kernel spec 4.11).</summary>
