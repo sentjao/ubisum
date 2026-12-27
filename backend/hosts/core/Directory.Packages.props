@@ -12,6 +12,7 @@
     <!-- The Kernel, every package that comes into the process, the transitive ones too: the tests' Ubisum.Kernel.Testing
          would otherwise raise one of them above the version the Core itself runs. -->
     <PackageVersion Include="Ubisum.Kernel" Version="0.8.3" />
+    <PackageVersion Include="Ubisum.Kernel.Annotations" Version="0.1.18" />
     <PackageVersion Include="Ubisum.Kernel.Diagnostics" Version="0.4.2" />
     <PackageVersion Include="Ubisum.Kernel.Edge" Version="0.1.8" />
     <PackageVersion Include="Ubisum.Kernel.Hosting" Version="0.7.4" />
@@ -23,6 +24,12 @@
     <PackageVersion Include="Ubisum.Kernel.Wire" Version="0.8.22" />
     <!-- The silo (Kernel spec 5.8). One version for all of Orleans, the Kernel's. -->
     <PackageVersion Include="Microsoft.Orleans.Server" Version="10.4.2" />
+    <PackageVersion Include="Microsoft.Orleans.Sdk" Version="10.4.2" />
+    <!-- A batch is taken out of its signed message, COSE_Sign1 (HLD 6.3), and read by the device protocol's classes
+         (backend/contracts/device, whose own list has the same versions of the two). -->
+    <PackageVersion Include="System.Security.Cryptography.Cose" Version="10.0.16" />
+    <PackageVersion Include="Ubisum.Kernel.Protobuf" Version="0.2.1" />
+    <PackageVersion Include="Google.Protobuf" Version="3.37.1" />
     <!-- The stack's Npgsql, the version Marten and Weasel are built on (Kernel spec 1.7), to 11 together with them (YouTrack
          BE-13): a package that asks for a higher one fails the restore (NU1109). -->
     <PackageVersion Include="Npgsql" Version="9.0.4" />
