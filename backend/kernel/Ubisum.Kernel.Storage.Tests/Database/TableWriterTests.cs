@@ -117,6 +117,7 @@ public sealed class TableWriterTests : IClassFixture<TablesDatabase>, IAsyncDisp
         var refused = Assert.IsType<CommitOutcome.Refused>(outcome);
         Assert.Equal(PostgresErrorCodes.UniqueViolation, refused.Server.SqlState);
         Assert.Equal("pkey_ranges", refused.Server.ConstraintName);
+        Assert.True(_provider.GetRequiredService<TableWriters<ITablesStore>>().IsTakenKey(refused));
     }
 
     [Fact]

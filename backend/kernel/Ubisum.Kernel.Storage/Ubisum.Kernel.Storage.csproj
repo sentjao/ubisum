@@ -5,7 +5,7 @@
        Entra token; 0.3 (1.9) the unit of work; 0.4 (1.10) the processed table; 0.5 (1.16a) the
        state's snapshot and the unit of work's two stream writes; 0.6 (1.10a) the storage map's tables and their
        writer; 0.7 (1.24b1) a capability's writers by their rows' types; 0.8 (1.24b2) table rows
-       read in the state's snapshot. The role's and the database's names come from
+       read in the state's snapshot; 0.9 (1.24b3) tells a row's taken key. The role's and the database's names come from
        Ubisum.Kernel.Lease (PgRole, Kernel spec 5.7); the input's Message<T> from Ubisum.Kernel (2.1). -->
   <PropertyGroup>
     <Description>The Kernel's storage: a capability's Marten store, its marker, its data source and its unit of work.</Description>
