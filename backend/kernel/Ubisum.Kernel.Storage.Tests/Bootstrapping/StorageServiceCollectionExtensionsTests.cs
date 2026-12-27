@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Npgsql;
 using Ubisum.Kernel.Testing;
+using Ubisum.Kernel.Wire;
 
 namespace Ubisum.Kernel.Storage.Tests;
 
@@ -45,6 +46,44 @@ public sealed class StorageServiceCollectionExtensionsTests(PostgreSqlServer ser
             () => session.SaveChangesAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal("42P01", FindPostgresException(refused)?.SqlState);   // undefined_table: Marten created nothing
+    }
+
+    /// <summary>
+    /// The runner reads the stream of every input and confirms its version, whether the capability has events or not
+    /// (Kernel spec 4.3). Marten alone makes no event tables for a store without an event type.
+    /// </summary>
+    [Fact]
+    public async Task A_capability_without_events_has_the_event_tables_too()
+    {
+        await server.CreateCapabilityAsync<IEventlessStore>(_ => { });
+        await using var provider = new ServiceCollection()
+            .AddLogging()
+            .AddCapabilityStore<IEventlessStore>(server.Section())
+            .BuildServiceProvider();
+        var id = Ids.DeviceBatch(Guid.NewGuid(), 1);
+        var input = new Message<Note>(
+            id,
+            id,
+            id,
+            DateTimeOffset.UnixEpoch,
+            new Actor.Device(Guid.NewGuid()),
+            new Note(id.Value, "input"));
+
+        var stream = await LoadStreamAsync(provider, Guid.NewGuid());
+        var outcome = await provider
+            .GetRequiredService<UnitOfWorkExecutor<IEventlessStore>>()
+            .ExecuteAsync(
+                input,
+                (unitOfWork, _) =>
+                {
+                    unitOfWork.ConfirmVersion(stream.StreamId, stream.Version);
+                    return Task.CompletedTask;
+                },
+                TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, stream.Version);
+        Assert.Empty(stream.Events);
+        Assert.IsType<CommitOutcome.Committed>(outcome);
     }
 
     [Fact]
@@ -166,6 +205,14 @@ public sealed class StorageServiceCollectionExtensionsTests(PostgreSqlServer ser
 
     private static void DeclareRanges(StorageMap map) =>
         map.Table<RangeRow>("ranges", t => t.KeyColumn("device_id", row => row.DeviceId));
+
+    private static async Task<LoadedStream> LoadStreamAsync(IServiceProvider provider, Guid streamId)
+    {
+        await using var snapshot = await provider
+            .GetRequiredService<StateSnapshots<IEventlessStore>>()
+            .OpenAsync(TestContext.Current.CancellationToken);
+        return await snapshot.LoadStreamAsync(streamId, TestContext.Current.CancellationToken);
+    }
 
     private static async Task<Note?> LoadAsync(IDocumentStore store, Guid id)
     {

@@ -41,6 +41,12 @@ public interface ITablesStore : ICapabilityStore
     static string ICapabilityStore.Capability => "tables-one";
 }
 
+/// <summary>A capability that has declared no event, as Device connectivity in slice 1.</summary>
+public interface IEventlessStore : ICapabilityStore
+{
+    static string ICapabilityStore.Capability => "eventless-one";
+}
+
 /// <summary>A document the tests store.</summary>
 public sealed record Note(Guid Id, string Text);
 

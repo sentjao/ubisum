@@ -78,6 +78,7 @@ public static class StorageServiceCollectionExtensions
         options.Connection(provider.GetRequiredKeyedService<CapabilityDataSources>(typeof(TStore)).Pooled);
         options.AutoCreateSchemaObjects = AutoCreate.None;
         ProcessedTable.DeclareIn(options);
+        EventTables.DeclareIn(options);
         foreach (var table in map.Tables)
         {
             options.Storage.ExtendedSchemaObjects.Add(table.DefinitionIn(options.DatabaseSchemaName));
