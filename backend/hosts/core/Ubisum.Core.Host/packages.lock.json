@@ -24,29 +24,30 @@
       },
       "Ubisum.Kernel.Analyzers": {
         "type": "Direct",
-        "requested": "[0.3.3, )",
-        "resolved": "0.3.3",
-        "contentHash": "VidRWkW9yuBYtzCoGPeGz0ooRuYKmuIlbyow+jB47j/W+9VUliCnoLigCSRglrqwXwjNZ8ln+6UWKC/AbYB0aw=="
+        "requested": "[0.3.4, )",
+        "resolved": "0.3.4",
+        "contentHash": "/2enoqnxxF5ZrnupSGKeSHkTOwFRw9pht7gFOq4SoAzPSquRZdrYOZTO8PIRH7vS3q5rW4XpL2qkFLgd89jZ2A=="
       },
       "Ubisum.Kernel.Diagnostics": {
         "type": "Direct",
-        "requested": "[0.4.1, )",
-        "resolved": "0.4.1",
-        "contentHash": "P0Lrus5Y8FVESIJ/mgvv+fi5on502yHja3aGTgywDM5YgDuofzl7ON+YHYZ2Hs/NCwAZPS3MMXL06RpPGrUvdQ==",
+        "requested": "[0.4.2, )",
+        "resolved": "0.4.2",
+        "contentHash": "7z9B4ueELp0TKLRXSR2e4yYn9TBQz4aO06yRonov6C5rc+lYqg8FzV9dNQ9MPu/OKjNMzMB9EDOlKz7nqokskA==",
         "dependencies": {
           "OpenTelemetry.Exporter.OpenTelemetryProtocol": "1.22.0",
           "OpenTelemetry.Extensions.Hosting": "1.22.0",
           "OpenTelemetry.Instrumentation.AspNetCore": "1.22.0",
-          "Ubisum.Kernel": "0.6.5"
+          "Ubisum.Kernel": "0.7.2"
         }
       },
       "Ubisum.Kernel.Hosting": {
         "type": "Direct",
-        "requested": "[0.6.7, )",
-        "resolved": "0.6.7",
-        "contentHash": "tqLBtRxa6CH0HGUgugdH5SqYCfQ7S4bAjHrW8bCEf574uXxWmsaxzeCTGINVwP6/bA/ah3bEpYuneeLFjKiu0Q==",
+        "requested": "[0.7.4, )",
+        "resolved": "0.7.4",
+        "contentHash": "n7QxIuyq+hETl0sjI3/xEL2+MrsGW9prraBuNJZ1xAWSXmHgeral1eeSArr0fHU5pZvnMjRqspJcYhAjXx4dQQ==",
         "dependencies": {
           "Azure.Identity": "1.21.0",
+          "Dapper": "2.1.100",
           "Marten": "9.64.1",
           "Microsoft.Extensions.Diagnostics.HealthChecks.Common": "10.11.1",
           "Npgsql": "9.0.4",
@@ -54,17 +55,19 @@
           "OpenTelemetry.Extensions.Hosting": "1.22.0",
           "OpenTelemetry.Instrumentation.AspNetCore": "1.22.0",
           "Polly.Core": "8.9.1",
-          "Ubisum.Kernel.Diagnostics": "0.4.1",
-          "Ubisum.Kernel.Storage": "0.5.8"
+          "Ubisum.Kernel.Diagnostics": "0.4.2",
+          "Ubisum.Kernel.Runners": "0.3.4",
+          "Ubisum.Kernel.Storage": "0.8.2"
         }
       },
       "Ubisum.Kernel.Relays": {
         "type": "Direct",
-        "requested": "[0.1.5, )",
-        "resolved": "0.1.5",
-        "contentHash": "RW7h75HDbEM3P5UazGE1tAHfry+Krsu33Hn1YDUG6RPrKVBwE2nXGnlKqtHiwffrsGXenUEvExIYBjdKfq/H5w==",
+        "requested": "[0.1.7, )",
+        "resolved": "0.1.7",
+        "contentHash": "WE71pRGSeDh5J4yCoenX8Z8Mb6ZuTi1DsD59syyAPcJiE1Rtt8j3U8jHjU5AOu1K553/Yx/mJZh75Dg2PUeQyw==",
         "dependencies": {
           "Azure.Identity": "1.21.0",
+          "Dapper": "2.1.100",
           "Marten": "9.64.1",
           "Microsoft.Extensions.Diagnostics.HealthChecks.Common": "10.11.1",
           "Microsoft.Orleans.Sdk": "10.4.2",
@@ -73,17 +76,18 @@
           "OpenTelemetry.Extensions.Hosting": "1.22.0",
           "OpenTelemetry.Instrumentation.AspNetCore": "1.22.0",
           "Polly.Core": "8.9.1",
-          "Ubisum.Kernel.Edge": "0.1.7",
-          "Ubisum.Kernel.Hosting": "0.6.7"
+          "Ubisum.Kernel.Edge": "0.1.8",
+          "Ubisum.Kernel.Hosting": "0.7.4"
         }
       },
       "Ubisum.Kernel.Runners.Orleans": {
         "type": "Direct",
-        "requested": "[0.2.4, )",
-        "resolved": "0.2.4",
-        "contentHash": "b4xn+Ontudrkd5EGebIoY1r//2WcbjSMFBvvMCTUIf9MyTgZYGCaDajSDrYYuJt8gmTaYwE06WC3nm6fa30/9Q==",
+        "requested": "[0.2.5, )",
+        "resolved": "0.2.5",
+        "contentHash": "9bK0csNmAiHmRyxMv7CjE4AbdfihhPNIhHECAtZtgcfOdgGaQWIcu6MCcN8SIixuq1ctfXIViya/pi5/iAKHOw==",
         "dependencies": {
           "Azure.Identity": "1.21.0",
+          "Dapper": "2.1.100",
           "Marten": "9.64.1",
           "Microsoft.Orleans.Sdk": "10.4.2",
           "Microsoft.Orleans.Serialization.SystemTextJson": "10.4.2",
@@ -92,8 +96,8 @@
           "OpenTelemetry.Extensions.Hosting": "1.22.0",
           "OpenTelemetry.Instrumentation.AspNetCore": "1.22.0",
           "Polly.Core": "8.9.1",
-          "Ubisum.Kernel": "0.6.5",
-          "Ubisum.Kernel.Runners": "0.2.7"
+          "Ubisum.Kernel": "0.7.2",
+          "Ubisum.Kernel.Runners": "0.3.4"
         }
       },
       "Azure.Core": {
@@ -115,6 +119,11 @@
         "dependencies": {
           "Azure.Core": "1.53.0"
         }
+      },
+      "Dapper": {
+        "type": "Transitive",
+        "resolved": "2.1.100",
+        "contentHash": "zKwgGfxkDIVLGU2WIsl57DwTgj17+fa5v0u2eiVMxU92GXN2fRIn2M8QMGtyGFrPSbVOYKgGFxAxEFL6CB9tTw=="
       },
       "FastExpressionCompiler": {
         "type": "Transitive",
@@ -620,8 +629,8 @@
       "ubisum.deviceconnectivity.infrastructure": {
         "type": "Project",
         "dependencies": {
-          "Ubisum.Kernel.Relays": "[0.1.5, )",
-          "Ubisum.Kernel.Storage": "[0.5.8, )"
+          "Ubisum.Kernel.Relays": "[0.1.7, )",
+          "Ubisum.Kernel.Storage": "[0.9.1, )"
         }
       },
       "Npgsql": {
@@ -632,27 +641,27 @@
       },
       "Ubisum.Kernel": {
         "type": "CentralTransitive",
-        "requested": "[0.6.5, )",
-        "resolved": "0.6.5",
-        "contentHash": "dJYA0LCnxgT1L80jZeO7/rASJrVGJlknmvsUe/1dy7XSCpoZ88bY4hEh6tqxUuHbY9JMhi5fY2+PNErNMbIvfQ==",
+        "requested": "[0.8.3, )",
+        "resolved": "0.8.3",
+        "contentHash": "FTzZ9mYq458ehptlHSGBAtCpi+6MTXqB5tyISQgO53m8w8oD33urbTKWJK4zDoHY/fw7shAJ2+jJE05Fet0Uew==",
         "dependencies": {
-          "Ubisum.Kernel.Wire": "0.8.21"
+          "Ubisum.Kernel.Wire": "0.8.22"
         }
       },
       "Ubisum.Kernel.Edge": {
         "type": "CentralTransitive",
-        "requested": "[0.1.7, )",
-        "resolved": "0.1.7",
-        "contentHash": "uozZKvbbUCibTz5us53PkGXZAblUKh5fUBotti+4t3ta06A6BMSiR9jFbtZl7QpCEA6FYmtb5q2CS4gkLCvCfQ==",
+        "requested": "[0.1.8, )",
+        "resolved": "0.1.8",
+        "contentHash": "5Ku22wc72lhYBsBfHNW/s7CDyilOwArkBRw9B3A+00Iljoz7z7giP77dBY0pNIpYDBcr4Z+PZD03QXmBQ0B1+w==",
         "dependencies": {
-          "Ubisum.Kernel": "0.6.5"
+          "Ubisum.Kernel": "0.7.2"
         }
       },
       "Ubisum.Kernel.Lease": {
         "type": "CentralTransitive",
-        "requested": "[0.9.8, )",
-        "resolved": "0.9.8",
-        "contentHash": "CloEIrpfjIQYUIe4jh3SrCrtRLOM3dyiIk5Ip4F5/8QRGRguzjziVsTXAFOAwjefEBclBXV9iToTfvd7lE6D4A==",
+        "requested": "[0.9.9, )",
+        "resolved": "0.9.9",
+        "contentHash": "jowBqViY3MpXV80I2BKSuS2JKQ/PSwXMssT5dSvDY+u6eY/GizXryeUBNYbUC7C5SPj02zGasYQypj/IGg2VzA==",
         "dependencies": {
           "Npgsql": "9.0.4",
           "Polly.Core": "8.9.1"
@@ -660,41 +669,43 @@
       },
       "Ubisum.Kernel.Runners": {
         "type": "CentralTransitive",
-        "requested": "[0.2.7, )",
-        "resolved": "0.2.7",
-        "contentHash": "r+cqggUu+tJDXB6uN/JpSoq1/yO9HEk79Ajj5GAgvmoWHUn1DCqMXcd2bZJKzDdDOs3LA4YRRqZYFc2s2zXDLw==",
+        "requested": "[0.4.3, )",
+        "resolved": "0.4.3",
+        "contentHash": "N5WWJTcUoiFfNe9rGex/lr5IPAYCa4BqzYS15SpOU/VhpKs9D0XSdAjOFJjzBWgMhN/YengnX3l86y67fYT2Ig==",
         "dependencies": {
           "Azure.Identity": "1.21.0",
+          "Dapper": "2.1.100",
           "Marten": "9.64.1",
           "Npgsql": "9.0.4",
           "OpenTelemetry.Exporter.OpenTelemetryProtocol": "1.22.0",
           "OpenTelemetry.Extensions.Hosting": "1.22.0",
           "OpenTelemetry.Instrumentation.AspNetCore": "1.22.0",
           "Polly.Core": "8.9.1",
-          "Ubisum.Kernel": "0.6.5",
-          "Ubisum.Kernel.Diagnostics": "0.4.1",
-          "Ubisum.Kernel.Storage": "0.5.8"
+          "Ubisum.Kernel": "0.8.3",
+          "Ubisum.Kernel.Diagnostics": "0.4.2",
+          "Ubisum.Kernel.Storage": "0.9.1"
         }
       },
       "Ubisum.Kernel.Storage": {
         "type": "CentralTransitive",
-        "requested": "[0.5.8, )",
-        "resolved": "0.5.8",
-        "contentHash": "SRhIB+SfPem8FnhCgu4jVkpWzStRNyHEWHA6OhOQQ2XLFz+dbmYjFhO+GbwZOw9J+Gs+h0DNYVG8pkE3BRQslw==",
+        "requested": "[0.9.1, )",
+        "resolved": "0.9.1",
+        "contentHash": "RCCVonBQiODENw6+s/iZHukSIEMvtRUf2H+p14kTiXQ8OXItxEWRy7Ov0eKjhSRifb5yXbcHPejzJQEez1KpSA==",
         "dependencies": {
           "Azure.Identity": "1.21.0",
+          "Dapper": "2.1.100",
           "Marten": "9.64.1",
           "Npgsql": "9.0.4",
           "Polly.Core": "8.9.1",
-          "Ubisum.Kernel": "0.6.5",
-          "Ubisum.Kernel.Lease": "0.9.8"
+          "Ubisum.Kernel": "0.8.3",
+          "Ubisum.Kernel.Lease": "0.9.9"
         }
       },
       "Ubisum.Kernel.Wire": {
         "type": "CentralTransitive",
-        "requested": "[0.8.21, )",
-        "resolved": "0.8.21",
-        "contentHash": "35hf3BV2ZYb2EvFpm6XhmNY9RIMCmQfbDOLa9926cxeeYYsffb7jj3xGq6wKxlALXAEEAyVmeOrDXZUEB+n1Gg=="
+        "requested": "[0.8.22, )",
+        "resolved": "0.8.22",
+        "contentHash": "2SsFPcW770wJn6oPW8KRojiH6X+k8BTzI1xqJQf9J9qBwZwMAiXpkXbRTMfUjKEVPAWhPSe1r/bNNtq/bnq8Iw=="
       }
     }
   }
