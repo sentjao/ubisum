@@ -14,6 +14,7 @@ public sealed class ColumnTypesTests
     [InlineData(typeof(Guid), "uuid")]
     [InlineData(typeof(DateTimeOffset), "timestamptz")]
     [InlineData(typeof(byte[]), "bytea")]
+    [InlineData(typeof(long[]), "bigint[]")]
     [InlineData(typeof(int?), "integer")]
     public void A_type_of_the_list_has_its_column_type(Type type, string expected) =>
         Assert.Equal(expected, ColumnTypes.Of("a_column", type).Name);
