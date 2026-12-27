@@ -1,3 +1,5 @@
+using Npgsql;
+
 namespace Ubisum.Kernel.Storage;
 
 /// <summary>
@@ -13,8 +15,13 @@ public sealed class TableWriters<TStore>
     /// <summary>The value under the type <c>TRow</c> is always an <c>ITableWriter&lt;TRow&gt;</c>.</summary>
     private readonly Dictionary<Type, object> _writers;
 
-    internal TableWriters(IEnumerable<TableDeclaration> tables, string schema) =>
+    private readonly IReadOnlyList<TableDeclaration> _tables;
+
+    internal TableWriters(IReadOnlyList<TableDeclaration> tables, string schema)
+    {
+        _tables = tables;
         _writers = tables.ToDictionary(table => table.RowType, table => table.WriterIn(schema));
+    }
 
     /// <summary>The writer of the table declared for <typeparamref name="TRow"/>.</summary>
     /// <exception cref="InvalidOperationException">The capability's storage map declares no such table.</exception>
@@ -24,4 +31,18 @@ public sealed class TableWriters<TStore>
             : throw new InvalidOperationException(
                 $"{TStore.Capability} has no table of {typeof(TRow).Name}: declare it in its storage map, "
                 + $"{nameof(StorageMap.Table)}<{typeof(TRow).Name}> (Kernel spec 5.4)");
+
+    /// <summary>
+    /// The commit was refused by the primary key of one of these tables (4.3 step 7; the author, 27.12): another commit
+    /// has written a row with the key of one written here. A processed <c>Id</c>'s key is not one of them: that is a
+    /// twin (<see cref="ProcessedRow.IsTwin"/>). The schema is not compared: a capability's database has one such table.
+    /// </summary>
+    /// <param name="refused">The commit's outcome.</param>
+    public bool IsTakenKey(CommitOutcome.Refused refused)
+    {
+        ArgumentNullException.ThrowIfNull(refused);
+        var server = refused.Server;
+        return server.SqlState == PostgresErrorCodes.UniqueViolation
+               && _tables.Any(table => table.Name == server.TableName && table.PrimaryKeyName == server.ConstraintName);
+    }
 }

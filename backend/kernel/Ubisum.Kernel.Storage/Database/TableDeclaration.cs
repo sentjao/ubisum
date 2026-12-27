@@ -10,6 +10,12 @@ internal abstract class TableDeclaration(string name)
 {
     public string Name { get; } = name;
 
+    /// <summary>
+    /// The key's name is set, not left to Weasel: short however many columns the key has, and never changed by a later
+    /// Weasel's naming.
+    /// </summary>
+    public string PrimaryKeyName { get; } = $"pkey_{name}";
+
     /// <summary>The type of the table's rows, by which its writer is found.</summary>
     public abstract Type RowType { get; }
 
@@ -34,10 +40,6 @@ internal sealed class TableDeclaration<TRow>(string name, IReadOnlyList<TableCol
     public override Type RowType =>
         typeof(TRow);
 
-    /// <summary>
-    /// The key's name is set, not left to Weasel: short however many columns the key has, and never changed by a later
-    /// Weasel's naming.
-    /// </summary>
     public override Table DefinitionIn(string schema)
     {
         var table = new Table($"{schema}.{Name}");
@@ -46,7 +48,7 @@ internal sealed class TableDeclaration<TRow>(string name, IReadOnlyList<TableCol
             AddTo(table, column);
         }
 
-        table.PrimaryKeyName = $"pkey_{Name}";
+        table.PrimaryKeyName = PrimaryKeyName;
         return table;
     }
 
