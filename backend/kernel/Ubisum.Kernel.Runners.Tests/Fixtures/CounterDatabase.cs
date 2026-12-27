@@ -69,11 +69,29 @@ public sealed class CounterDatabase : IAsyncLifetime
              end $$
              """);
 
-    /// <summary>Until the returned connection is disposed, whoever reads the capability's events waits.</summary>
+    /// <summary>
+    /// Until the returned connection is disposed, whoever reads the capability's events waits. The lock is asked for
+    /// again and again, never waited for: a waiting request holds back every later reader, so another test which handles
+    /// one input inside another's open snapshot would wait for itself, unseen by PostgreSQL.
+    /// </summary>
     public async Task<IAsyncDisposable> LockEventsAsync()
     {
         var admin = await Database.OpenAsAdminAsync();
-        await Sql.ExecuteAsync(admin, "begin; lock table public.mt_events in access exclusive mode");
+        await Sql.ExecuteAsync(
+            admin,
+            """
+            begin;
+            do $$ begin
+                loop
+                    begin
+                        lock table public.mt_events in access exclusive mode nowait;
+                        return;
+                    exception when lock_not_available then
+                        perform pg_sleep(0.01);
+                    end;
+                end loop;
+            end $$
+            """);
         return admin;
     }
 
