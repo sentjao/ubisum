@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Device connectivity's Contracts (Kernel spec 1.8): what other processes send it. Records only, by the BCL and the
+       Kernel's annotations. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Ubisum.Kernel.Annotations" />
+  </ItemGroup>
+
+</Project>
