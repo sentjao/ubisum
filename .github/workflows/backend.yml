@@ -51,12 +51,14 @@ jobs:
         run: bash build/planted-violation.tests.sh
 
   core:
-    # Its own Program.cs started on a real PostgreSQL 18, in the runner's Docker.
+    # Its capabilities' unit tests, then its own Program.cs started on a real PostgreSQL 18, in the runner's Docker.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
       packages: read            # Ubisum.Kernel.* from our feed
+    env:
+      DEVICE_CONNECTIVITY_TESTS: capabilities/device-connectivity/Ubisum.DeviceConnectivity.Tests
     defaults:
       run:
         working-directory: backend/hosts/core
@@ -73,10 +75,17 @@ jobs:
           --username "${{ github.actor }}" --password "${{ secrets.GITHUB_TOKEN }}" --store-password-in-clear-text
 
       - name: Restore (locked mode)
-        run: dotnet restore Ubisum.Core.Host.Tests --locked-mode
+        run: |
+          dotnet restore "$DEVICE_CONNECTIVITY_TESTS" --locked-mode
+          dotnet restore Ubisum.Core.Host.Tests --locked-mode
 
       - name: Build (warnings as errors)
-        run: dotnet build Ubisum.Core.Host.Tests --no-restore -c Release
+        run: |
+          dotnet build "$DEVICE_CONNECTIVITY_TESTS" --no-restore -c Release
+          dotnet build Ubisum.Core.Host.Tests --no-restore -c Release
+
+      - name: Unit tests (Device connectivity)
+        run: dotnet run --no-build -c Release --project "$DEVICE_CONNECTIVITY_TESTS"
 
       - name: Tests (PostgreSQL in a container)
         run: dotnet run --no-build -c Release --project Ubisum.Core.Host.Tests

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Device connectivity's domain (Kernel spec 1.7): its decisions as pure functions, without a database and without
+       Orleans. It may reference Ubisum.Kernel and Contracts only, and takes each with the first code that needs it. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+</Project>
