@@ -84,6 +84,22 @@ public sealed class StorageServiceCollectionExtensionsTests(PostgreSqlServer ser
     }
 
     [Fact]
+    public async Task A_capability_s_writers_are_of_its_own_tables_only()
+    {
+        await using var provider = new ServiceCollection()
+            .AddCapabilityStore<IFirstStore>(Sections.WithPassword(), DeclareRanges)
+            .AddCapabilityStore<ISecondStore>(Sections.WithPassword())
+            .BuildServiceProvider();
+
+        var writer = provider.GetRequiredService<TableWriters<IFirstStore>>().Of<RangeRow>();
+        var refused = Assert.Throws<InvalidOperationException>(
+            () => provider.GetRequiredService<TableWriters<ISecondStore>>().Of<RangeRow>());
+
+        Assert.Same(provider.GetRequiredService<ITableWriter<RangeRow>>(), writer);
+        Assert.Contains("second has no table of RangeRow", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_EntraToken_mode_signs_in_with_the_identitys_token()
     {
         await server.CreateCapabilityAsync<IEntraStore>(DeclareNotes);

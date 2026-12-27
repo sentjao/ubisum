@@ -10,10 +10,16 @@ internal abstract class TableDeclaration(string name)
 {
     public string Name { get; } = name;
 
+    /// <summary>The type of the table's rows, by which its writer is found.</summary>
+    public abstract Type RowType { get; }
+
     /// <summary>The table for the store's schema objects, so the start's migration makes it.</summary>
     public abstract Table DefinitionIn(string schema);
 
-    /// <summary>Registers the table's writer.</summary>
+    /// <summary>The table's writer, an <see cref="ITableWriter{TRow}"/> of <see cref="RowType"/>.</summary>
+    public abstract object WriterIn(string schema);
+
+    /// <summary>Registers the table's writer, the one of the capability's <see cref="TableWriters{TStore}"/>.</summary>
     /// <exception cref="InvalidOperationException">
     /// The row type has a table already, in any capability of the host.
     /// </exception>
@@ -25,6 +31,9 @@ internal abstract class TableDeclaration(string name)
 internal sealed class TableDeclaration<TRow>(string name, IReadOnlyList<TableColumn<TRow>> columns)
     : TableDeclaration(name)
 {
+    public override Type RowType =>
+        typeof(TRow);
+
     /// <summary>
     /// The key's name is set, not left to Weasel: short however many columns the key has, and never changed by a later
     /// Weasel's naming.
@@ -41,14 +50,13 @@ internal sealed class TableDeclaration<TRow>(string name, IReadOnlyList<TableCol
         return table;
     }
 
+    public override object WriterIn(string schema) =>
+        new TableWriter<TRow>(DefinitionIn(schema), columns);
+
     public override void AddWriter<TStore>(IServiceCollection services)
     {
         ThrowIfRegistered(services);
-        services.AddSingleton<ITableWriter<TRow>>(provider =>
-        {
-            var store = provider.GetRequiredService<TStore>();
-            return new TableWriter<TRow>(DefinitionIn(store.Options.DatabaseSchemaName), columns);
-        });
+        services.AddSingleton(provider => provider.GetRequiredService<TableWriters<TStore>>().Of<TRow>());
     }
 
     private static void AddTo(Table table, TableColumn<TRow> column)
