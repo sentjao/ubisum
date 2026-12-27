@@ -45,8 +45,8 @@ public sealed record Accepted<TEvent> : Decision<TEvent>
     }
 
     /// <summary>
-    /// A new row of a table of the capability's storage map (4.9, 5.4), found by the row's type. A taken key refuses the
-    /// whole commit (5.1).
+    /// A new row of a table of the capability's storage map (4.9, 5.4), found by the row's type. When another input has
+    /// taken its key since, the commit is refused and the input is decided again (4.3, 5.1).
     /// </summary>
     public Accepted<TEvent> Insert<TRow>(TRow row)
         where TRow : notnull =>
