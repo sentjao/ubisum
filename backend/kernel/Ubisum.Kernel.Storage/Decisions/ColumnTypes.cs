@@ -19,6 +19,7 @@ internal static class ColumnTypes
         [typeof(Guid)] = new("uuid", NpgsqlDbType.Uuid),
         [typeof(DateTimeOffset)] = new("timestamptz", NpgsqlDbType.TimestampTz),
         [typeof(byte[])] = new("bytea", NpgsqlDbType.Bytea),
+        [typeof(long[])] = new("bigint[]", NpgsqlDbType.Array | NpgsqlDbType.Bigint),
     };
 
     /// <summary>The type for <paramref name="type"/>; <c>int?</c> has <c>int</c>'s.</summary>
