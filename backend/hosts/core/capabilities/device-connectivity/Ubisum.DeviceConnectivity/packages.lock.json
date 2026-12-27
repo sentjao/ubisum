@@ -4,9 +4,9 @@
     "net10.0": {
       "Ubisum.Kernel.Analyzers": {
         "type": "Direct",
-        "requested": "[0.3.3, )",
-        "resolved": "0.3.3",
-        "contentHash": "VidRWkW9yuBYtzCoGPeGz0ooRuYKmuIlbyow+jB47j/W+9VUliCnoLigCSRglrqwXwjNZ8ln+6UWKC/AbYB0aw=="
+        "requested": "[0.3.4, )",
+        "resolved": "0.3.4",
+        "contentHash": "/2enoqnxxF5ZrnupSGKeSHkTOwFRw9pht7gFOq4SoAzPSquRZdrYOZTO8PIRH7vS3q5rW4XpL2qkFLgd89jZ2A=="
       }
     }
   }
