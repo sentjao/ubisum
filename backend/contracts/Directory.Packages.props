@@ -1,0 +1,17 @@
+<Project>
+  <!-- The capabilities' Contracts: their one version list (Kernel spec 1.8). A Contracts project takes the BCL and the
+       Kernel's two packages below, nothing else: any other package fails its restore (NU1010). By the rules of 1.7: no
+       VersionOverride, transitive versions pinned here, a lock file per project. The device protocol's projects, in
+       device/, have a list of their own. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageVersionOverrideEnabled>false</CentralPackageVersionOverrideEnabled>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The Kernel's architecture rules, referenced by Directory.Build.props (Kernel spec 7.4). -->
+    <PackageVersion Include="Ubisum.Kernel.Analyzers" Version="0.3.4" />
+    <PackageVersion Include="Ubisum.Kernel.Annotations" Version="0.1.18" />
+    <PackageVersion Include="Ubisum.Kernel.Wire" Version="0.8.22" />
+  </ItemGroup>
+</Project>

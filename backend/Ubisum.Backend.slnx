@@ -1,6 +1,7 @@
 <Solution>
   <Project Path="contracts/device/Ubisum.Device.Protocol.Tests/Ubisum.Device.Protocol.Tests.csproj" />
   <Project Path="contracts/device/Ubisum.Device.Protocol/Ubisum.Device.Protocol.csproj" />
+  <Project Path="contracts/device-connectivity/Ubisum.DeviceConnectivity.Contracts/Ubisum.DeviceConnectivity.Contracts.csproj" />
   <Project Path="hosts/core/capabilities/device-connectivity/Ubisum.DeviceConnectivity.Infrastructure/Ubisum.DeviceConnectivity.Infrastructure.csproj" />
   <Project Path="hosts/core/capabilities/device-connectivity/Ubisum.DeviceConnectivity.Tests/Ubisum.DeviceConnectivity.Tests.csproj" />
   <Project Path="hosts/core/capabilities/device-connectivity/Ubisum.DeviceConnectivity/Ubisum.DeviceConnectivity.csproj" />
