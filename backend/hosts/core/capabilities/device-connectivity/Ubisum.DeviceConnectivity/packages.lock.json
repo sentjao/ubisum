@@ -2,11 +2,48 @@
   "version": 2,
   "dependencies": {
     "net10.0": {
+      "Ubisum.Kernel": {
+        "type": "Direct",
+        "requested": "[0.8.3, )",
+        "resolved": "0.8.3",
+        "contentHash": "FTzZ9mYq458ehptlHSGBAtCpi+6MTXqB5tyISQgO53m8w8oD33urbTKWJK4zDoHY/fw7shAJ2+jJE05Fet0Uew==",
+        "dependencies": {
+          "Ubisum.Kernel.Wire": "0.8.22"
+        }
+      },
       "Ubisum.Kernel.Analyzers": {
         "type": "Direct",
         "requested": "[0.3.4, )",
         "resolved": "0.3.4",
         "contentHash": "/2enoqnxxF5ZrnupSGKeSHkTOwFRw9pht7gFOq4SoAzPSquRZdrYOZTO8PIRH7vS3q5rW4XpL2qkFLgd89jZ2A=="
+      },
+      "ubisum.device.protocol": {
+        "type": "Project",
+        "dependencies": {
+          "Google.Protobuf": "[3.37.1, )",
+          "Ubisum.Kernel.Protobuf": "[0.2.1, )"
+        }
+      },
+      "Google.Protobuf": {
+        "type": "CentralTransitive",
+        "requested": "[3.37.1, )",
+        "resolved": "3.37.1",
+        "contentHash": "VqdUbXoLypd3ujQCN4Z06LOlBDMUQT76pLHUhyZDBUdhFRbKUiNljmHyWWUx9MYCLAeenTVoe+mP2jaqnaUsbQ=="
+      },
+      "Ubisum.Kernel.Protobuf": {
+        "type": "CentralTransitive",
+        "requested": "[0.2.1, )",
+        "resolved": "0.2.1",
+        "contentHash": "902jBKGp53pRlhHADA3Vsmd6+jc9suJRFBimJuM5Ftp7+c1ADbH86ay66Z+9CaLbwsXrwGChim65S0m90fVfHQ==",
+        "dependencies": {
+          "Google.Protobuf": "3.37.1"
+        }
+      },
+      "Ubisum.Kernel.Wire": {
+        "type": "CentralTransitive",
+        "requested": "[0.8.22, )",
+        "resolved": "0.8.22",
+        "contentHash": "2SsFPcW770wJn6oPW8KRojiH6X+k8BTzI1xqJQf9J9qBwZwMAiXpkXbRTMfUjKEVPAWhPSe1r/bNNtq/bnq8Iw=="
       }
     }
   }
