@@ -69,10 +69,13 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: The feed's credentials (the run's token, in the runner's copy of nuget.config only)
-        run: >
-          dotnet nuget update source github --configfile nuget.config
-          --username "${{ github.actor }}" --password "${{ secrets.GITHUB_TOKEN }}" --store-password-in-clear-text
+      # Each project is restored with the nuget.config nearest to it, and the Contracts' have their own.
+      - name: The feed's credentials (the run's token, in the runner's copies of nuget.config only)
+        run: |
+          for config in nuget.config ../../contracts/nuget.config ../../contracts/device/nuget.config; do
+            dotnet nuget update source github --configfile "$config" \
+              --username "${{ github.actor }}" --password "${{ secrets.GITHUB_TOKEN }}" --store-password-in-clear-text
+          done
 
       - name: Restore (locked mode)
         run: |

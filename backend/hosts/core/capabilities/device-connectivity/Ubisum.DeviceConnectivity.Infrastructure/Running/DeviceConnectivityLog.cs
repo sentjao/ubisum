@@ -1,0 +1,21 @@
+using Microsoft.Extensions.Logging;
+using Ubisum.Device.Protocol.V1;
+
+namespace Ubisum.DeviceConnectivity.Infrastructure;
+
+/// <summary>
+/// Device connectivity's log lines (Kernel spec 8.1 item 2), each its own <c>EventId</c> in 5000-5099. A method's name
+/// ends with its level.
+/// </summary>
+internal static partial class DeviceConnectivityLog
+{
+    /// <summary>A valid item of a type this version has no code for (<see cref="ItemTypes"/>).</summary>
+    [LoggerMessage(EventId = 5000, Level = LogLevel.Warning,
+        Message = "The device {DeviceId} sent the item {Seq}, a {ItemType}, which this version does not handle; "
+                  + "acknowledged, its content not kept")]
+    public static partial void ItemNotHandledWarn(
+        this ILogger log,
+        Guid deviceId,
+        uint seq,
+        Item.BodyOneofCase itemType);
+}
