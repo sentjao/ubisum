@@ -6,8 +6,8 @@ namespace Ubisum.Kernel.Storage.Tests;
 
 /// <summary>
 /// The table writer and the snapshot's reader on PostgreSQL 18 (Kernel spec 5.1, 5.3, 5.4): a declared table made by the
-/// store's schema, its rows written in the unit of work's one commit and read by a named query, and a row another unit
-/// of work has changed since it was read.
+/// store's schema, its rows written in the unit of work's one commit and read in a snapshot, and a row another unit of
+/// work has changed since it was read.
 /// </summary>
 public sealed class TableWriterTests : IClassFixture<TablesDatabase>, IAsyncDisposable
 {
@@ -168,9 +168,20 @@ public sealed class TableWriterTests : IClassFixture<TablesDatabase>, IAsyncDisp
 
         await CommitAsync(unitOfWork => Ranges.Update(unitOfWork, high, high with { LastSeq = 9 }));
 
-        var query = RowQuery.Named("by-device", new { deviceId = low.DeviceId });
-        Assert.Equal([low, high], await snapshot.ReadAsync<RangeRow>(query, CancellationToken));
+        Assert.Equal([low, high], await RangesOfAsync(snapshot, low.DeviceId));
         Assert.Equal([low, high with { LastSeq = 9 }], await RangesOfAsync(low.DeviceId));
+    }
+
+    /// <summary>Dapper would leave a property without a column at its default and say nothing.</summary>
+    [Fact]
+    public async Task A_row_that_is_not_a_positional_record_is_refused()
+    {
+        await using var snapshot = await Snapshots.OpenAsync(CancellationToken);
+
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            snapshot.ReadAsync<RowOfProperties>("select 1 as other", new { }, CancellationToken));
+
+        Assert.Contains("RowOfProperties has a parameterless constructor", refused.Message, StringComparison.Ordinal);
     }
 
     /// <summary>A device of its own with the ranges 1..4 and 7..7.</summary>
@@ -197,15 +208,38 @@ public sealed class TableWriterTests : IClassFixture<TablesDatabase>, IAsyncDisp
             },
             CancellationToken);
 
-    private Task<IReadOnlyList<RangeRow>> RangesOfAsync(Guid deviceId) =>
-        ReadAsync<RangeRow>(RowQuery.Named("by-device", new { deviceId }));
-
-    private Task<IReadOnlyList<EveryTypeRow>> EveryTypeOfAsync(params Guid[] ids) =>
-        ReadAsync<EveryTypeRow>(RowQuery.Named("by-ids", new { ids }));
-
-    private async Task<IReadOnlyList<TRow>> ReadAsync<TRow>(RowQuery query)
+    private async Task<IReadOnlyList<RangeRow>> RangesOfAsync(Guid deviceId)
     {
         await using var snapshot = await Snapshots.OpenAsync(CancellationToken);
-        return await snapshot.ReadAsync<TRow>(query, CancellationToken);
+        return await RangesOfAsync(snapshot, deviceId);
+    }
+
+    private static Task<IReadOnlyList<RangeRow>> RangesOfAsync(ISnapshotReader reader, Guid deviceId) =>
+        reader.ReadAsync<RangeRow>(
+            """
+            select device_id, first_seq, last_seq
+            from ranges
+            where device_id = @deviceId
+            order by first_seq
+            """,
+            new { deviceId },
+            CancellationToken);
+
+    private async Task<IReadOnlyList<EveryTypeRow>> EveryTypeOfAsync(params Guid[] ids)
+    {
+        await using var snapshot = await Snapshots.OpenAsync(CancellationToken);
+        return await snapshot.ReadAsync<EveryTypeRow>(
+            """
+            select id, flag, count, seq, latitude, "order" as text, at, bytes, ranges, note, tries
+            from every_type
+            where id = any(@ids)
+            """,
+            new { ids },
+            CancellationToken);
+    }
+
+    private sealed record RowOfProperties
+    {
+        public Guid Id { get; init; }
     }
 }

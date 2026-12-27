@@ -1,4 +1,5 @@
 using System.Data;
+using System.Diagnostics.CodeAnalysis;
 using JasperFx.Events;
 using Marten;
 using Marten.Services;
@@ -15,18 +16,11 @@ public sealed class StateSnapshot : ISnapshotReader, IAsyncDisposable
 {
     private readonly IDocumentStore _store;
 
-    private readonly NamedQueries _queries;
-
     private readonly NpgsqlTransaction _transaction;
 
-    internal StateSnapshot(
-        IDocumentStore store,
-        NamedQueries queries,
-        NpgsqlConnection connection,
-        NpgsqlTransaction transaction)
+    internal StateSnapshot(IDocumentStore store, NpgsqlConnection connection, NpgsqlTransaction transaction)
     {
         _store = store;
-        _queries = queries;
         Connection = connection;
         _transaction = transaction;
     }
@@ -45,14 +39,14 @@ public sealed class StateSnapshot : ISnapshotReader, IAsyncDisposable
     }
 
     /// <inheritdoc />
-    public Task<IReadOnlyList<TRow>> ReadAsync<TRow>(RowQuery query, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<TRow>> ReadAsync<TRow>(
+        [ConstantExpected] string sql,
+        object parameters,
+        CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(query);
-        return DapperRows.ReadAsync<TRow>(
-            _transaction,
-            _queries.SqlOf<TRow>(query.Name),
-            query.Parameters,
-            cancellationToken);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sql);
+        ArgumentNullException.ThrowIfNull(parameters);
+        return DapperRows.ReadAsync<TRow>(_transaction, sql, parameters, cancellationToken);
     }
 
     public async ValueTask DisposeAsync()

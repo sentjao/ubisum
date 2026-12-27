@@ -8,22 +8,9 @@ namespace Ubisum.Kernel.Storage;
 /// the capability by its store's marker and registered with it by <c>AddCapabilityStore&lt;TStore&gt;</c>.
 /// </summary>
 /// <typeparam name="TStore">The capability's store marker: <c>IIncidentStore</c>.</typeparam>
-public sealed class StateSnapshots<TStore>
+public sealed class StateSnapshots<TStore>(TStore store, CapabilityDataSources dataSources)
     where TStore : class, ICapabilityStore
 {
-    private readonly TStore _store;
-
-    private readonly CapabilityDataSources _dataSources;
-
-    private readonly NamedQueries _queries;
-
-    internal StateSnapshots(TStore store, CapabilityDataSources dataSources, NamedQueries queries)
-    {
-        _store = store;
-        _dataSources = dataSources;
-        _queries = queries;
-    }
-
     /// <summary>
     /// A <c>REPEATABLE READ READ ONLY</c> transaction on a connection of its own, before the unit of work begins. The
     /// caller owns the snapshot and disposes it at once, so one flow never holds two connections.
@@ -31,12 +18,12 @@ public sealed class StateSnapshots<TStore>
     /// <param name="cancellationToken">The input's handling budget.</param>
     public async Task<StateSnapshot> OpenAsync(CancellationToken cancellationToken)
     {
-        var connection = await _dataSources.Pooled.OpenConnectionAsync(cancellationToken);
+        var connection = await dataSources.Pooled.OpenConnectionAsync(cancellationToken);
         try
         {
             var transaction = await connection.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
             await SetReadOnlyAsync(connection, cancellationToken);
-            return new StateSnapshot(_store, _queries, connection, transaction);
+            return new StateSnapshot(store, connection, transaction);
         }
         catch
         {
