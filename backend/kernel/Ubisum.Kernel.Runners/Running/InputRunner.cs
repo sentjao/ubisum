@@ -75,21 +75,21 @@ public sealed class InputRunner<TStore>(
     /// loaded in the snapshot of the stream's state, and loaded again when the commit meets a conflict.
     /// </summary>
     /// <param name="decider">The stream's decider.</param>
-    /// <param name="load">The capability's load class: which rows.</param>
+    /// <param name="loader">The capability's loader: which rows.</param>
     /// <param name="streamId">The stream the receiving runner set (HLD 7.6): the grain's key.</param>
     /// <param name="input">The fact.</param>
     /// <exception cref="TransientHandlingException">Not ended; the same input may be sent again.</exception>
     public Task<HandlingResult> FactAsync<TState, TRows, TEvent, T>(
         IRowsDecider<TState, TRows, TEvent> decider,
-        IRowsLoad<T, TRows> load,
+        IRowsLoader<T, TRows> loader,
         Guid streamId,
         Message<T> input)
         where TEvent : notnull
     {
-        ArgumentNullException.ThrowIfNull(load);
+        ArgumentNullException.ThrowIfNull(loader);
         return HandleAsync(HandlingOf(
             decider,
-            (reader, cancellationToken) => load.LoadAsync(reader, input, cancellationToken),
+            (reader, cancellationToken) => loader.LoadAsync(reader, input, cancellationToken),
             streamId,
             input,
             InputKind.Fact));

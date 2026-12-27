@@ -14,13 +14,13 @@ public sealed class InputRunnerLoadedRowsTests : IAsyncDisposable
 
     private readonly TallyDecider _decider = new();
 
-    private readonly TallyLoad _load;
+    private readonly TallyLoader _loader;
 
     private readonly ServiceProvider _services;
 
     public InputRunnerLoadedRowsTests(CounterDatabase database)
     {
-        _load = new TallyLoad(_counter);
+        _loader = new TallyLoader(_counter);
         _services = database.Services(new ServiceCollection().AddLogging());
     }
 
@@ -56,7 +56,7 @@ public sealed class InputRunnerLoadedRowsTests : IAsyncDisposable
     public async Task A_row_inserted_since_the_load_is_loaded_and_the_input_decided_again()
     {
         var input = Inputs.Fact(10);
-        _load.AfterFirstRead = () => HandleOtherAsync(4);
+        _loader.AfterFirstRead = () => HandleOtherAsync(4);
 
         var result = await HandleAsync(input);
 
@@ -70,7 +70,7 @@ public sealed class InputRunnerLoadedRowsTests : IAsyncDisposable
     public async Task A_row_updated_since_the_load_is_loaded_and_the_input_decided_again()
     {
         await HandleOtherAsync(1);
-        _load.AfterFirstRead = () => HandleOtherAsync(4);
+        _loader.AfterFirstRead = () => HandleOtherAsync(4);
 
         var result = await HandleAsync(Inputs.Fact(10));
 
@@ -86,7 +86,7 @@ public sealed class InputRunnerLoadedRowsTests : IAsyncDisposable
     [Fact]
     public async Task The_rows_and_the_stream_are_of_one_moment()
     {
-        _load.BeforeFirstRead = async () =>
+        _loader.BeforeFirstRead = async () =>
         {
             Outside.Move(_counter, 7);
             await HandleOtherAsync(4);
@@ -99,16 +99,19 @@ public sealed class InputRunnerLoadedRowsTests : IAsyncDisposable
     }
 
     private Task<HandlingResult> HandleAsync(Message<Counted> input) =>
-        HandleAsync(input, _decider, _load);
+        HandleAsync(input, _decider, _loader);
 
     /// <summary>Another process's input, handled from its load to its commit.</summary>
     private Task HandleOtherAsync(int by) =>
-        HandleAsync(Inputs.Fact(by), new TallyDecider(), new TallyLoad(_counter));
+        HandleAsync(Inputs.Fact(by), new TallyDecider(), new TallyLoader(_counter));
 
-    private Task<HandlingResult> HandleAsync(Message<Counted> input, TallyDecider decider, TallyLoad load) =>
+    private Task<HandlingResult> HandleAsync(
+        Message<Counted> input,
+        TallyDecider decider,
+        TallyLoader loader) =>
         _services
             .GetRequiredService<InputRunner<ICounterStore>>()
-            .FactAsync(decider, load, _counter, input);
+            .FactAsync(decider, loader, _counter, input);
 
     private async Task<long> TotalAsync() =>
         (long)(await ValueAsync("select total from tallies where counter_id = $1"))!;
@@ -146,7 +149,7 @@ public sealed class InputRunnerLoadedRowsTests : IAsyncDisposable
     }
 
     /// <summary>Loads the counter's row, or null; a test acts around its first read.</summary>
-    private sealed class TallyLoad(Guid counterId) : IRowsLoad<Counted, Tally?>
+    private sealed class TallyLoader(Guid counterId) : IRowsLoader<Counted, Tally?>
     {
         public Func<Task>? BeforeFirstRead { get; set; }
 

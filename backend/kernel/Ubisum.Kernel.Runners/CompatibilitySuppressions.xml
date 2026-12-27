@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- https://learn.microsoft.com/dotnet/fundamentals/package-validation/diagnostic-ids -->
+<Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:Ubisum.Kernel.Runners.IRowsLoad`2</Target>
+    <Left>lib/net10.0/Ubisum.Kernel.Runners.dll</Left>
+    <Right>lib/net10.0/Ubisum.Kernel.Runners.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Ubisum.Kernel.Runners.InputRunner`1.FactAsync``4(Ubisum.Kernel.IRowsDecider{``0,``1,``2},Ubisum.Kernel.Runners.IRowsLoad{``3,``1},System.Guid,Ubisum.Kernel.Message{``3})</Target>
+    <Left>lib/net10.0/Ubisum.Kernel.Runners.dll</Left>
+    <Right>lib/net10.0/Ubisum.Kernel.Runners.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+</Suppressions>
