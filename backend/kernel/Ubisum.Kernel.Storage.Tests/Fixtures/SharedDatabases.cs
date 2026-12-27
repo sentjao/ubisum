@@ -29,8 +29,8 @@ public sealed class ProcessedDatabase(PostgreSqlServer server)
     : SharedDatabase<IProcessedStore>(server, options => options.Schema.For<Note>());
 
 /// <summary>
-/// The table writer's and the snapshot reader's, for <c>TableWriterTests</c>: its tables and queries are the storage
-/// map's, and its event tables are for the stream read beside the rows.
+/// The table writer's and the snapshot reader's, for <c>TableWriterTests</c>: its tables are the storage map's, and its
+/// event tables are for the stream read beside the rows.
 /// </summary>
 public sealed class TablesDatabase(PostgreSqlServer server)
     : SharedDatabase<ITablesStore>(server, options => options.Events.AddEventType<NoteWritten>(), DeclareStorage)
@@ -53,16 +53,6 @@ public sealed class TablesDatabase(PostgreSqlServer server)
             .Column("ranges", row => row.Ranges)
             .NullableColumn("note", row => row.Note)
             .NullableColumn("tries", row => row.Tries));
-        map.Query<RangeRow>(
-            "by-device",
-            "select device_id, first_seq, last_seq from ranges where device_id = @deviceId order by first_seq");
-        map.Query<EveryTypeRow>(
-            "by-ids",
-            """
-            select id, flag, count, seq, latitude, "order" as text, at, bytes, ranges, note, tries
-            from every_type
-            where id = any(@ids)
-            """);
     }
 }
 

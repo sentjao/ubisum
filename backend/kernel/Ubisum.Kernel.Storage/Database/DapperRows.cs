@@ -17,15 +17,32 @@ internal static class DapperRows
         SqlMapper.AddTypeHandler(new LongArrayHandler());
     }
 
+    /// <exception cref="InvalidOperationException">
+    /// The row has a parameterless constructor, or the query's columns are not its constructor's parameters.
+    /// </exception>
     public static async Task<IReadOnlyList<TRow>> ReadAsync<TRow>(
         NpgsqlTransaction transaction,
         string sql,
         object parameters,
         CancellationToken cancellationToken)
     {
+        ThrowIfFilledByProperties<TRow>();
         var command = new CommandDefinition(sql, parameters, transaction, cancellationToken: cancellationToken);
         var rows = await transaction.Connection!.QueryAsync<TRow>(command);
         return rows.AsList();
+    }
+
+    /// <summary>
+    /// Dapper would fill such a row by its properties, and leave one without a column at its default, silently.
+    /// </summary>
+    private static void ThrowIfFilledByProperties<TRow>()
+    {
+        if (typeof(TRow).GetConstructor(Type.EmptyTypes) is not null)
+        {
+            throw new InvalidOperationException(
+                $"{typeof(TRow).Name} has a parameterless constructor; "
+                + "a row is a positional record (Kernel spec 5.3)");
+        }
     }
 
     /// <summary>Npgsql gives a <c>timestamptz</c> as a UTC <see cref="DateTime"/>, and Dapper does not convert it.</summary>
