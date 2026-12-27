@@ -9,8 +9,8 @@ namespace Ubisum.Kernel.Runners;
 
 /// <summary>
 /// The life cycle of one input, the same in both runners (Kernel spec 4.3; the author, 22.12): the state loaded in one
-/// snapshot, "already processed?", <c>Decide</c>, one commit, the repeat after a version conflict, one budget over it
-/// all and one outcome line. <c>Runners.Orleans</c> and <c>Runners.Wolverine</c> only take the input in and report the
+/// snapshot, "already processed?", <c>Decide</c>, one commit, the repeat after a conflict, one budget over it all and
+/// one outcome line. <c>Runners.Orleans</c> and <c>Runners.Wolverine</c> only take the input in and report the
 /// result. It keeps no state between inputs. One per capability, bound to it by its store's marker.
 /// </summary>
 /// <remarks>
@@ -30,7 +30,10 @@ public sealed class InputRunner<TStore>(
     /// <summary>One input's budget (5.10 item 4): the load, the decision, the commit and the repeats together.</summary>
     public static readonly TimeSpan HandlingBudget = TimeSpan.FromSeconds(30);
 
-    /// <summary>How many times one input is decided when its commit meets a version conflict (the author, 22.12).</summary>
+    /// <summary>
+    /// How many times one input is decided when its commit meets a conflict, a version's or a row's taken key
+    /// (the author, 22.12).
+    /// </summary>
     public const int MaxAttempts = 3;
 
     /// <summary>Handles a command (4.2): it may be refused, and a repeat is answered "already done" before the decider.</summary>
@@ -45,7 +48,7 @@ public sealed class InputRunner<TStore>(
         where TEvent : notnull =>
         HandleAsync(HandlingOf<TState, object?, TEvent, T>(
             decider,
-            NoRowsAsync,
+            (_, _) => Task.FromResult<object?>(null),
             streamId,
             input,
             InputKind.Command));
@@ -62,7 +65,7 @@ public sealed class InputRunner<TStore>(
         where TEvent : notnull =>
         HandleAsync(HandlingOf<TState, object?, TEvent, T>(
             decider,
-            NoRowsAsync,
+            (_, _) => Task.FromResult<object?>(null),
             streamId,
             input,
             InputKind.Fact));
@@ -91,9 +94,6 @@ public sealed class InputRunner<TStore>(
             input,
             InputKind.Fact));
     }
-
-    private static Task<object?> NoRowsAsync(ISnapshotReader reader, CancellationToken cancellationToken) =>
-        Task.FromResult<object?>(null);
 
     private static Handling<TState, TRows, TEvent, T> HandlingOf<TState, TRows, TEvent, T>(
         IDecider<TState, TEvent, DecisionContext<TRows>> decider,
@@ -182,7 +182,8 @@ public sealed class InputRunner<TStore>(
         }
 
         throw new TransientHandlingException(
-            $"{handling.Input.Id} met a version conflict in each of its {MaxAttempts} attempts (Kernel spec 4.3)",
+            $"{handling.Input.Id} met a conflict, a version's or a row's taken key, "
+            + $"in each of its {MaxAttempts} attempts (Kernel spec 4.3)",
             conflict!);
     }
 
