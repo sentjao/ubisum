@@ -9,7 +9,7 @@ namespace Ubisum.DeviceConnectivity.Infrastructure;
 /// What a batch is decided on (Kernel spec 4.1, 4.10): the runner calls it in its snapshot, on every attempt. It opens
 /// the batch too, for later rows are found by the batch's items (plan row 1.24d).
 /// </summary>
-internal sealed class DeviceBatchLoad : IRowsLoad<DeviceBatch, LoadedBatch>
+internal sealed class DeviceBatchLoader : IRowsLoad<DeviceBatch, LoadedBatch>
 {
     public async Task<LoadedBatch> LoadAsync(
         ISnapshotReader reader,
