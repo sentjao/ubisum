@@ -14,12 +14,12 @@ public abstract record Decision<TEvent>
     {
     }
 
-    /// <summary>An acceptance that writes nothing yet; add the writes with <c>Append</c>.</summary>
-    public static Accepted<TEvent> Accept() => new([], [], null);
+    /// <summary>An acceptance that writes nothing yet; add the writes with <c>Append</c>, <c>Insert</c>, <c>Update</c>.</summary>
+    public static Accepted<TEvent> Accept() => new([], [], [], null);
 
     /// <summary>A goal already reached: accepted with nothing to write and the capability's code (4.1).</summary>
     public static Accepted<TEvent> AlreadySo<TCode>(TCode code) where TCode : struct, Enum =>
-        new([], [], DecisionCode.Of(code));
+        new([], [], [], DecisionCode.Of(code));
 
     /// <summary>A command that cannot be done and has not been (4.1, HLD 7.3).</summary>
     public static Rejected<TEvent> Reject<TCode>(TCode code) where TCode : struct, Enum => new(DecisionCode.Of(code));
