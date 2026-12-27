@@ -22,6 +22,7 @@ public sealed class InputRunner<TStore>(
     StateSnapshots<TStore> snapshots,
     ProcessedMessages<TStore> processed,
     UnitOfWorkExecutor<TStore> executor,
+    IServiceProvider services,
     TimeProvider time,
     ILogger<InputRunner<TStore>> log)
     where TStore : class, ICapabilityStore
@@ -196,7 +197,9 @@ public sealed class InputRunner<TStore>(
         if (decision is Accepted<TEvent> accepted)
         {
             Queue(unitOfWork, StreamCommits.Of(accepted, stream, newStreamIds.Given));
+            // Before the rows: a repeat meets its twin's processed Id first, and not the key of a row they both insert.
             processed.Record(unitOfWork, handling.Input, handling.StreamId.ToString());
+            Queue(unitOfWork, accepted.RowChanges);
         }
 
         return result;
@@ -214,6 +217,16 @@ public sealed class InputRunner<TStore>(
             {
                 unitOfWork.ConfirmVersion(commit.StreamId, commit.LoadedVersion);
             }
+        }
+    }
+
+    /// <summary>Each row by its table's writer; the writers know the rows' types, and the runner does not.</summary>
+    private void Queue(UnitOfWork unitOfWork, IReadOnlyList<RowChange> changes)
+    {
+        var writer = new RowChangeWriter(services, unitOfWork);
+        foreach (var change in changes)
+        {
+            change.WriteTo(writer);
         }
     }
 

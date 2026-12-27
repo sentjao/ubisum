@@ -15,6 +15,12 @@ public interface ICounterStore : ICapabilityStore
     static string ICapabilityStore.Capability => "counter-one";
 }
 
+/// <summary>A row of the capability's own table, for the decisions that change rows.</summary>
+public sealed record Tally(Guid CounterId, long Total);
+
+/// <summary>A row of its second table.</summary>
+public sealed record Note(Guid CounterId, string Text);
+
 /// <summary>
 /// The one capability's database, with its tables, on a PostgreSQL 18 of its own (<see cref="PostgreSqlServer"/>), for
 /// the whole run.
@@ -42,7 +48,7 @@ public sealed class CounterDatabase : IAsyncLifetime
     /// <summary>The capability's store and its runner steps, over what the test registered (its log, its clock).</summary>
     public ServiceProvider Services(IServiceCollection services) =>
         services
-            .AddCapabilityStore<ICounterStore>(Section())
+            .AddCapabilityStore<ICounterStore>(Section(), DeclareStorage)
             .ConfigureMarten<ICounterStore>(GuaranteeTests<ICounterStore>.DeclareCounterIn)
             .AddInputRunner<ICounterStore>()
             .BuildServiceProvider();
@@ -80,6 +86,16 @@ public sealed class CounterDatabase : IAsyncLifetime
                  perform {cut}({backend});
              end $$
              """);
+
+    private static void DeclareStorage(StorageMap map)
+    {
+        map.Table<Tally>("tallies", t => t
+            .KeyColumn("counter_id", row => row.CounterId)
+            .Column("total", row => row.Total));
+        map.Table<Note>("notes", t => t
+            .KeyColumn("counter_id", row => row.CounterId)
+            .Column("text", row => row.Text));
+    }
 
     private IConfigurationSection Section() =>
         new ConfigurationBuilder()
