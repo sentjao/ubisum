@@ -15,7 +15,7 @@ public interface IDeviceGrain : IGrainWithGuidKey
 
 /// <summary>
 /// It calls the runner itself, without <c>DecidingGrain</c>, whose decider has no rows (Kernel spec 4.2). The decider and
-/// the load class are stateless, so one of each serves every device.
+/// the loader are stateless, so one of each serves every device.
 /// </summary>
 internal sealed class DeviceGrain(
     InputRunner<IDeviceConnectivityStore> runner,
@@ -23,11 +23,11 @@ internal sealed class DeviceGrain(
 {
     private static readonly DeviceBatchDecider _decider = new();
 
-    private static readonly DeviceBatchLoad _load = new();
+    private static readonly DeviceBatchLoader _loader = new();
 
     public async Task<HandlingResult> TakeBatchAsync(Message<DeviceBatch> batch)
     {
-        var result = await runner.FactAsync(_decider, _load, this.GetPrimaryKey(), batch);
+        var result = await runner.FactAsync(_decider, _loader, this.GetPrimaryKey(), batch);
         if (result is HandlingResult.Done)
         {
             WarnOfItemsNotHandled(batch.Body);
