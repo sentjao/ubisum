@@ -17,6 +17,10 @@ public sealed class DecisionTests
         [JsonStringEnumMemberName("Overflow")] Overflow = 2,
     }
 
+    private sealed record Range(int First, int Last);
+
+    private sealed record Fault(string Code);
+
     private static readonly Guid _s12 = new("01935b6e-1c2d-7a00-8000-000000000012");
     private static readonly Guid _s13 = new("01935b6e-1c2d-7a00-8000-000000000013");
 
@@ -83,6 +87,47 @@ public sealed class DecisionTests
         Assert.Single(accepted.Appends);
     }
 
+    [Fact]
+    public void Rows_of_different_tables_are_changed_in_one_list_in_the_order_given()
+    {
+        var writer = new ListingWriter();
+
+        var accepted = Decision<CounterEvent>.Accept()
+            .Update(new Range(1, 5), new Range(1, 9))
+            .Insert(new Fault("E7"));
+        accepted.RowChanges.ToList().ForEach(change => change.WriteTo(writer));
+
+        Assert.Equal(
+            [
+                "update Range { First = 1, Last = 5 } to Range { First = 1, Last = 9 }",
+                "insert Fault { Code = E7 }",
+            ],
+            writer.Written);
+    }
+
+    [Fact]
+    public void Each_step_keeps_what_the_others_added()
+    {
+        var accepted = Decision<CounterEvent>.Accept()
+            .Insert(new Fault("E7"))
+            .Append(_s12, new Reset())
+            .QuarantinePart("items[4]", "seq after INCIDENT_CLOSED 12")
+            .Insert(new Fault("E8"));
+
+        Assert.Equal(2, accepted.RowChanges.Count);
+        Assert.Single(accepted.Appends);
+        Assert.Single(accepted.QuarantinedParts);
+    }
+
+    [Fact]
+    public void A_row_change_after_already_so_is_refused()
+    {
+        var alreadySo = Decision<CounterEvent>.AlreadySo(CounterCode.AlreadyZero);
+
+        Assert.Throws<InvalidOperationException>(() => alreadySo.Insert(new Fault("E7")));
+        Assert.Throws<InvalidOperationException>(() => alreadySo.Update(new Fault("E7"), new Fault("E8")));
+    }
+
     [Theory]
     [InlineData("", "a reason")]
     [InlineData("items[4]", " ")]
@@ -112,4 +157,18 @@ public sealed class DecisionTests
     [InlineData(InputKind.Command)]
     [InlineData(InputKind.Fact)]
     public void Any_input_is_accepted(InputKind kind) => Assert.True(Decision<CounterEvent>.Accept().IsAllowedFor(kind));
+
+    /// <summary>The runner's side, as text.</summary>
+    private sealed class ListingWriter : IRowChangeWriter
+    {
+        public List<string> Written { get; } = [];
+
+        public void Insert<TRow>(TRow row)
+            where TRow : notnull =>
+            Written.Add($"insert {row}");
+
+        public void Update<TRow>(TRow read, TRow changed)
+            where TRow : notnull =>
+            Written.Add($"update {read} to {changed}");
+    }
 }
