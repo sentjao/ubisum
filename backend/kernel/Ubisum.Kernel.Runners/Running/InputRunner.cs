@@ -14,7 +14,7 @@ namespace Ubisum.Kernel.Runners;
 /// result. It keeps no state between inputs. One per capability, bound to it by its store's marker.
 /// </summary>
 /// <remarks>
-/// The two entries take no <see cref="CancellationToken"/>, on purpose: a received input is handled to its end though its
+/// The entries take no <see cref="CancellationToken"/>, on purpose: a received input is handled to its end though its
 /// sender has left (4.3; 4.11, rule 14). The only token is the budget's, made inside. A test holds it.
 /// </remarks>
 /// <typeparam name="TStore">The capability's store marker: <c>IIncidentStore</c>.</typeparam>
@@ -43,7 +43,7 @@ public sealed class InputRunner<TStore>(
         Guid streamId,
         Message<T> input)
         where TEvent : notnull =>
-        HandleAsync(HandlingOf(decider, streamId, input, InputKind.Command));
+        HandleAsync(HandlingOf(WithoutRows(decider), streamId, input, InputKind.Command));
 
     /// <summary>Handles a fact (4.2): never refused, a repeat caught by the processed table's key at the commit.</summary>
     /// <param name="decider">The stream's decider.</param>
@@ -55,19 +55,52 @@ public sealed class InputRunner<TStore>(
         Guid streamId,
         Message<T> input)
         where TEvent : notnull =>
-        HandleAsync(HandlingOf(decider, streamId, input, InputKind.Fact));
+        HandleAsync(HandlingOf(WithoutRows(decider), streamId, input, InputKind.Fact));
+
+    /// <summary>
+    /// Handles a fact whose decision needs table rows too (4.1; the author, 27.12): the device batch (4.10). They are
+    /// loaded in the snapshot of the stream's state, and loaded again when the commit meets a conflict.
+    /// </summary>
+    /// <param name="decider">The stream's decider.</param>
+    /// <param name="load">The capability's load class: which rows.</param>
+    /// <param name="streamId">The stream the receiving runner set (HLD 7.6): the grain's key.</param>
+    /// <param name="input">The fact.</param>
+    /// <exception cref="TransientHandlingException">Not ended; the same input may be sent again.</exception>
+    public Task<HandlingResult> FactAsync<TState, TRows, TEvent, T>(
+        IRowsDecider<TState, TRows, TEvent> decider,
+        IRowsLoad<T, TRows> load,
+        Guid streamId,
+        Message<T> input)
+        where TEvent : notnull
+    {
+        ArgumentNullException.ThrowIfNull(decider);
+        ArgumentNullException.ThrowIfNull(load);
+        return HandleAsync(HandlingOf(WithRowsAsync, streamId, input, InputKind.Fact));
+
+        async Task<IDecider<TState, TEvent>> WithRowsAsync(ISnapshotReader reader, CancellationToken cancellationToken)
+        {
+            var rows = await load.LoadAsync(reader, input, cancellationToken);
+            return new DeciderWithRows<TState, TRows, TEvent>(decider, rows);
+        }
+    }
+
+    private static Func<ISnapshotReader, CancellationToken, Task<IDecider<TState, TEvent>>> WithoutRows<TState, TEvent>(
+        IDecider<TState, TEvent> decider)
+    {
+        ArgumentNullException.ThrowIfNull(decider);
+        return (_, _) => Task.FromResult(decider);
+    }
 
     private static Handling<TState, TEvent, T> HandlingOf<TState, TEvent, T>(
-        IDecider<TState, TEvent> decider,
+        Func<ISnapshotReader, CancellationToken, Task<IDecider<TState, TEvent>>> loadDeciderAsync,
         Guid streamId,
         Message<T> input,
         InputKind kind)
         where TEvent : notnull
     {
-        ArgumentNullException.ThrowIfNull(decider);
         ArgumentNullException.ThrowIfNull(input);
         ArgumentOutOfRangeException.ThrowIfEqual(streamId, Guid.Empty);
-        return new(decider, streamId, input, kind);
+        return new(loadDeciderAsync, streamId, input, kind);
     }
 
     /// <summary>The span and the outcome line around the handling: one of each per input, whatever its end (8.2).</summary>
@@ -115,25 +148,25 @@ public sealed class InputRunner<TStore>(
     }
 
     /// <summary>
-    /// A version conflict is decided again at once, from step 0 on a fresh snapshot and with no pause: it appears only
-    /// once the other writer has committed. Nothing else is repeated here.
+    /// A conflict is decided again at once, from step 0 on a fresh snapshot and with no pause: it appears only once the
+    /// other writer has committed. Nothing else is repeated here.
     /// </summary>
     private async Task<HandlingResult> DecideUntilCommittedAsync<TState, TEvent, T>(
         Handling<TState, TEvent, T> handling,
         CancellationToken cancellationToken)
         where TEvent : notnull
     {
-        CommitOutcome.VersionConflict? conflict = null;
+        Exception? conflict = null;
         for (var attempt = 0; attempt < MaxAttempts; attempt++)
         {
-            var (processedRow, stream) = await LoadAsync(handling, cancellationToken);
+            var (processedRow, stream, decider) = await LoadAsync(handling, cancellationToken);
             if (AlreadyProcessed.AnswerOf(processedRow, handling.Input) is { } answer)
             {
                 return answer;
             }
 
-            var (result, outcome) = await DecideAndCommitAsync(handling, stream, cancellationToken);
-            conflict = outcome as CommitOutcome.VersionConflict;
+            var (result, outcome) = await DecideAndCommitAsync(handling, decider, stream, cancellationToken);
+            conflict = ConflictIn(outcome);
             if (conflict is null)
             {
                 return await AnswerAsync(result, outcome, handling.Input, cancellationToken);
@@ -142,23 +175,37 @@ public sealed class InputRunner<TStore>(
 
         throw new TransientHandlingException(
             $"{handling.Input.Id} met a version conflict in each of its {MaxAttempts} attempts (Kernel spec 4.3)",
-            conflict!.Exception);
+            conflict!);
     }
+
+    /// <summary>
+    /// A version conflict or a row's taken key: either way another input has changed what the decision was made on. Two
+    /// batches of a new device at once both find no row and insert it, and the second is to be decided on the first's.
+    /// </summary>
+    private Exception? ConflictIn(CommitOutcome outcome) =>
+        outcome switch
+        {
+            CommitOutcome.VersionConflict conflict => conflict.Exception,
+            CommitOutcome.Refused refused when tableWriters.IsTakenKey(refused) => refused.Exception,
+            _ => null,
+        };
 
     /// <summary>
     /// Steps 0 and 1: the decision's whole base, seen at one moment. A fact's processed row is not read: its repeat is
     /// caught by the table's key at the commit.
     /// </summary>
-    private async Task<(ProcessedRow? Processed, LoadedStream Stream)> LoadAsync<TState, TEvent, T>(
-        Handling<TState, TEvent, T> handling,
-        CancellationToken cancellationToken)
+    private async Task<(ProcessedRow? Processed, LoadedStream Stream, IDecider<TState, TEvent> Decider)>
+        LoadAsync<TState, TEvent, T>(
+            Handling<TState, TEvent, T> handling,
+            CancellationToken cancellationToken)
         where TEvent : notnull
     {
         await using var snapshot = await snapshots.OpenAsync(cancellationToken);
         var row = handling.Kind == InputKind.Command
             ? await processed.ReadAsync(snapshot.Connection, handling.Input.Id, cancellationToken)
             : null;
-        return (row, await snapshot.LoadStreamAsync(handling.StreamId, cancellationToken));
+        var stream = await snapshot.LoadStreamAsync(handling.StreamId, cancellationToken);
+        return (row, stream, await handling.LoadDeciderAsync(snapshot, cancellationToken));
     }
 
     /// <summary>
@@ -167,6 +214,7 @@ public sealed class InputRunner<TStore>(
     /// </summary>
     private async Task<(HandlingResult Result, CommitOutcome Outcome)> DecideAndCommitAsync<TState, TEvent, T>(
         Handling<TState, TEvent, T> handling,
+        IDecider<TState, TEvent> decider,
         LoadedStream stream,
         CancellationToken cancellationToken)
         where TEvent : notnull
@@ -176,7 +224,7 @@ public sealed class InputRunner<TStore>(
             handling.Input,
             (unitOfWork, _) =>
             {
-                result = DecideInto(unitOfWork, handling, stream);
+                result = DecideInto(unitOfWork, handling, decider, stream);
                 return Task.CompletedTask;
             },
             cancellationToken);
@@ -186,13 +234,14 @@ public sealed class InputRunner<TStore>(
     private HandlingResult DecideInto<TState, TEvent, T>(
         UnitOfWork unitOfWork,
         Handling<TState, TEvent, T> handling,
+        IDecider<TState, TEvent> decider,
         LoadedStream stream)
         where TEvent : notnull
     {
         var newStreamIds = new NewStreamIds(time);
         var context = new DecisionContext(handling.Input, handling.StreamId, handling.Kind, newStreamIds.Next);
-        var state = StateFolding.StateOf(handling.Decider, stream.Events);
-        var decision = handling.Decider.Decide(state, handling.Input, context);
+        var state = StateFolding.StateOf(decider, stream.Events);
+        var decision = decider.Decide(state, handling.Input, context);
         var result = decision.ToHandlingResult(handling.Kind);
         if (decision is Accepted<TEvent> accepted)
         {
@@ -230,7 +279,7 @@ public sealed class InputRunner<TStore>(
         }
     }
 
-    /// <summary>Step 7, without the version conflict: the answer, or the failure as an exception (9.2).</summary>
+    /// <summary>Step 7, without the conflicts: the answer, or the failure as an exception (9.2).</summary>
     private async Task<HandlingResult> AnswerAsync<T>(
         HandlingResult result,
         CommitOutcome outcome,
