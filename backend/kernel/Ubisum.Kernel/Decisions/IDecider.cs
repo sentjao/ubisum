@@ -6,7 +6,9 @@ namespace Ubisum.Kernel;
 /// </summary>
 /// <typeparam name="TState">The state of the decider's stream, folded from <see cref="Initial"/> over its events.</typeparam>
 /// <typeparam name="TEvent">The events of the decider's streams.</typeparam>
-public interface IDecider<TState, TEvent>
+/// <typeparam name="TContext">What the runner gives a decision beside its input and state.</typeparam>
+public interface IDecider<TState, TEvent, in TContext>
+    where TContext : DecisionContext
 {
     /// <summary>The state of a stream with no events.</summary>
     TState Initial { get; }
@@ -15,8 +17,13 @@ public interface IDecider<TState, TEvent>
     /// Decides on one input: matches on its <c>Body</c>, so one decider takes the different input types of its stream.
     /// Reads nothing — its "now" is <see cref="DecisionContext.ReceivedAt"/> (3.2).
     /// </summary>
-    Decision<TEvent> Decide(TState state, Message input, DecisionContext context);
+    Decision<TEvent> Decide(TState state, Message input, TContext context);
 
     /// <summary>Applies an event that already happened. Never checks or refuses.</summary>
     TState Evolve(TState state, TEvent e);
 }
+
+/// <summary>A decider whose decision needs its stream's state only: nearly every one.</summary>
+/// <typeparam name="TState">The state of the decider's stream.</typeparam>
+/// <typeparam name="TEvent">The events of the decider's streams.</typeparam>
+public interface IDecider<TState, TEvent> : IDecider<TState, TEvent, DecisionContext>;

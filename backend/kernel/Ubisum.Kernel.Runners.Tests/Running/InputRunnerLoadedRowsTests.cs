@@ -130,8 +130,9 @@ public sealed class InputRunnerLoadedRowsTests : IAsyncDisposable
 
         public int Initial => 0;
 
-        public Decision<CounterMoved> Decide(int state, Tally? held, Message input, DecisionContext context)
+        public Decision<CounterMoved> Decide(int state, Message input, DecisionContext<Tally?> context)
         {
+            var held = context.Rows;
             Calls.Add((state, held?.Total));
             var by = ((Message<Counted>)input).Body.By;
             var decision = Decision<CounterMoved>.Accept();

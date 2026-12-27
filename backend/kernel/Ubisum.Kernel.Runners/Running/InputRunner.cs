@@ -43,7 +43,12 @@ public sealed class InputRunner<TStore>(
         Guid streamId,
         Message<T> input)
         where TEvent : notnull =>
-        HandleAsync(HandlingOf(WithoutRows(decider), streamId, input, InputKind.Command));
+        HandleAsync(HandlingOf<TState, object?, TEvent, T>(
+            decider,
+            NoRowsAsync,
+            streamId,
+            input,
+            InputKind.Command));
 
     /// <summary>Handles a fact (4.2): never refused, a repeat caught by the processed table's key at the commit.</summary>
     /// <param name="decider">The stream's decider.</param>
@@ -55,7 +60,12 @@ public sealed class InputRunner<TStore>(
         Guid streamId,
         Message<T> input)
         where TEvent : notnull =>
-        HandleAsync(HandlingOf(WithoutRows(decider), streamId, input, InputKind.Fact));
+        HandleAsync(HandlingOf<TState, object?, TEvent, T>(
+            decider,
+            NoRowsAsync,
+            streamId,
+            input,
+            InputKind.Fact));
 
     /// <summary>
     /// Handles a fact whose decision needs table rows too (4.1; the author, 27.12): the device batch (4.10). They are
@@ -73,38 +83,35 @@ public sealed class InputRunner<TStore>(
         Message<T> input)
         where TEvent : notnull
     {
-        ArgumentNullException.ThrowIfNull(decider);
         ArgumentNullException.ThrowIfNull(load);
-        return HandleAsync(HandlingOf(WithRowsAsync, streamId, input, InputKind.Fact));
-
-        async Task<IDecider<TState, TEvent>> WithRowsAsync(ISnapshotReader reader, CancellationToken cancellationToken)
-        {
-            var rows = await load.LoadAsync(reader, input, cancellationToken);
-            return new DeciderWithRows<TState, TRows, TEvent>(decider, rows);
-        }
+        return HandleAsync(HandlingOf(
+            decider,
+            (reader, cancellationToken) => load.LoadAsync(reader, input, cancellationToken),
+            streamId,
+            input,
+            InputKind.Fact));
     }
 
-    private static Func<ISnapshotReader, CancellationToken, Task<IDecider<TState, TEvent>>> WithoutRows<TState, TEvent>(
-        IDecider<TState, TEvent> decider)
-    {
-        ArgumentNullException.ThrowIfNull(decider);
-        return (_, _) => Task.FromResult(decider);
-    }
+    private static Task<object?> NoRowsAsync(ISnapshotReader reader, CancellationToken cancellationToken) =>
+        Task.FromResult<object?>(null);
 
-    private static Handling<TState, TEvent, T> HandlingOf<TState, TEvent, T>(
-        Func<ISnapshotReader, CancellationToken, Task<IDecider<TState, TEvent>>> loadDeciderAsync,
+    private static Handling<TState, TRows, TEvent, T> HandlingOf<TState, TRows, TEvent, T>(
+        IDecider<TState, TEvent, DecisionContext<TRows>> decider,
+        Func<ISnapshotReader, CancellationToken, Task<TRows>> loadRowsAsync,
         Guid streamId,
         Message<T> input,
         InputKind kind)
         where TEvent : notnull
     {
+        ArgumentNullException.ThrowIfNull(decider);
         ArgumentNullException.ThrowIfNull(input);
         ArgumentOutOfRangeException.ThrowIfEqual(streamId, Guid.Empty);
-        return new(loadDeciderAsync, streamId, input, kind);
+        return new(decider, loadRowsAsync, streamId, input, kind);
     }
 
     /// <summary>The span and the outcome line around the handling: one of each per input, whatever its end (8.2).</summary>
-    private async Task<HandlingResult> HandleAsync<TState, TEvent, T>(Handling<TState, TEvent, T> handling)
+    private async Task<HandlingResult> HandleAsync<TState, TRows, TEvent, T>(
+        Handling<TState, TRows, TEvent, T> handling)
         where TEvent : notnull
     {
         var started = time.GetTimestamp();
@@ -125,7 +132,8 @@ public sealed class InputRunner<TStore>(
         }
     }
 
-    private async Task<HandlingResult> HandleInBudgetAsync<TState, TEvent, T>(Handling<TState, TEvent, T> handling)
+    private async Task<HandlingResult> HandleInBudgetAsync<TState, TRows, TEvent, T>(
+        Handling<TState, TRows, TEvent, T> handling)
         where TEvent : notnull
     {
         using var budget = new CancellationTokenSource(HandlingBudget, time);
@@ -151,21 +159,21 @@ public sealed class InputRunner<TStore>(
     /// A conflict is decided again at once, from step 0 on a fresh snapshot and with no pause: it appears only once the
     /// other writer has committed. Nothing else is repeated here.
     /// </summary>
-    private async Task<HandlingResult> DecideUntilCommittedAsync<TState, TEvent, T>(
-        Handling<TState, TEvent, T> handling,
+    private async Task<HandlingResult> DecideUntilCommittedAsync<TState, TRows, TEvent, T>(
+        Handling<TState, TRows, TEvent, T> handling,
         CancellationToken cancellationToken)
         where TEvent : notnull
     {
         Exception? conflict = null;
         for (var attempt = 0; attempt < MaxAttempts; attempt++)
         {
-            var (processedRow, stream, decider) = await LoadAsync(handling, cancellationToken);
+            var (processedRow, stream, rows) = await LoadAsync(handling, cancellationToken);
             if (AlreadyProcessed.AnswerOf(processedRow, handling.Input) is { } answer)
             {
                 return answer;
             }
 
-            var (result, outcome) = await DecideAndCommitAsync(handling, decider, stream, cancellationToken);
+            var (result, outcome) = await DecideAndCommitAsync(handling, stream, rows, cancellationToken);
             conflict = ConflictIn(outcome);
             if (conflict is null)
             {
@@ -194,9 +202,9 @@ public sealed class InputRunner<TStore>(
     /// Steps 0 and 1: the decision's whole base, seen at one moment. A fact's processed row is not read: its repeat is
     /// caught by the table's key at the commit.
     /// </summary>
-    private async Task<(ProcessedRow? Processed, LoadedStream Stream, IDecider<TState, TEvent> Decider)>
-        LoadAsync<TState, TEvent, T>(
-            Handling<TState, TEvent, T> handling,
+    private async Task<(ProcessedRow? Processed, LoadedStream Stream, TRows Rows)>
+        LoadAsync<TState, TRows, TEvent, T>(
+            Handling<TState, TRows, TEvent, T> handling,
             CancellationToken cancellationToken)
         where TEvent : notnull
     {
@@ -205,18 +213,19 @@ public sealed class InputRunner<TStore>(
             ? await processed.ReadAsync(snapshot.Connection, handling.Input.Id, cancellationToken)
             : null;
         var stream = await snapshot.LoadStreamAsync(handling.StreamId, cancellationToken);
-        return (row, stream, await handling.LoadDeciderAsync(snapshot, cancellationToken));
+        return (row, stream, await handling.LoadRowsAsync(snapshot, cancellationToken));
     }
 
     /// <summary>
     /// Steps 2 to 6. The decider runs inside the unit of work, so that a decider which reads or begins another is
     /// refused (5.2, 5.3); a refusal queues nothing, and the commit of nothing takes no connection.
     /// </summary>
-    private async Task<(HandlingResult Result, CommitOutcome Outcome)> DecideAndCommitAsync<TState, TEvent, T>(
-        Handling<TState, TEvent, T> handling,
-        IDecider<TState, TEvent> decider,
-        LoadedStream stream,
-        CancellationToken cancellationToken)
+    private async Task<(HandlingResult Result, CommitOutcome Outcome)>
+        DecideAndCommitAsync<TState, TRows, TEvent, T>(
+            Handling<TState, TRows, TEvent, T> handling,
+            LoadedStream stream,
+            TRows rows,
+            CancellationToken cancellationToken)
         where TEvent : notnull
     {
         HandlingResult? result = null;
@@ -224,24 +233,29 @@ public sealed class InputRunner<TStore>(
             handling.Input,
             (unitOfWork, _) =>
             {
-                result = DecideInto(unitOfWork, handling, decider, stream);
+                result = DecideInto(unitOfWork, handling, stream, rows);
                 return Task.CompletedTask;
             },
             cancellationToken);
         return (result ?? throw new UnreachableException(), outcome);
     }
 
-    private HandlingResult DecideInto<TState, TEvent, T>(
+    private HandlingResult DecideInto<TState, TRows, TEvent, T>(
         UnitOfWork unitOfWork,
-        Handling<TState, TEvent, T> handling,
-        IDecider<TState, TEvent> decider,
-        LoadedStream stream)
+        Handling<TState, TRows, TEvent, T> handling,
+        LoadedStream stream,
+        TRows rows)
         where TEvent : notnull
     {
         var newStreamIds = new NewStreamIds(time);
-        var context = new DecisionContext(handling.Input, handling.StreamId, handling.Kind, newStreamIds.Next);
-        var state = StateFolding.StateOf(decider, stream.Events);
-        var decision = decider.Decide(state, handling.Input, context);
+        var context = new DecisionContext<TRows>(
+            handling.Input,
+            handling.StreamId,
+            handling.Kind,
+            newStreamIds.Next,
+            rows);
+        var state = StateFolding.StateOf(handling.Decider, stream.Events);
+        var decision = handling.Decider.Decide(state, handling.Input, context);
         var result = decision.ToHandlingResult(handling.Kind);
         if (decision is Accepted<TEvent> accepted)
         {
