@@ -5,6 +5,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using Ubisum.Kernel.Lease;
+using Ubisum.Kernel.Runners;
 using Ubisum.Kernel.Storage;
 using static Ubisum.Kernel.Hosting.Tests.HostSettings;
 
@@ -40,6 +41,18 @@ public sealed class CapabilityHostingExtensionsTests
 
         await using var provider = builder.Services.BuildServiceProvider();
         Assert.NotNull(provider.GetService<ITableWriter<VisitRow>>());
+    }
+
+    /// <summary>By this one line: a line of its own could be forgotten.</summary>
+    [Fact]
+    public async Task The_capabilitys_input_runner_is_ready_to_use()
+    {
+        var builder = BuilderWith(DatabaseSection("visits"));
+
+        builder.AddCapability<Visits>();
+
+        await using var provider = builder.Services.BuildServiceProvider();
+        Assert.NotNull(provider.GetService<InputRunner<IVisitsStore>>());
     }
 
     [Fact]
