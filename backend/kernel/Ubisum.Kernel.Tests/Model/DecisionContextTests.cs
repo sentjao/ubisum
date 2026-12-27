@@ -24,6 +24,17 @@ public sealed class DecisionContextTests
     public void A_new_stream_ID_comes_from_the_runner() => Assert.Equal(_newStream, Context(() => _newStream).NewStreamId());
 
     [Fact]
+    public void A_context_with_rows_gives_them_beside_what_every_context_gives()
+    {
+        var context = new DecisionContext<int[]>(_input, _deviceId, InputKind.Fact, () => _newStream, [1, 2]);
+
+        Assert.Equal([1, 2], context.Rows);
+        Assert.Equal(
+            (_received, _deviceId, InputKind.Fact, _newStream),
+            (context.ReceivedAt, context.StreamId, context.Kind, context.NewStreamId()));
+    }
+
+    [Fact]
     public void An_empty_new_stream_ID_is_refused() =>
         Assert.Throws<InvalidOperationException>(() => Context(() => Guid.Empty).NewStreamId());
 
