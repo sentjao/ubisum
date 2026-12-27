@@ -3,126 +3,94 @@ namespace Ubisum.DeviceConnectivity.Tests;
 public class ProcessedSeqsTests
 {
     [Fact]
-    public void ANewDevicesFirstBatchIsAllNew()
-    {
-        var taken = ProcessedSeqs.Take([], [1, 2, 3]);
-
-        Assert.Equal([1, 2, 3], taken.New);
-        Assert.Equal([new(1, 3)], taken.Processed);
-    }
+    public void ANewDevicesFirstBatchIsAllNew() =>
+        AssertTaken(existing: [], input: [1, 2, 3], expectedNew: [1, 2, 3], expectedRanges: [1, 3]);
 
     [Fact]
-    public void ASingleNumberIsARangeOfOne()
-    {
-        var taken = ProcessedSeqs.Take([new(1, 5)], [8]);
-
-        Assert.Equal([8], taken.New);
-        Assert.Equal([new(1, 5), new(8, 8)], taken.Processed);
-    }
+    public void ASingleNumberIsARangeOfOne() =>
+        AssertTaken(existing: [1, 5], input: [8], expectedNew: [8], expectedRanges: [1, 5, 8, 8]);
 
     [Fact]
-    public void ARepeatedBatchChangesNothing()
-    {
-        SeqRange[] processed = [new(1, 5), new(8, 8), new(12, 14)];
-
-        var taken = ProcessedSeqs.Take(processed, [1, 5, 8, 13]);
-
-        Assert.Empty(taken.New);
-        Assert.Equal(processed, taken.Processed);
-    }
+    public void ARepeatedBatchChangesNothing() =>
+        AssertTaken(
+            existing: [1, 5, 8, 8, 12, 14],
+            input: [1, 5, 8, 13],
+            expectedNew: [],
+            expectedRanges: [1, 5, 8, 8, 12, 14]);
 
     [Fact]
-    public void AnEmptyBatchChangesNothing()
-    {
-        SeqRange[] processed = [new(1, 5), new(8, 8)];
-
-        var taken = ProcessedSeqs.Take(processed, []);
-
-        Assert.Empty(taken.New);
-        Assert.Equal(processed, taken.Processed);
-    }
+    public void AnEmptyBatchChangesNothing() =>
+        AssertTaken(existing: [1, 5, 8, 8], input: [], expectedNew: [], expectedRanges: [1, 5, 8, 8]);
 
     [Fact]
-    public void OfAPartlyRepeatedBatchOnlyTheRestIsNew()
-    {
-        var taken = ProcessedSeqs.Take([new(1, 5), new(8, 12)], [10, 11, 12, 13, 14]);
-
-        Assert.Equal([13, 14], taken.New);
-        Assert.Equal([new(1, 5), new(8, 14)], taken.Processed);
-    }
-
-    [Fact]
-    public void AFilledHoleJoinsItsNeighbours()
-    {
-        var taken = ProcessedSeqs.Take([new(1, 5), new(8, 8)], [6, 7]);
-
-        Assert.Equal([6, 7], taken.New);
-        Assert.Equal([new(1, 8)], taken.Processed);
-    }
+    public void OfAPartlyRepeatedBatchOnlyTheRestIsNew() =>
+        AssertTaken(
+            existing: [1, 5, 8, 12],
+            input: [10, 11, 12, 13, 14],
+            expectedNew: [13, 14],
+            expectedRanges: [1, 5, 8, 14]);
 
     [Fact]
-    public void AHoleFilledInPartStaysAHole()
-    {
-        var taken = ProcessedSeqs.Take([new(1, 5), new(10, 12)], [7]);
-
-        Assert.Equal([7], taken.New);
-        Assert.Equal([new(1, 5), new(7, 7), new(10, 12)], taken.Processed);
-    }
+    public void AFilledHoleJoinsItsNeighbours() =>
+        AssertTaken(existing: [1, 5, 8, 8], input: [6, 7], expectedNew: [6, 7], expectedRanges: [1, 8]);
 
     [Fact]
-    public void ARangeGrowsAtItsBeginningToo()
-    {
-        var taken = ProcessedSeqs.Take([new(10, 12)], [9]);
+    public void AHoleFilledInPartStaysAHole() =>
+        AssertTaken(
+            existing: [1, 5, 10, 12],
+            input: [7],
+            expectedNew: [7],
+            expectedRanges: [1, 5, 7, 7, 10, 12]);
 
-        Assert.Equal([9], taken.New);
-        Assert.Equal([new(9, 12)], taken.Processed);
-    }
+    [Fact]
+    public void ARangeGrowsAtItsBeginningToo() =>
+        AssertTaken(existing: [10, 12], input: [9], expectedNew: [9], expectedRanges: [9, 12]);
 
     /// <summary>After a chip reset the rest of a number block is skipped (HLD 6.8).</summary>
     [Fact]
-    public void AJumpInTheNumbersLeavesAHole()
-    {
-        var taken = ProcessedSeqs.Take([new(1, 5)], [6, 17, 18]);
-
-        Assert.Equal([6, 17, 18], taken.New);
-        Assert.Equal([new(1, 6), new(17, 18)], taken.Processed);
-    }
+    public void AJumpInTheNumbersLeavesAHole() =>
+        AssertTaken(
+            existing: [1, 5],
+            input: [6, 17, 18],
+            expectedNew: [6, 17, 18],
+            expectedRanges: [1, 6, 17, 18]);
 
     /// <summary>An item kept long without a network arrives after much later ones.</summary>
     [Fact]
-    public void AnOldNumberIsStillNew()
-    {
-        var taken = ProcessedSeqs.Take([new(100, 200)], [3]);
-
-        Assert.Equal([3], taken.New);
-        Assert.Equal([new(3, 3), new(100, 200)], taken.Processed);
-    }
+    public void AnOldNumberIsStillNew() =>
+        AssertTaken(existing: [100, 200], input: [3], expectedNew: [3], expectedRanges: [3, 3, 100, 200]);
 
     [Fact]
-    public void TheNewNumbersKeepTheBatchsOrderAndTheRangesRise()
-    {
-        var taken = ProcessedSeqs.Take([new(4, 5)], [9, 2, 7, 1, 8]);
-
-        Assert.Equal([9, 2, 7, 1, 8], taken.New);
-        Assert.Equal([new(1, 2), new(4, 5), new(7, 9)], taken.Processed);
-    }
-
-    [Fact]
-    public void ANumberTwiceInABatchIsTakenOnce()
-    {
-        var taken = ProcessedSeqs.Take([new(1, 5)], [7, 6, 7]);
-
-        Assert.Equal([7, 6], taken.New);
-        Assert.Equal([new(1, 7)], taken.Processed);
-    }
+    public void TheNewNumbersKeepTheBatchsOrderAndTheRangesRise() =>
+        AssertTaken(
+            existing: [4, 5],
+            input: [9, 2, 7, 1, 8],
+            expectedNew: [9, 2, 7, 1, 8],
+            expectedRanges: [1, 2, 4, 5, 7, 9]);
 
     [Fact]
-    public void TheHighestNumberIsTakenAsAnyOther()
-    {
-        var taken = ProcessedSeqs.Take([new(1, 1), new(uint.MaxValue - 1, uint.MaxValue - 1)], [uint.MaxValue]);
+    public void ANumberTwiceInABatchIsTakenOnce() =>
+        AssertTaken(existing: [1, 5], input: [7, 6, 7], expectedNew: [7, 6], expectedRanges: [1, 7]);
 
-        Assert.Equal([uint.MaxValue], taken.New);
-        Assert.Equal([new(1, 1), new(uint.MaxValue - 1, uint.MaxValue)], taken.Processed);
+    /// <summary>The storage compares the row as it was read, so that array must stay as it is.</summary>
+    [Fact]
+    public void TheExistingArrayIsNotChanged()
+    {
+        long[] existing = [1, 5, 8, 8];
+
+        ProcessedSeqs.BuildRanges(existing, [6, 7]);
+
+        Assert.Equal([1, 5, 8, 8], existing);
+    }
+
+    [Theory]
+    [InlineData(1L, 5L, 8L)]
+    [InlineData(5L, 1L)]
+    [InlineData(8L, 8L, 1L, 5L)]
+    public void ADamagedArrayIsRefused(params long[] damaged)
+    {
+        Assert.Throws<ArgumentException>(() => ProcessedSeqs.FindNew(damaged, [20]));
+        Assert.Throws<ArgumentException>(() => ProcessedSeqs.BuildRanges(damaged, [20]));
     }
 
     /// <summary>
@@ -133,37 +101,46 @@ public class ProcessedSeqsTests
     public void ManyBatchesAgreeWithAPlainSet()
     {
         var random = new Random(Seed: 90);
-        var expected = new HashSet<uint>();
-        IReadOnlyList<SeqRange> processed = [];
+        var expected = new HashSet<long>();
+        long[] ranges = [];
 
         for (var i = 0; i < 200; i++)
         {
             var batch = RandomBatch(random);
-            var expectedNew = batch.Where(expected.Add).ToList();
+            var expectedNew = batch.Where(expected.Add).ToArray();
 
-            var taken = ProcessedSeqs.Take(processed, batch);
+            Assert.Equal(expectedNew, ProcessedSeqs.FindNew(ranges, batch));
 
-            Assert.Equal(expectedNew, taken.New);
-            Assert.Equal(expected.Order(), taken.Processed.SelectMany(NumbersOf));
-            AssertHolesBetween(taken.Processed);
-            processed = taken.Processed;
+            ranges = ProcessedSeqs.BuildRanges(ranges, batch);
+            Assert.Equal(expected.Order(), ranges.Chunk(2).SelectMany(NumbersOf));
+            AssertHolesBetween(ranges);
         }
     }
 
-    private static List<uint> RandomBatch(Random random) =>
+    private static void AssertTaken(long[] existing, long[] input, long[] expectedNew, long[] expectedRanges)
+    {
+        Assert.Equal(expectedNew, ProcessedSeqs.FindNew(existing, input));
+        Assert.Equal(expectedRanges, ProcessedSeqs.BuildRanges(existing, input));
+    }
+
+    private static long[] RandomBatch(Random random) =>
         Enumerable
             .Range(0, random.Next(1, 12))
-            .Select(_ => (uint)random.Next(1, 1000))
-            .ToList();
+            .Select(_ => random.NextInt64(1, 1000))
+            .ToArray();
 
-    private static IEnumerable<uint> NumbersOf(SeqRange range)
+    private static IEnumerable<long> NumbersOf(long[] range)
     {
-        for (var seq = range.First; seq <= range.Last; seq++)
+        for (var seq = range[0]; seq <= range[1]; seq++)
             yield return seq;
     }
 
-    private static void AssertHolesBetween(IReadOnlyList<SeqRange> ranges) =>
+    private static void AssertHolesBetween(long[] ranges)
+    {
+        var pairs = ranges.Chunk(2).ToList();
+
         Assert.All(
-            ranges.Zip(ranges.Skip(1)),
-            pair => Assert.True(pair.Second.First > pair.First.Last + 1));
+            pairs.Zip(pairs.Skip(1)),
+            neighbours => Assert.True(neighbours.Second[0] > neighbours.First[1] + 1));
+    }
 }

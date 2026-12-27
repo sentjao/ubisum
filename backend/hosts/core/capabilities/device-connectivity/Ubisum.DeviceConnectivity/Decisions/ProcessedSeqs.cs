@@ -1,58 +1,55 @@
 namespace Ubisum.DeviceConnectivity;
 
 /// <summary>
-/// The item numbers (<c>seq</c>) processed for a device, kept as ranges for ever: they tell a new item from a repeated
-/// one (HLD 6.8). Pure; how the ranges are stored is not known here.
+/// The item numbers (<c>seq</c>) processed for a device, kept for ever: they tell a new item from a repeated one
+/// (HLD 6.8). They are ranges in one array, as pairs "first, last" in rising order, both ends included: 1 to 5, 8 and
+/// 12 are <c>1, 5, 8, 8, 12, 12</c>. Only this class knows the order of the pairs.
 /// </summary>
 public static class ProcessedSeqs
 {
-    /// <summary>Takes a batch: which of its numbers are new, and the processed ranges with them.</summary>
-    /// <param name="processed">
-    /// The device's ranges, in rising order and without overlaps; empty for a new device.
-    /// </param>
-    /// <param name="batch">The batch's numbers in any order; one that stands twice is taken once.</param>
-    public static TakenSeqs Take(IReadOnlyList<SeqRange> processed, IEnumerable<uint> batch)
+    /// <summary>
+    /// The numbers never processed before, each once, in the order of the input: only their items are processed.
+    /// </summary>
+    public static long[] FindNew(long[] existingRanges, long[] input)
     {
-        var newSeqs = batch
+        var ranges = ToPairs(existingRanges);
+
+        return input
             .Distinct()
-            .Where(seq => !IsProcessed(processed, seq))
-            .ToList();
-
-        return new TakenSeqs(newSeqs, Add(processed, newSeqs));
-    }
-
-    private static bool IsProcessed(IReadOnlyList<SeqRange> processed, uint seq) =>
-        processed.Any(range => range.Contains(seq));
-
-    private static List<SeqRange> Add(IReadOnlyList<SeqRange> processed, IReadOnlyList<uint> newSeqs)
-    {
-        var rising = newSeqs
-            .Select(SeqRange.Of)
-            .Concat(processed)
-            .OrderBy(range => range.First);
-
-        return JoinTouching(rising);
+            .Where(item => !ranges.Any(range => range[0] <= item && item <= range[1]))
+            .ToArray();
     }
 
     /// <summary>
-    /// A range that begins right after the previous one continues it: 1 to 5, 6 and 8 give 1 to 6 and 8.
+    /// The ranges with the input's numbers among them, repeated ones too. Ranges that touch are joined: 1 to 5 and 8,
+    /// then 6 and 7, give 1 to 8. The existing array is not changed.
     /// </summary>
-    private static List<SeqRange> JoinTouching(IEnumerable<SeqRange> rising)
+    public static long[] BuildRanges(long[] existingRanges, long[] input)
     {
-        var joined = new List<SeqRange>();
+        var sorted = ToPairs(existingRanges)
+            .Concat(input.Select(item => new[] { item, item }))
+            .OrderBy(range => range[0]);
 
-        foreach (var range in rising)
+        var ranges = new List<long[]>();
+
+        foreach (var range in sorted)
         {
-            if (joined.Count > 0 && Touch(joined[^1], range))
-                joined[^1] = joined[^1] with { Last = range.Last };
+            var last = ranges.LastOrDefault();
+
+            if (last != null && range[0] <= last[1] + 1)
+                last[1] = Math.Max(last[1], range[1]);
             else
-                joined.Add(range);
+                ranges.Add(range);
         }
 
-        return joined;
+        return ranges.SelectMany(range => range).ToArray();
     }
 
-    /// <summary>By the difference, since <c>Last + 1</c> would overflow at the highest number.</summary>
-    private static bool Touch(SeqRange previous, SeqRange next) =>
-        next.First - previous.Last == 1;
+    private static long[][] ToPairs(long[] ranges)
+    {
+        if (ranges.Length % 2 != 0 || !ranges.SequenceEqual(ranges.Order()))
+            throw new ArgumentException("Not pairs \"first, last\" in rising order.", nameof(ranges));
+
+        return ranges.Chunk(2).ToArray();
+    }
 }
