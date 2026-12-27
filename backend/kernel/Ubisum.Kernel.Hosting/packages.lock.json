@@ -269,6 +269,14 @@
           "Polly.Core": "[8.9.1, )"
         }
       },
+      "ubisum.kernel.runners": {
+        "type": "Project",
+        "dependencies": {
+          "Ubisum.Kernel": "[1.0.0, )",
+          "Ubisum.Kernel.Diagnostics": "[1.0.0, )",
+          "Ubisum.Kernel.Storage": "[1.0.0, )"
+        }
+      },
       "ubisum.kernel.storage": {
         "type": "Project",
         "dependencies": {

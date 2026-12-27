@@ -2,6 +2,7 @@ using Marten;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Ubisum.Kernel.Lease;
+using Ubisum.Kernel.Runners;
 using Ubisum.Kernel.Storage;
 
 namespace Ubisum.Kernel.Hosting;
@@ -25,7 +26,11 @@ public abstract class Capability
     /// </summary>
     public abstract string Name { get; }
 
-    /// <summary>Registers the capability's store from its database section, through Storage's <c>AddCapabilityStore</c>.</summary>
+    /// <summary>
+    /// Registers the capability's store from its database section, through Storage's <c>AddCapabilityStore</c>, and over
+    /// it the runner steps, through Runners' <c>AddInputRunner</c>: a host that had to add them by a line of its own could
+    /// forget it, and would learn it only from a grain's first message (the author, 27.12).
+    /// </summary>
     internal abstract void AddStore(IServiceCollection services, IConfigurationSection database);
 
     /// <summary>
@@ -67,8 +72,11 @@ public abstract class Capability<TStore> : Capability
     protected abstract void Storage(StorageMap map);
 
     /// <summary>Known here without reflection: the class names <typeparamref name="TStore"/>.</summary>
-    internal sealed override void AddStore(IServiceCollection services, IConfigurationSection database) =>
+    internal sealed override void AddStore(IServiceCollection services, IConfigurationSection database)
+    {
         services.AddCapabilityStore<TStore>(database, Storage);
+        services.AddInputRunner<TStore>();
+    }
 
     internal sealed override CapabilityAdmission AddAdmission(IServiceCollection services)
     {

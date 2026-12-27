@@ -431,6 +431,7 @@
           "Microsoft.Extensions.Diagnostics.HealthChecks.Common": "[10.11.1, )",
           "Polly.Core": "[8.9.1, )",
           "Ubisum.Kernel.Diagnostics": "[1.0.0, )",
+          "Ubisum.Kernel.Runners": "[1.0.0, )",
           "Ubisum.Kernel.Storage": "[1.0.0, )"
         }
       },
@@ -439,6 +440,14 @@
         "dependencies": {
           "Npgsql": "[9.0.4, )",
           "Polly.Core": "[8.9.1, )"
+        }
+      },
+      "ubisum.kernel.runners": {
+        "type": "Project",
+        "dependencies": {
+          "Ubisum.Kernel": "[1.0.0, )",
+          "Ubisum.Kernel.Diagnostics": "[1.0.0, )",
+          "Ubisum.Kernel.Storage": "[1.0.0, )"
         }
       },
       "ubisum.kernel.storage": {

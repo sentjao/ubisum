@@ -4,7 +4,7 @@ using Ubisum.Kernel.Storage;
 
 namespace Ubisum.Kernel.Runners;
 
-/// <summary>Registers a capability's runner steps (Kernel spec 4.3), called by the runner packages.</summary>
+/// <summary>Registers a capability's runner steps (Kernel spec 4.3), called by Hosting's <c>AddCapability</c>.</summary>
 public static class RunnersServiceCollectionExtensions
 {
     /// <summary>
