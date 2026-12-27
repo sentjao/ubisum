@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using Ubisum.Kernel.Storage;
 using Ubisum.Kernel.Testing;
 
@@ -17,6 +18,9 @@ public sealed class InputRunnerRowsTests(CounterDatabase database) : IAsyncDispo
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
     private OutsideWriter<ICounterStore> Outside => new(_services);
+
+    private NpgsqlDataSource DataSource =>
+        _services.GetRequiredKeyedService<CapabilityDataSources>(typeof(ICounterStore)).Pooled;
 
     public ValueTask DisposeAsync() => _services.DisposeAsync();
 
@@ -51,6 +55,29 @@ public sealed class InputRunnerRowsTests(CounterDatabase database) : IAsyncDispo
         Assert.Equal([15], await Outside.MovesAsync(_counter, CancellationToken));
         Assert.Equal(15, await TotalAsync());
         Assert.NotNull(await Outside.ProcessedAsync(input, CancellationToken));
+    }
+
+    /// <summary>
+    /// A decider without loaded rows knows of the row by its stream alone. Another input moves the stream and inserts
+    /// the row; the commit is then refused by the row's key, before Marten compares the stream's version.
+    /// </summary>
+    [Fact]
+    public async Task A_row_inserted_since_the_stream_was_loaded_is_decided_again()
+    {
+        var others = new Tally(_counter, 7);
+
+        var result = await HandleAsync(
+            Inputs.Fact(10),
+            accept =>
+            {
+                Outside.Move(_counter, 7);
+                InsertOutside(others);
+                return accept.Insert(new Tally(_counter, 10));
+            },
+            accept => accept.Update(others, others with { Total = 17 }));
+
+        Assert.Equal(new HandlingResult.Done(), result);
+        Assert.Equal(17, await TotalAsync());
     }
 
     /// <summary>The repeat inserts the same row, whose key is taken too: the processed <c>Id</c> must be met first.</summary>
@@ -91,13 +118,21 @@ public sealed class InputRunnerRowsTests(CounterDatabase database) : IAsyncDispo
             .GetRequiredService<InputRunner<ICounterStore>>()
             .FactAsync(new GivenDecisions(attempts), _counter, input);
 
+    /// <summary>Another process's row. Synchronous, for a decision is.</summary>
+    private void InsertOutside(Tally row)
+    {
+        using var command = DataSource.CreateCommand("insert into tallies (counter_id, total) values ($1, $2)");
+        command.Parameters.Add(new() { Value = row.CounterId });
+        command.Parameters.Add(new() { Value = row.Total });
+        command.ExecuteNonQuery();
+    }
+
     private async Task<long> TotalAsync() =>
         (long)(await ValueAsync("select total from tallies where counter_id = $1"))!;
 
     private async Task<object?> ValueAsync(string sql)
     {
-        var dataSource = _services.GetRequiredKeyedService<CapabilityDataSources>(typeof(ICounterStore)).Pooled;
-        await using var command = dataSource.CreateCommand(sql);
+        await using var command = DataSource.CreateCommand(sql);
         command.Parameters.Add(new() { Value = _counter });
         return await command.ExecuteScalarAsync(CancellationToken);
     }
