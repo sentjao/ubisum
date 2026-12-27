@@ -35,7 +35,7 @@ public interface IProcessedStore : ICapabilityStore
     static string ICapabilityStore.Capability => "processed-one";
 }
 
-/// <summary>The table writer's capability, shared by <c>TableWriterTests</c> (Kernel spec 5.1, 5.4).</summary>
+/// <summary>The tables' capability, shared by <c>TableWriterTests</c> (Kernel spec 5.1, 5.4).</summary>
 public interface ITablesStore : ICapabilityStore
 {
     static string ICapabilityStore.Capability => "tables-one";
@@ -60,5 +60,6 @@ public sealed record EveryTypeRow(
     string Text,
     DateTimeOffset At,
     byte[] Bytes,
+    long[] Ranges,
     string? Note,
     int? Tries);

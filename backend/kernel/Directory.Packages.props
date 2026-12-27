@@ -41,6 +41,8 @@
     <!-- A capability's store (Kernel spec 5.6): Marten's 9 line, on Weasel 9 and Npgsql 9.0.4 - the stack spikes 58 and
          59 checked (the author, 19.12); Marten 10 and Wolverine 7 need Npgsql 11 (YouTrack BE-13). -->
     <PackageVersion Include="Marten" Version="9.64.1" />
+    <!-- Table rows are read by Dapper (Kernel spec 5.1), over the same Npgsql. No dependencies on net10.0. -->
+    <PackageVersion Include="Dapper" Version="2.1.100" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Configuration" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />

@@ -11,15 +11,22 @@ namespace Ubisum.Kernel.Storage;
 /// first, so the parts of a decision's state never come from two moments. Its disposal ends the transaction and returns
 /// the connection to the pool.
 /// </summary>
-public sealed class StateSnapshot : IAsyncDisposable
+public sealed class StateSnapshot : ISnapshotReader, IAsyncDisposable
 {
     private readonly IDocumentStore _store;
 
+    private readonly NamedQueries _queries;
+
     private readonly NpgsqlTransaction _transaction;
 
-    internal StateSnapshot(IDocumentStore store, NpgsqlConnection connection, NpgsqlTransaction transaction)
+    internal StateSnapshot(
+        IDocumentStore store,
+        NamedQueries queries,
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction)
     {
         _store = store;
+        _queries = queries;
         Connection = connection;
         _transaction = transaction;
     }
@@ -35,6 +42,17 @@ public sealed class StateSnapshot : IAsyncDisposable
     {
         var events = await FetchAsync(streamId, cancellationToken);
         return new LoadedStream(streamId, events.Count == 0 ? 0 : events[^1].Version, [.. events.Select(e => e.Data)]);
+    }
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<TRow>> ReadAsync<TRow>(RowQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        return DapperRows.ReadAsync<TRow>(
+            _transaction,
+            _queries.SqlOf<TRow>(query.Name),
+            query.Parameters,
+            cancellationToken);
     }
 
     public async ValueTask DisposeAsync()
