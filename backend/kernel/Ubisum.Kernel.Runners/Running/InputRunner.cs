@@ -22,7 +22,7 @@ public sealed class InputRunner<TStore>(
     StateSnapshots<TStore> snapshots,
     ProcessedMessages<TStore> processed,
     UnitOfWorkExecutor<TStore> executor,
-    IServiceProvider services,
+    TableWriters<TStore> tableWriters,
     TimeProvider time,
     ILogger<InputRunner<TStore>> log)
     where TStore : class, ICapabilityStore
@@ -220,10 +220,10 @@ public sealed class InputRunner<TStore>(
         }
     }
 
-    /// <summary>Each row by its table's writer; the writers know the rows' types, and the runner does not.</summary>
+    /// <summary>Each row by its table's writer, found by the row's type, which only the change itself knows.</summary>
     private void Queue(UnitOfWork unitOfWork, IReadOnlyList<RowChange> changes)
     {
-        var writer = new RowChangeWriter(services, unitOfWork);
+        var writer = new RowChangeWriter<TStore>(tableWriters, unitOfWork);
         foreach (var change in changes)
         {
             change.WriteTo(writer);
