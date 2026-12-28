@@ -13,27 +13,35 @@ public static class FaultReportLines
     public static IReadOnlyList<FaultReportLine> Split(Guid deviceId, DateTimeOffset receivedAt, FaultReport report)
     {
         var lines = report.Rows
-            .Select(row => Line(row.FaultId, content => content.Rows.Add(row)))
+            .Select(row => CreateLine(
+                deviceId,
+                receivedAt,
+                report,
+                row.FaultId,
+                content => content.Rows.Add(row)))
             .ToList();
 
         if (report.Accumulators is { } accumulators)
         {
-            lines.Add(Line(accumulators.FaultId, content => content.Accumulators = accumulators));
+            lines.Add(CreateLine(
+                deviceId,
+                receivedAt,
+                report,
+                accumulators.FaultId,
+                content => content.Accumulators = accumulators));
         }
 
         if (report.Degraded is { } degraded)
         {
-            lines.Add(Line(degraded.FaultId, content => content.Degraded = degraded));
+            lines.Add(CreateLine(
+                deviceId,
+                receivedAt,
+                report,
+                degraded.FaultId,
+                content => content.Degraded = degraded));
         }
 
         return lines;
-
-        FaultReportLine Line(uint faultId, Action<FaultReport> addLine)
-        {
-            var content = WithoutLines(report);
-            addLine(content);
-            return new FaultReportLine(deviceId, report.RecordId, faultId, receivedAt, content.ToByteArray());
-        }
     }
 
     /// <summary>
@@ -46,12 +54,25 @@ public static class FaultReportLines
             .ExceptBy(held, line => line.Key)
             .ToList();
 
-    private static FaultReport WithoutLines(FaultReport report)
+    /// <param name="addLine">Puts the one line into a copy of the report that has none.</param>
+    private static FaultReportLine CreateLine(
+        Guid deviceId,
+        DateTimeOffset receivedAt,
+        FaultReport report,
+        uint faultId,
+        Action<FaultReport> addLine)
     {
-        var rest = report.Clone();
-        rest.Rows.Clear();
-        rest.Accumulators = null;
-        rest.Degraded = null;
-        return rest;
+        var content = CopyWithoutLines(report);
+        addLine(content);
+        return new FaultReportLine(deviceId, report.RecordId, faultId, receivedAt, content.ToByteArray());
+    }
+
+    private static FaultReport CopyWithoutLines(FaultReport report)
+    {
+        var copy = report.Clone();
+        copy.Rows.Clear();
+        copy.Accumulators = null;
+        copy.Degraded = null;
+        return copy;
     }
 }
