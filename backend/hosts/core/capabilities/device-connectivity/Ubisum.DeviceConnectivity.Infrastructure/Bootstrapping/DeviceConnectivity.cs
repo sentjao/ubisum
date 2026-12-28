@@ -9,10 +9,18 @@ namespace Ubisum.DeviceConnectivity.Infrastructure;
 /// </summary>
 public sealed class DeviceConnectivity : GrainCapability<IDeviceConnectivityStore>
 {
-    protected override void Storage(StorageMap map) =>
+    protected override void Storage(StorageMap map)
+    {
         map.Table<DeviceRanges>("processed_ranges", table => table
             .KeyColumn("device_id", row => row.DeviceId)
             .Column("ranges", row => row.Ranges));
+        map.Table<FaultReportLine>("fault_report_lines", table => table
+            .KeyColumn("device_id", row => row.DeviceId)
+            .KeyColumn("record_id", row => row.RecordId)
+            .KeyColumn("fault_id", row => row.FaultId)
+            .Column("received_at", row => row.ReceivedAt)
+            .Column("content", row => row.Content));
+    }
 
     protected override void MapRelays(RelayMap relays) =>
         relays.Http<DeviceBatch, IDeviceGrain>(

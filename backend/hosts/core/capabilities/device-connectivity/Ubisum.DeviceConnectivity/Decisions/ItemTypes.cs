@@ -18,8 +18,8 @@ public static class ItemTypes
         {
             Item.BodyOneofCase.Hello => true,
             Item.BodyOneofCase.Heartbeat => true,
+            Item.BodyOneofCase.FaultReport => true,
 
-            Item.BodyOneofCase.FaultReport => false,
             Item.BodyOneofCase.IncidentStart => false,
             Item.BodyOneofCase.IncidentClosed => false,
             Item.BodyOneofCase.Position => false,
