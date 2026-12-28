@@ -33,6 +33,9 @@ concurrency:
 
 env:
   FEED: https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json
+  # NB.GV writes the versions to the job's environment file, which no step reads. The projects build at the same time,
+  # their lines get mixed, and a broken line fails the job after a good build.
+  NBGV_SetCloudBuildVersionVars: 'false'
 
 jobs:
   check:
