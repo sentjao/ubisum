@@ -51,6 +51,7 @@ public sealed class TablesDatabase(PostgreSqlServer server)
             .Column("at", row => row.At)
             .Column("bytes", row => row.Bytes)
             .Column("ranges", row => row.Ranges)
+            .JsonColumn("json", row => row.Json)
             .NullableColumn("note", row => row.Note)
             .NullableColumn("tries", row => row.Tries));
     }

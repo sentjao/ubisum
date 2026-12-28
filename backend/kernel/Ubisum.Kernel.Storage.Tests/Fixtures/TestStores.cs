@@ -67,5 +67,6 @@ public sealed record EveryTypeRow(
     DateTimeOffset At,
     byte[] Bytes,
     long[] Ranges,
+    string Json,
     string? Note,
     int? Tries);

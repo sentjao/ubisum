@@ -123,18 +123,7 @@ public sealed class TableWriterTests : IClassFixture<TablesDatabase>, IAsyncDisp
     [Fact]
     public async Task A_row_of_every_type_is_written_as_it_is_and_found_again_as_read()
     {
-        var full = new EveryTypeRow(
-            Guid.NewGuid(),
-            Flag: true,
-            Count: -3,
-            Seq: long.MaxValue,
-            Latitude: 32.0853,
-            Text: "ש",
-            At: _at,
-            Bytes: [0, 255],
-            Ranges: [1, 4, 7, 7],
-            Note: "a note",
-            Tries: 4);
+        var full = NewRowOfEveryType();
         var withNulls = full with { Id = Guid.NewGuid(), Ranges = [], Note = null, Tries = null };
 
         await CommitAsync(unitOfWork =>
@@ -157,6 +146,23 @@ public sealed class TableWriterTests : IClassFixture<TablesDatabase>, IAsyncDisp
         var changed = Assert.Single(await EveryTypeOfAsync(full.Id, withNulls.Id));
         Assert.Equal([1, 9], changed.Ranges);
         Assert.Null(changed.Tries);
+    }
+
+    /// <summary>The text written is not the text read back, yet the row is found by it.</summary>
+    [Fact]
+    public async Task A_json_is_kept_by_what_it_says_and_SQL_looks_into_it()
+    {
+        var row = NewRowOfEveryType() with { Json = """{"operation":"GNSS_FIX","kind":2}""" };
+        await CommitAsync(unitOfWork => EveryType.Insert(unitOfWork, row));
+
+        await using var snapshot = await Snapshots.OpenAsync(CancellationToken);
+        var found = await snapshot.ReadAsync<JsonRow>(
+            "select id, json from every_type where json->>'operation' = 'GNSS_FIX' and id = @id",
+            new { id = row.Id },
+            CancellationToken);
+        Assert.Equal([new JsonRow(row.Id, """{"kind": 2, "operation": "GNSS_FIX"}""")], found);
+        var outcome = await CommitAsync(unitOfWork => EveryType.Delete(unitOfWork, row));
+        Assert.IsType<CommitOutcome.Committed>(outcome);
     }
 
     /// <summary>The stream is read first, then another unit of work changes the row the snapshot has not read yet.</summary>
@@ -184,6 +190,21 @@ public sealed class TableWriterTests : IClassFixture<TablesDatabase>, IAsyncDisp
 
         Assert.Contains("RowOfProperties has a parameterless constructor", refused.Message, StringComparison.Ordinal);
     }
+
+    private static EveryTypeRow NewRowOfEveryType() =>
+        new(
+            Guid.NewGuid(),
+            Flag: true,
+            Count: -3,
+            Seq: long.MaxValue,
+            Latitude: 32.0853,
+            Text: "ש",
+            At: _at,
+            Bytes: [0, 255],
+            Ranges: [1, 4, 7, 7],
+            Json: """{"kind": 16}""",
+            Note: "a note",
+            Tries: 4);
 
     /// <summary>A device of its own with the ranges 1..4 and 7..7.</summary>
     private async Task<(RangeRow Low, RangeRow High)> HoldTwoRangesAsync()
@@ -231,13 +252,15 @@ public sealed class TableWriterTests : IClassFixture<TablesDatabase>, IAsyncDisp
         await using var snapshot = await Snapshots.OpenAsync(CancellationToken);
         return await snapshot.ReadAsync<EveryTypeRow>(
             """
-            select id, flag, count, seq, latitude, "order" as text, at, bytes, ranges, note, tries
+            select id, flag, count, seq, latitude, "order" as text, at, bytes, ranges, json, note, tries
             from every_type
             where id = any(@ids)
             """,
             new { ids },
             CancellationToken);
     }
+
+    private sealed record JsonRow(Guid Id, string Json);
 
     private sealed record RowOfProperties
     {
