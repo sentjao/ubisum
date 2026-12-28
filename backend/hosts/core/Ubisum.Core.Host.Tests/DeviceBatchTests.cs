@@ -148,7 +148,8 @@ public sealed class DeviceBatchTests(RunningCore core)
         Assert.Equal([FaultReport(2, 7, good).FaultReport], await core.FaultReportLinesOfAsync(device));
         Assert.Empty(await core.QuarantineOfAsync(device));
         Assert.Contains(
-            "(fault_report.rows[0].fault_id: missing or 0; fault_report.fw_version: with the character U+0000)",
+            "(fault_report.rows[0].fault_id: missing or 0; "
+            + "fault_report.fw_version: \"1.0\\u0000\", with the character U+0000)",
             Assert.Single(core.WarningsOf(device)),
             StringComparison.Ordinal);
     }

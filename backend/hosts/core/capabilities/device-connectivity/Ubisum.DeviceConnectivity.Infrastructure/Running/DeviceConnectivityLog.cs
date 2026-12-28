@@ -35,7 +35,8 @@ internal static partial class DeviceConnectivityLog
 
     /// <summary>
     /// Bad parts of a good item: a bug of the firmware too (HLD 6.5). In the place of a support task until Support is
-    /// there. It names the fields and never their values.
+    /// there; for a bad firmware version that task is Normal (HLD 4.18). It names the fields, and the value of none but
+    /// the version.
     /// </summary>
     [LoggerMessage(EventId = 5002, Level = LogLevel.Warning,
         Message = "The device {DeviceId} sent the item {Seq}, number {ItemIndex} in its batch from 0, with bad parts "
