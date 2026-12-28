@@ -32,4 +32,18 @@ internal static partial class DeviceConnectivityLog
         uint seq,
         int itemIndex,
         string reason);
+
+    /// <summary>
+    /// Bad parts of a good item: a bug of the firmware too (HLD 6.5). In the place of a support task until Support is
+    /// there. It names the fields and never their values.
+    /// </summary>
+    [LoggerMessage(EventId = 5002, Level = LogLevel.Warning,
+        Message = "The device {DeviceId} sent the item {Seq}, number {ItemIndex} in its batch from 0, with bad parts "
+                  + "({LeftOut}); they are left out and not kept, the rest of the item is processed")]
+    public static partial void PartsLeftOutWarn(
+        this ILogger log,
+        Guid deviceId,
+        uint seq,
+        int itemIndex,
+        string leftOut);
 }

@@ -132,13 +132,32 @@ public sealed class BatchReaderTests
             new Item { Seq = 10, Ack = new CommandAck() },
             new Item { Seq = 10, IncidentId = 4, Nack = new CommandNack() },
             // Never set by the device, and read by nobody.
-            new Item { Seq = 10, IncidentId = 4, FaultReport = new FaultReport() },
+            new Item
+            {
+                Seq = 10,
+                IncidentId = 4,
+                FaultReport = new FaultReport { RecordId = 7, Degraded = new DegradedServices { FaultId = 1 } },
+            },
         };
 
     [Theory]
     [MemberData(nameof(GoodItems))]
     public void An_item_that_keeps_the_rules_is_good(Item item) =>
         Assert.Null(Assert.Single(Read(item)).QuarantineReason);
+
+    /// <summary>The bounds and the header are checked first, the report's own parts after them.</summary>
+    [Fact]
+    public void A_fault_report_is_read_without_its_bad_parts()
+    {
+        var goodRow = new FaultRow { FaultId = 1, Kind = FaultKind.PanicReset, Count = 1 };
+        var report = new FaultReport { RecordId = 7, Rows = { new FaultRow(), goodRow } };
+
+        var received = Assert.Single(Read(new Item { Seq = 10, FaultReport = report }));
+
+        Assert.Null(received.QuarantineReason);
+        Assert.StartsWith("fault_report.rows[0].fault_id: ", received.LeftOut, StringComparison.Ordinal);
+        Assert.Equal([goodRow], received.Item.FaultReport.Rows);
+    }
 
     private static Item Heartbeat(Action<Item> change) =>
         Changed(new Item { Seq = 10, Heartbeat = new StatusReport { State = MachineState.Guard } }, change);
