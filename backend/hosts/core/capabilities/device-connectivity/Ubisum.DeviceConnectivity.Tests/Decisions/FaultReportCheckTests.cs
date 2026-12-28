@@ -42,7 +42,7 @@ public sealed class FaultReportCheckTests
             {
                 report => report.FwVersion = "0.1\0",
                 report => report.ClearFwVersion(),
-                "fw_version: with the character U+0000"
+                "fw_version: \"0.1\\u0000\", with the character U+0000"
             },
         };
 

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Ubisum.Device.Protocol.V1;
 
 namespace Ubisum.DeviceConnectivity.Infrastructure;
@@ -97,6 +98,7 @@ internal sealed class FaultReportCheck
 
     /// <summary>
     /// The one string of a report. PostgreSQL's <c>jsonb</c> refuses U+0000, and the lines are good without the version.
+    /// Its value is named, as JSON shows it: the firmware with this bug may send no good version at all.
     /// </summary>
     private static List<string> LeaveOutBadFwVersion(FaultReport report)
     {
@@ -105,8 +107,9 @@ internal sealed class FaultReportCheck
             return [];
         }
 
+        var asItCame = JsonEncodedText.Encode(report.FwVersion);
         report.ClearFwVersion();
-        return ["fault_report.fw_version: with the character U+0000"];
+        return [$"fault_report.fw_version: \"{asItCame}\", with the character U+0000"];
     }
 
     private static string? JoinOrNull(List<string> faults) =>
