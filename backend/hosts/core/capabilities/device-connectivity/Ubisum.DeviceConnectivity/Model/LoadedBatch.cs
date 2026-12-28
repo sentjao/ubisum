@@ -4,7 +4,7 @@ namespace Ubisum.DeviceConnectivity;
 /// <param name="Items">The batch's items in its order, the bad ones among them.</param>
 /// <param name="Ranges">The device's row of item numbers; null before its first item.</param>
 /// <param name="HeldFaultLines">
-/// The FAULT_REPORT lines already held of the fault records the batch speaks of; empty when it has no FAULT_REPORT.
+/// The FAULT_REPORT lines already held of the fault record the batch speaks of; empty when it has no good FAULT_REPORT.
 /// </param>
 public sealed record LoadedBatch(
     IReadOnlyList<ReceivedItem> Items,

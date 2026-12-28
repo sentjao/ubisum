@@ -5,7 +5,7 @@ namespace Ubisum.DeviceConnectivity.Infrastructure;
 
 /// <summary>
 /// The check of a FAULT_REPORT's parts (HLD 6.5): a bad one is left out alone, and the rest of the report is processed.
-/// Pure.
+/// The report as it came is kept beside it. Pure.
 /// </summary>
 internal sealed class FaultReportCheck
 {
@@ -27,9 +27,14 @@ internal sealed class FaultReportCheck
             .Errors
             .Select(failure => $"{failure.PropertyName}: {failure.ErrorMessage}")
             .ToList();
-        return brokenRules.Count == 0
-            ? new ReceivedItem(index, sound, QuarantineReason: null, JoinOrNull(leftOut))
-            : new ReceivedItem(index, item, JoinOrNull([.. leftOut, .. brokenRules]));
+        if (brokenRules.Count > 0)
+        {
+            return new ReceivedItem(index, item, Join([.. leftOut, .. brokenRules]));
+        }
+
+        return leftOut.Count == 0
+            ? new ReceivedItem(index, item, QuarantineReason: null)
+            : new ReceivedItem(index, sound, QuarantineReason: null, new LeftOutParts(Join(leftOut), item));
     }
 
     /// <summary>Each part left out, by its path in the report as it came, with what is wrong with it.</summary>
@@ -112,6 +117,6 @@ internal sealed class FaultReportCheck
         return [$"fault_report.fw_version: \"{asItCame}\", with the character U+0000"];
     }
 
-    private static string? JoinOrNull(List<string> faults) =>
-        faults.Count == 0 ? null : string.Join("; ", faults);
+    private static string Join(List<string> faults) =>
+        string.Join("; ", faults);
 }

@@ -55,7 +55,8 @@ public sealed class FaultReportCheckTests
     {
         var received = _check.CheckReport(0, Report(spoil));
 
-        Assert.Equal(new ReceivedItem(0, Report(leaveOut), null, $"fault_report.{leftOut}"), received);
+        var parts = new LeftOutParts($"fault_report.{leftOut}", ItemAsItCame: Report(spoil));
+        Assert.Equal(new ReceivedItem(0, Report(leaveOut), null, parts), received);
     }
 
     /// <summary>Taking a row out moves the ones after it; the paths are those of the report as it came.</summary>
@@ -74,7 +75,7 @@ public sealed class FaultReportCheckTests
         Assert.Equal(
             "fault_report.rows[0].kind: missing; fault_report.rows[1].fault_id: missing or 0; "
             + "fault_report.rows[1].count: missing",
-            received.LeftOut);
+            received.LeftOut?.Reason);
     }
 
     /// <summary>A kind of 0 is one this version does not know, and a count of 0 is a count.</summary>
