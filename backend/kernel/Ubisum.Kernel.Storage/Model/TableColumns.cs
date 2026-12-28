@@ -4,7 +4,8 @@ namespace Ubisum.Kernel.Storage;
 /// A table's columns (Kernel spec 5.4; the author, 26.12). One line gives both the column in the database and the value
 /// the writer puts into it. The name is always explicit: one taken from the property would make a new, empty column
 /// after a rename in the IDE. The column's type follows the property's, by the Kernel's closed list
-/// (<see cref="ColumnTypes"/>); any other type is refused.
+/// (<see cref="ColumnTypes"/>); any other type is refused. Only <c>jsonb</c> has a method of its own,
+/// <see cref="JsonColumn"/>: its property is a <c>string</c>, as a <c>text</c> column's is.
 /// </summary>
 /// <typeparam name="TRow">The table's row.</typeparam>
 public sealed class TableColumns<TRow>
@@ -33,8 +34,24 @@ public sealed class TableColumns<TRow>
     public TableColumns<TRow> NullableColumn<TValue>(string name, Func<TRow, TValue?> value) =>
         Add(name, value, isKey: false, isNullable: true);
 
+    /// <summary>
+    /// A <c>NOT NULL</c> column of <c>jsonb</c>, which SQL can look into; the row holds the JSON's text. PostgreSQL keeps
+    /// what the JSON says, not its text: read back, its spaces and the order of its fields may differ. It refuses a text
+    /// that is not JSON, and the character U+0000 in a string.
+    /// </summary>
+    public TableColumns<TRow> JsonColumn(string name, Func<TRow, string> value) =>
+        Add(name, ColumnTypes.Json, value, isKey: false, isNullable: false);
+
     private TableColumns<TRow> Add<TValue>(
         string name,
+        Func<TRow, TValue?> value,
+        bool isKey,
+        bool isNullable) =>
+        Add(name, ColumnTypes.Of(name, typeof(TValue)), value, isKey, isNullable);
+
+    private TableColumns<TRow> Add<TValue>(
+        string name,
+        ColumnType type,
         Func<TRow, TValue?> value,
         bool isKey,
         bool isNullable)
@@ -42,7 +59,6 @@ public sealed class TableColumns<TRow>
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(value);
         ThrowIfDeclared(name);
-        var type = ColumnTypes.Of(name, typeof(TValue));
         _columns.Add(new TableColumn<TRow>(name, type, isKey, isNullable, row => value(row)));
         return this;
     }

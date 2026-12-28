@@ -22,6 +22,12 @@ internal static class ColumnTypes
         [typeof(long[])] = new("bigint[]", NpgsqlDbType.Array | NpgsqlDbType.Bigint),
     };
 
+    /// <summary>
+    /// Not in the list by a .NET type, for it is a <c>string</c> too: <see cref="TableColumns{TRow}.JsonColumn"/> asks
+    /// for it.
+    /// </summary>
+    public static ColumnType Json { get; } = new("jsonb", NpgsqlDbType.Jsonb);
+
     /// <summary>The type for <paramref name="type"/>; <c>int?</c> has <c>int</c>'s.</summary>
     /// <param name="column">The column's name, for the refusal.</param>
     /// <param name="type">The property's type.</param>
