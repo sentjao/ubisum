@@ -3,8 +3,8 @@ using Ubisum.Device.Protocol.V1;
 namespace Ubisum.Core.Host.Tests;
 
 /// <summary>
-/// A device's batch from the internal route to the database and back (HLD 4.6; plan row 1.24c): the relay, the grain, the
-/// runner and Device connectivity's table together.
+/// A device's batch from the internal route to the database and back (HLD 4.6; plan rows 1.24c, 1.24d): the relay, the
+/// grain, the runner and Device connectivity's tables together.
 /// </summary>
 public sealed class DeviceBatchTests(RunningCore core)
 {
@@ -69,6 +69,39 @@ public sealed class DeviceBatchTests(RunningCore core)
         var warning = Assert.Single(core.WarningsOf(device));
         Assert.Contains("the item 2, a Tamper,", warning, StringComparison.Ordinal);
     }
+
+    /// <summary>A resend comes under a new number, and may say less of a line than the first report did.</summary>
+    [Fact]
+    public async Task A_fault_reports_lines_are_kept_once_as_first_received()
+    {
+        var device = await core.NewDeviceAsync();
+        var timeout = new FaultRow
+        {
+            FaultId = 1,
+            Kind = FaultKind.OperationTimeout,
+            Operation = OperationKind.GnssFix,
+        };
+        var poorer = new FaultRow { FaultId = 1, Kind = FaultKind.OperationTimeout };
+        var later = new FaultRow { FaultId = 2, Kind = FaultKind.SafeMode, FaultsInRow = 3 };
+
+        var first = await core.SendAsync(DeviceBatches.Of(device, 1, Heartbeat(1), FaultReport(2, 7, timeout)));
+        var again = await core.SendAsync(DeviceBatches.Of(device, 2, FaultReport(3, 7, poorer, later)));
+        var otherRecord = await core.SendAsync(DeviceBatches.Of(device, 3, FaultReport(4, 8, poorer)));
+
+        Assert.All([first, again, otherRecord], answer => Assert.Equal(_done, answer));
+        Assert.Equal(["{1,4}"], await core.RangesOfAsync(device));
+        Assert.Equal(
+            [
+                FaultReport(2, 7, timeout).FaultReport,
+                FaultReport(3, 7, later).FaultReport,
+                FaultReport(4, 8, poorer).FaultReport,
+            ],
+            await core.FaultReportLinesOfAsync(device));
+        Assert.Empty(core.WarningsOf(device));
+    }
+
+    private static Item FaultReport(uint seq, uint recordId, params FaultRow[] rows) =>
+        new() { Seq = seq, FaultReport = new FaultReport { RecordId = recordId, Rows = { rows } } };
 
     private static Item Hello(uint seq) =>
         new() { Seq = seq, Hello = new Hello() };
