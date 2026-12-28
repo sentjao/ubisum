@@ -2,7 +2,13 @@ using Ubisum.Device.Protocol.V1;
 
 namespace Ubisum.DeviceConnectivity;
 
-/// <summary>What a batch is decided on: its items and the device's row, read in the runner's snapshot.</summary>
+/// <summary>What a batch is decided on: its items and the device's rows, read in the runner's snapshot.</summary>
 /// <param name="Batch">The batch, taken out of its signed message.</param>
-/// <param name="Ranges">The device's row; null before its first item.</param>
-public sealed record LoadedBatch(Batch Batch, DeviceRanges? Ranges);
+/// <param name="Ranges">The device's row of item numbers; null before its first item.</param>
+/// <param name="HeldFaultLines">
+/// The FAULT_REPORT lines already held of the fault records the batch speaks of; empty when it has no FAULT_REPORT.
+/// </param>
+public sealed record LoadedBatch(
+    Batch Batch,
+    DeviceRanges? Ranges,
+    IReadOnlyList<FaultLineKey> HeldFaultLines);

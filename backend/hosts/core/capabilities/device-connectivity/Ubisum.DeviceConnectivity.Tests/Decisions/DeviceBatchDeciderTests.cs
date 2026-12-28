@@ -43,9 +43,84 @@ public sealed class DeviceBatchDeciderTests
     public void An_empty_batch_of_a_new_device_inserts_no_row() =>
         Assert.Empty(Decide(held: null).RowChanges);
 
-    private Accepted<DeviceEvent> Decide(DeviceRanges? held, params uint[] seqs)
+    [Fact]
+    public void The_new_lines_of_a_fault_report_are_inserted_beside_the_items_number()
     {
-        var batch = new Batch { Items = { seqs.Select(seq => new Item { Seq = seq, Heartbeat = new StatusReport() }) } };
+        var decision = Decide(
+            new DeviceRanges(_device, [1, 5]),
+            [new FaultLineKey(7, 1)],
+            FaultReport(seq: 6, faultIds: [1, 2]));
+
+        Assert.Equal(2, decision.RowChanges.Count);
+        Assert.IsType<RowUpdate<DeviceRanges>>(decision.RowChanges[0]);
+        var line = Assert.Single(InsertedLines(decision));
+        Assert.Equal((_device, new FaultLineKey(7, 2)), (line.DeviceId, line.Key));
+        Assert.Equal(DateTimeOffset.UnixEpoch, line.ReceivedAt);
+    }
+
+    /// <summary>A resend comes under a new number, and that number is taken.</summary>
+    [Fact]
+    public void A_fault_report_with_only_held_lines_takes_its_number_and_no_line()
+    {
+        var decision = Decide(
+            new DeviceRanges(_device, [1, 5]),
+            [new FaultLineKey(7, 1)],
+            FaultReport(seq: 6, faultIds: [1]));
+
+        Assert.IsType<RowUpdate<DeviceRanges>>(Assert.Single(decision.RowChanges));
+    }
+
+    [Fact]
+    public void Of_two_items_with_one_number_only_the_first_is_taken()
+    {
+        var decision = Decide(
+            held: null,
+            heldFaultLines: [],
+            FaultReport(seq: 1, faultIds: [1]),
+            FaultReport(seq: 1, faultIds: [2]));
+
+        Assert.Equal(new FaultLineKey(7, 1), Assert.Single(InsertedLines(decision)).Key);
+    }
+
+    [Fact]
+    public void An_item_processed_before_adds_no_line()
+    {
+        var decision = Decide(
+            new DeviceRanges(_device, [1, 5]),
+            heldFaultLines: [],
+            FaultReport(seq: 5, faultIds: [1]));
+
+        Assert.Empty(decision.RowChanges);
+    }
+
+    private static Item FaultReport(uint seq, uint[] faultIds) =>
+        new()
+        {
+            Seq = seq,
+            FaultReport = new FaultReport
+            {
+                RecordId = 7,
+                Rows = { faultIds.Select(id => new FaultRow { FaultId = id }) },
+            },
+        };
+
+    private static IEnumerable<FaultReportLine> InsertedLines(Accepted<DeviceEvent> decision) =>
+        decision.RowChanges
+            .OfType<RowInsert<FaultReportLine>>()
+            .Select(insert => insert.Row);
+
+    private Accepted<DeviceEvent> Decide(DeviceRanges? held, params uint[] seqs) =>
+        Decide(
+            held,
+            heldFaultLines: [],
+            seqs.Select(seq => new Item { Seq = seq, Heartbeat = new StatusReport() }).ToArray());
+
+    private Accepted<DeviceEvent> Decide(
+        DeviceRanges? held,
+        FaultLineKey[] heldFaultLines,
+        params Item[] items)
+    {
+        var batch = new Batch { Items = { items } };
         var id = Ids.DeviceBatch(_device, 1);
         var input = new Message<string>(id, id, id, DateTimeOffset.UnixEpoch, new Actor.Device(_device), "the batch");
         var context = new DecisionContext<LoadedBatch>(
@@ -53,7 +128,7 @@ public sealed class DeviceBatchDeciderTests
             _device,
             InputKind.Fact,
             Guid.NewGuid,
-            new LoadedBatch(batch, held));
+            new LoadedBatch(batch, held, heldFaultLines));
 
         var decision = _decider.Decide(_decider.Initial, input, context);
 

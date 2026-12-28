@@ -20,7 +20,9 @@ public sealed class ItemTypesTests
         var handled = types.Where(ItemTypes.IsHandled);
 
         Assert.Equal(12, types.Count);
-        Assert.Equal([Item.BodyOneofCase.Heartbeat, Item.BodyOneofCase.Hello], handled.Order());
+        Assert.Equal(
+            [Item.BodyOneofCase.Heartbeat, Item.BodyOneofCase.Hello, Item.BodyOneofCase.FaultReport],
+            handled.Order());
     }
 
     [Fact]
