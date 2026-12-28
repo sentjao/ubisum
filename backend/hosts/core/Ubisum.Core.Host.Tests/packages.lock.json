@@ -1272,6 +1272,7 @@
       "ubisum.deviceconnectivity.infrastructure": {
         "type": "Project",
         "dependencies": {
+          "FluentValidation": "[12.2.0, )",
           "Microsoft.Orleans.Sdk": "[10.4.2, )",
           "System.Security.Cryptography.Cose": "[10.0.16, )",
           "Ubisum.DeviceConnectivity": "[1.0.0, )",
@@ -1280,6 +1281,12 @@
           "Ubisum.Kernel.Runners": "[0.5.1, )",
           "Ubisum.Kernel.Storage": "[0.10.1, )"
         }
+      },
+      "FluentValidation": {
+        "type": "CentralTransitive",
+        "requested": "[12.2.0, )",
+        "resolved": "12.2.0",
+        "contentHash": "DR3lFbdnKucaaj1/8zMNOACMz/64igzox1yVZSFVsLxYB5mxAB+wFP1WZ8fjwrZnbU1KA1DoMzHKYKxUfuZ4wQ=="
       },
       "Google.Protobuf": {
         "type": "CentralTransitive",

@@ -20,6 +20,14 @@ public sealed class DeviceConnectivity : GrainCapability<IDeviceConnectivityStor
             .KeyColumn("fault_id", row => row.FaultId)
             .Column("received_at", row => row.ReceivedAt)
             .JsonColumn("content", row => row.Content));
+        map.Table<QuarantinedItem>("quarantined_items", table => table
+            .KeyColumn("device_id", row => row.DeviceId)
+            .KeyColumn("message_id", row => row.MessageId)
+            .KeyColumn("item_index", row => row.ItemIndex)
+            .NullableColumn("seq", row => row.Seq)
+            .Column("received_at", row => row.ReceivedAt)
+            .Column("reason", row => row.Reason)
+            .Column("content", row => row.Content));
     }
 
     protected override void MapRelays(RelayMap relays) =>

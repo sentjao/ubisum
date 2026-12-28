@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Device connectivity's unit tests: no database, no Orleans. xUnit.net v3 on Microsoft Testing Platform: the tests
-       are an executable, run with dotnet run -project Ubisum.DeviceConnectivity.Tests. -->
+  <!-- Device connectivity's unit tests, of its domain and of its infrastructure's pure classes: no database, no silo.
+       xUnit.net v3 on Microsoft Testing Platform: the tests are an executable, run with
+       dotnet run -project Ubisum.DeviceConnectivity.Tests. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
@@ -17,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Ubisum.DeviceConnectivity\Ubisum.DeviceConnectivity.csproj" />
+    <ProjectReference Include="..\Ubisum.DeviceConnectivity.Infrastructure\Ubisum.DeviceConnectivity.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>
