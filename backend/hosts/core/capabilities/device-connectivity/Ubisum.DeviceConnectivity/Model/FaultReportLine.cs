@@ -23,7 +23,7 @@ public sealed record FaultReportLine(
     DateTimeOffset ReceivedAt,
     byte[] Content)
 {
-    /// <summary>What a received line is compared with the held ones by; without the device, for a batch has one.</summary>
+    /// <summary>What a received line is compared with the held ones by. No device in it: a batch has only one.</summary>
     public FaultLineKey Key => new(RecordId, FaultId);
 }
 
