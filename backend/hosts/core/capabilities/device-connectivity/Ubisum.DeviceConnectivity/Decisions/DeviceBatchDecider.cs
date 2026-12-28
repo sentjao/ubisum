@@ -56,7 +56,10 @@ public sealed class DeviceBatchDecider : IRowsDecider<DeviceState, LoadedBatch, 
     {
         var received = newItems
             .Where(item => item.BodyCase == Item.BodyOneofCase.FaultReport)
-            .SelectMany(item => FaultReportLines.Split(context.StreamId, context.ReceivedAt, item.FaultReport));
+            .SelectMany(item => FaultReportLines.FromReport(
+                context.StreamId,
+                context.ReceivedAt,
+                item.FaultReport));
         return FaultReportLines.FindNew(context.Rows.HeldFaultLines, received);
     }
 }

@@ -7,10 +7,13 @@ namespace Ubisum.DeviceConnectivity;
 public static class FaultReportLines
 {
     /// <summary>
-    /// The report taken apart. A line is a row of the report, and so is each of its two sets, the accumulators and the
-    /// degraded services, for each has a <c>fault_id</c> of its own.
+    /// The lines of a device's report. A line is a row of the report, and so is each of its two sets, the accumulators
+    /// and the degraded services, for each has a <c>fault_id</c> of its own.
     /// </summary>
-    public static IReadOnlyList<FaultReportLine> Split(Guid deviceId, DateTimeOffset receivedAt, FaultReport report)
+    public static IReadOnlyList<FaultReportLine> FromReport(
+        Guid deviceId,
+        DateTimeOffset receivedAt,
+        FaultReport report)
     {
         var lines = report.Rows
             .Select(row => CreateLine(

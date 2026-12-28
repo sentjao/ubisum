@@ -19,7 +19,7 @@ public sealed class FaultReportLinesTests
             Degraded = new DegradedServices { FaultId = 3 },
         };
 
-        var lines = Split(report);
+        var lines = FromReport(report);
 
         Assert.Equal([1, 4, 2, 3], lines.Select(line => line.FaultId));
         Assert.All(lines, line => Assert.Equal(_device, line.DeviceId));
@@ -34,7 +34,7 @@ public sealed class FaultReportLinesTests
         var degraded = new DegradedServices { FaultId = 3, OtherDegrading = true };
         var accumulators = new FaultAccumulators { FaultId = 2, OverflowCount = 5 };
 
-        var lines = Split(Report(report =>
+        var lines = FromReport(Report(report =>
         {
             report.Rows.Add(hang);
             report.Accumulators = accumulators;
@@ -52,15 +52,15 @@ public sealed class FaultReportLinesTests
 
     [Fact]
     public void A_report_without_rows_and_sets_has_no_lines() =>
-        Assert.Empty(Split(Report(_ => { })));
+        Assert.Empty(FromReport(Report(_ => { })));
 
     [Fact]
-    public void Splitting_does_not_change_the_report()
+    public void Taking_the_lines_does_not_change_the_report()
     {
         var report = Report(report => report.Rows.Add(new FaultRow { FaultId = 1 }));
         var before = report.Clone();
 
-        Split(report);
+        FromReport(report);
 
         Assert.Equal(before, report);
     }
@@ -68,7 +68,7 @@ public sealed class FaultReportLinesTests
     [Fact]
     public void A_line_is_new_when_its_record_and_number_are_not_held()
     {
-        var received = Split(Rows(recordId: 7, 1, 2)).Concat(Split(Rows(recordId: 8, 1)));
+        var received = FromReport(Rows(recordId: 7, 1, 2)).Concat(FromReport(Rows(recordId: 8, 1)));
 
         var found = FaultReportLines.FindNew([new FaultLineKey(7, 1)], received);
 
@@ -78,14 +78,14 @@ public sealed class FaultReportLinesTests
     [Fact]
     public void Of_two_received_lines_with_one_key_the_first_stays()
     {
-        var first = Split(Rows(recordId: 7, 1)).Single();
+        var first = FromReport(Rows(recordId: 7, 1)).Single();
         var second = first with { Content = [] };
 
         Assert.Same(first, Assert.Single(FaultReportLines.FindNew([], [first, second])));
     }
 
-    private static IReadOnlyList<FaultReportLine> Split(FaultReport report) =>
-        FaultReportLines.Split(_device, _receivedAt, report);
+    private static IReadOnlyList<FaultReportLine> FromReport(FaultReport report) =>
+        FaultReportLines.FromReport(_device, _receivedAt, report);
 
     private static FaultReport Rows(uint recordId, params uint[] faultIds) =>
         new() { RecordId = recordId, Rows = { faultIds.Select(id => new FaultRow { FaultId = id }) } };
