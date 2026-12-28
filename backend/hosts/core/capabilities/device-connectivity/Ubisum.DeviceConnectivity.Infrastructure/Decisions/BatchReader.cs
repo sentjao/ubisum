@@ -10,6 +10,8 @@ namespace Ubisum.DeviceConnectivity.Infrastructure;
 /// </summary>
 internal sealed class BatchReader
 {
+    private readonly FaultReportCheck _faultReportCheck = new();
+
     private readonly ItemValidator _itemValidator = new();
 
     private readonly ProtoSizeValidator _sizeValidator = new(Item.Descriptor);
@@ -32,7 +34,10 @@ internal sealed class BatchReader
             return new ReceivedItem(index, item, $"unreadable: {failure.Message}");
         }
 
-        return new ReceivedItem(index, item, FindQuarantineReason(item));
+        var reason = FindQuarantineReason(item);
+        return reason is null && item.BodyCase == Item.BodyOneofCase.FaultReport
+            ? _faultReportCheck.CheckReport(index, item)
+            : new ReceivedItem(index, item, reason);
     }
 
     private string? FindQuarantineReason(Item item)

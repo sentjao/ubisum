@@ -77,7 +77,7 @@ public sealed class DeviceBatchTests(RunningCore core)
     public async Task Bad_items_are_quarantined_and_the_rest_of_the_batch_processed()
     {
         var device = await core.NewDeviceAsync();
-        var row = new FaultRow { FaultId = 1, Kind = FaultKind.SafeMode, FaultsInRow = 3 };
+        var row = new FaultRow { FaultId = 1, Kind = FaultKind.SafeMode, Count = 1, FaultsInRow = 3 };
         var withoutNumber = new Item { FaultReport = new FaultReport { FwVersion = "1.0\0" } };
         var outsideIncident = new Item { Seq = 3, IncidentId = 2, Heartbeat = new StatusReport() };
         outsideIncident.Heartbeat.State = MachineState.Guard;
@@ -110,10 +110,11 @@ public sealed class DeviceBatchTests(RunningCore core)
         {
             FaultId = 1,
             Kind = FaultKind.OperationTimeout,
+            Count = 1,
             Operation = OperationKind.GnssFix,
         };
-        var poorer = new FaultRow { FaultId = 1, Kind = FaultKind.OperationTimeout };
-        var later = new FaultRow { FaultId = 2, Kind = FaultKind.SafeMode, FaultsInRow = 3 };
+        var poorer = new FaultRow { FaultId = 1, Kind = FaultKind.OperationTimeout, Count = 1 };
+        var later = new FaultRow { FaultId = 2, Kind = FaultKind.SafeMode, Count = 1, FaultsInRow = 3 };
 
         var first = await core.SendAsync(DeviceBatches.Of(device, 1, Heartbeat(1), FaultReport(2, 7, timeout)));
         var again = await core.SendAsync(DeviceBatches.Of(device, 2, FaultReport(3, 7, poorer, later)));
@@ -129,6 +130,27 @@ public sealed class DeviceBatchTests(RunningCore core)
             ],
             await core.FaultReportLinesOfAsync(device));
         Assert.Empty(core.WarningsOf(device));
+    }
+
+    /// <summary>Its good lines are stored, and <c>jsonb</c> does not meet the character it refuses.</summary>
+    [Fact]
+    public async Task A_fault_reports_bad_parts_are_left_out_alone()
+    {
+        var device = await core.NewDeviceAsync();
+        var good = new FaultRow { FaultId = 1, Kind = FaultKind.SafeMode, Count = 1, FaultsInRow = 3 };
+        var withoutNumber = new FaultRow { Kind = FaultKind.SafeMode, Count = 1 };
+        var item = FaultReport(2, 7, withoutNumber, good);
+        item.FaultReport.FwVersion = "1.0\0";
+
+        var answer = await core.SendAsync(DeviceBatches.Of(device, 1, item));
+
+        Assert.Equal(_done, answer);
+        Assert.Equal([FaultReport(2, 7, good).FaultReport], await core.FaultReportLinesOfAsync(device));
+        Assert.Empty(await core.QuarantineOfAsync(device));
+        Assert.Contains(
+            "(fault_report.rows[0].fault_id: missing or 0; fault_report.fw_version: with the character U+0000)",
+            Assert.Single(core.WarningsOf(device)),
+            StringComparison.Ordinal);
     }
 
     private static Item FaultReport(uint seq, uint recordId, params FaultRow[] rows) =>
