@@ -13,15 +13,16 @@ namespace Ubisum.DeviceConnectivity;
 /// <param name="FaultId">The line's number in that record, never given twice.</param>
 /// <param name="ReceivedAt">When its batch came to the Gateway; the line is kept for 12 months (HLD 9.10).</param>
 /// <param name="Content">
-/// The line itself, in protobuf: a <c>FaultReport</c> message with this line only, and all the report says of itself:
-/// the state the device was in, its firmware version, the breadcrumb.
+/// The line itself, in JSON: a <c>FaultReport</c> message with this line only, and all the report says of itself: the
+/// state the device was in, its firmware version, the breadcrumb. A value the protocol does not name yet, as a new kind
+/// of fault, is there by its number; a field it does not have is not there.
 /// </param>
 public sealed record FaultReportLine(
     Guid DeviceId,
     long RecordId,
     long FaultId,
     DateTimeOffset ReceivedAt,
-    byte[] Content)
+    string Content)
 {
     /// <summary>What a received line is compared with the held ones by. No device in it: a batch has only one.</summary>
     public FaultLineKey Key => new(RecordId, FaultId);

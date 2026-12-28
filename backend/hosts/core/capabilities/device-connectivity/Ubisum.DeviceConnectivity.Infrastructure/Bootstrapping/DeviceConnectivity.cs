@@ -19,7 +19,7 @@ public sealed class DeviceConnectivity : GrainCapability<IDeviceConnectivityStor
             .KeyColumn("record_id", row => row.RecordId)
             .KeyColumn("fault_id", row => row.FaultId)
             .Column("received_at", row => row.ReceivedAt)
-            .Column("content", row => row.Content));
+            .JsonColumn("content", row => row.Content));
     }
 
     protected override void MapRelays(RelayMap relays) =>

@@ -1278,7 +1278,7 @@
           "Ubisum.DeviceConnectivity.Contracts": "[1.0.0, )",
           "Ubisum.Kernel.Relays": "[0.1.7, )",
           "Ubisum.Kernel.Runners": "[0.5.1, )",
-          "Ubisum.Kernel.Storage": "[0.9.2, )"
+          "Ubisum.Kernel.Storage": "[0.10.1, )"
         }
       },
       "Google.Protobuf": {
@@ -1524,9 +1524,9 @@
       },
       "Ubisum.Kernel.Storage": {
         "type": "CentralTransitive",
-        "requested": "[0.9.2, )",
-        "resolved": "0.9.2",
-        "contentHash": "68xZsiYEbsibj0qYI9AFTL7TQ4vqKphsroaq6q4goV48hcx32YcarSj0hLyVJGVasQBZGKAmaof4ssaonPKVJQ==",
+        "requested": "[0.10.1, )",
+        "resolved": "0.10.1",
+        "contentHash": "l4lyzTEDPzBc7/qGYZVBes62aSiovHaCiA69bts+MwDDKali1oqNqrcjQBlCHUirT3KluEe01oUTguPRfQw2pA==",
         "dependencies": {
           "Azure.Identity": "1.21.0",
           "Dapper": "2.1.100",

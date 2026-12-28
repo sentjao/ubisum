@@ -47,7 +47,37 @@ public sealed class FaultReportLinesTests
                 Report(report => report.Accumulators = accumulators),
                 Report(report => report.Degraded = degraded),
             ],
-            lines.Select(line => FaultReport.Parser.ParseFrom(line.Content)));
+            lines.Select(line => FaultReport.Parser.ParseJson(line.Content)));
+    }
+
+    /// <summary>The names are the protocol's, for they are what a query in SQL looks for.</summary>
+    [Fact]
+    public void A_line_is_a_JSON_with_the_protocols_names()
+    {
+        var row = new FaultRow
+        {
+            FaultId = 17,
+            Kind = FaultKind.OperationTimeout,
+            Count = 4,
+            Operation = OperationKind.GnssFix,
+        };
+
+        var line = Assert.Single(FromReport(new FaultReport { RecordId = 3, Rows = { row }, FwVersion = "0.1.0" }));
+
+        Assert.Equal(
+            """{ "recordId": 3, "rows": [ { "faultId": 17, "kind": "FAULT_KIND_OPERATION_TIMEOUT","""
+            + """ "count": 4, "operation": "OPERATION_KIND_GNSS_FIX" } ], "fwVersion": "0.1.0" }""",
+            line.Content);
+    }
+
+    [Fact]
+    public void A_kind_the_protocol_does_not_name_yet_is_kept_by_its_number()
+    {
+        var row = new FaultRow { FaultId = 1, Kind = (FaultKind)99 };
+
+        var line = Assert.Single(FromReport(new FaultReport { RecordId = 7, Rows = { row } }));
+
+        Assert.Contains("\"kind\": 99", line.Content, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -79,7 +109,7 @@ public sealed class FaultReportLinesTests
     public void Of_two_received_lines_with_one_key_the_first_stays()
     {
         var first = FromReport(Rows(recordId: 7, 1)).Single();
-        var second = first with { Content = [] };
+        var second = first with { Content = "{}" };
 
         Assert.Same(first, Assert.Single(FaultReportLines.FindNew([], [first, second])));
     }
