@@ -83,7 +83,12 @@ public static class FaultReportLines
         }
     }
 
-    /// <param name="addLine">Puts the one line into a copy of the report that has none.</param>
+    /// <summary>One line, its content a copy of the report without the other lines.</summary>
+    /// <param name="deviceId">The device.</param>
+    /// <param name="receivedAt">When the batch came to the Gateway.</param>
+    /// <param name="report">The report the line is from.</param>
+    /// <param name="faultId">The line's number in the device's fault record.</param>
+    /// <param name="addLine">Puts the line into the copy, which has none yet.</param>
     private static FaultReportLine CreateLine(
         Guid deviceId,
         DateTimeOffset receivedAt,
