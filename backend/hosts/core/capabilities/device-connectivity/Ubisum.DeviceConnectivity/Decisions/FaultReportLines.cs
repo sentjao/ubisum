@@ -15,35 +15,10 @@ public static class FaultReportLines
         DateTimeOffset receivedAt,
         FaultReport report)
     {
-        var lines = report.Rows
-            .Select(row => CreateLine(
-                deviceId,
-                receivedAt,
-                report,
-                row.FaultId,
-                content => content.Rows.Add(row)))
-            .ToList();
-
-        if (report.Accumulators is { } accumulators)
-        {
-            lines.Add(CreateLine(
-                deviceId,
-                receivedAt,
-                report,
-                accumulators.FaultId,
-                content => content.Accumulators = accumulators));
-        }
-
-        if (report.Degraded is { } degraded)
-        {
-            lines.Add(CreateLine(
-                deviceId,
-                receivedAt,
-                report,
-                degraded.FaultId,
-                content => content.Degraded = degraded));
-        }
-
+        var lines = new List<FaultReportLine>();
+        AddRowLines(lines, deviceId, receivedAt, report);
+        AddAccumulatorsLine(lines, deviceId, receivedAt, report);
+        AddDegradedLine(lines, deviceId, receivedAt, report);
         return lines;
     }
 
@@ -56,6 +31,57 @@ public static class FaultReportLines
         received
             .ExceptBy(held, line => line.Key)
             .ToList();
+
+    private static void AddRowLines(
+        List<FaultReportLine> lines,
+        Guid deviceId,
+        DateTimeOffset receivedAt,
+        FaultReport report)
+    {
+        foreach (var row in report.Rows)
+        {
+            lines.Add(CreateLine(
+                deviceId,
+                receivedAt,
+                report,
+                row.FaultId,
+                content => content.Rows.Add(row)));
+        }
+    }
+
+    private static void AddAccumulatorsLine(
+        List<FaultReportLine> lines,
+        Guid deviceId,
+        DateTimeOffset receivedAt,
+        FaultReport report)
+    {
+        if (report.Accumulators is { } accumulators)
+        {
+            lines.Add(CreateLine(
+                deviceId,
+                receivedAt,
+                report,
+                accumulators.FaultId,
+                content => content.Accumulators = accumulators));
+        }
+    }
+
+    private static void AddDegradedLine(
+        List<FaultReportLine> lines,
+        Guid deviceId,
+        DateTimeOffset receivedAt,
+        FaultReport report)
+    {
+        if (report.Degraded is { } degraded)
+        {
+            lines.Add(CreateLine(
+                deviceId,
+                receivedAt,
+                report,
+                degraded.FaultId,
+                content => content.Degraded = degraded));
+        }
+    }
 
     /// <param name="addLine">Puts the one line into a copy of the report that has none.</param>
     private static FaultReportLine CreateLine(
