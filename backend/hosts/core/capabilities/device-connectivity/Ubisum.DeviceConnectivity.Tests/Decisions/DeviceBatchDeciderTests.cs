@@ -93,6 +93,80 @@ public sealed class DeviceBatchDeciderTests
         Assert.Empty(decision.RowChanges);
     }
 
+    [Fact]
+    public void A_bad_item_is_quarantined_beside_the_good_ones()
+    {
+        var bad = new ReceivedItem(
+            Index: 1,
+            new Item
+            {
+                Seq = 7,
+                Position = new Location { Gnss = new GnssFix { LatitudeE7 = 320_853_000, AccuracyM = 12 } },
+            },
+            "incident_id: missing in an incident");
+
+        var decision = DecideReceived(new DeviceRanges(_device, [1, 5]), Good(0, FaultReport(seq: 6, faultIds: [1])), bad);
+
+        Assert.Equal(3, decision.RowChanges.Count);
+        var numbers = Assert.IsType<RowUpdate<DeviceRanges>>(decision.RowChanges[0]);
+        Assert.Equal([1, 7], numbers.Changed.Ranges);
+        Assert.Single(InsertedLines(decision));
+        Assert.Equal(
+            new QuarantinedItem(
+                _device,
+                Ids.DeviceBatch(_device, 1).Value,
+                ItemIndex: 1,
+                Seq: 7,
+                DateTimeOffset.UnixEpoch,
+                "incident_id: missing in an incident",
+                """{"seq":7,"position":{"gnss":{"latitudeE7":"****","accuracyM":12}}}"""),
+            Assert.Single(QuarantinedItems(decision)));
+    }
+
+    /// <summary>What a bad report says is not trusted, its lines neither.</summary>
+    [Fact]
+    public void A_bad_fault_report_adds_no_line()
+    {
+        var bad = new ReceivedItem(0, FaultReport(seq: 6, faultIds: [1]), "bad");
+
+        Assert.Empty(InsertedLines(DecideReceived(held: null, bad)));
+    }
+
+    [Fact]
+    public void A_bad_item_processed_before_is_not_quarantined_again()
+    {
+        var bad = new ReceivedItem(0, new Item { Seq = 5 }, "bad");
+
+        Assert.Empty(DecideReceived(new DeviceRanges(_device, [1, 5]), bad).RowChanges);
+    }
+
+    /// <summary>Several such items in one batch are all kept, and none takes a number.</summary>
+    [Fact]
+    public void Items_without_a_number_are_quarantined_and_take_none()
+    {
+        var decision = DecideReceived(
+            held: null,
+            new ReceivedItem(0, new Item(), "bad"),
+            new ReceivedItem(1, new Item { Seq = 0 }, "bad"));
+
+        Assert.Equal(2, decision.RowChanges.Count);
+        Assert.Equal([0, 1], QuarantinedItems(decision).Select(row => row.ItemIndex));
+        Assert.All(QuarantinedItems(decision), row => Assert.Null(row.Seq));
+    }
+
+    /// <summary>The row's content is text: <c>jsonb</c> would refuse this character, and the batch with it.</summary>
+    [Fact]
+    public void The_character_0_is_escaped_in_the_quarantine()
+    {
+        var report = new FaultReport { FwVersion = "1.0\0" };
+        var bad = new ReceivedItem(0, new Item { Seq = 1, FaultReport = report }, "bad");
+
+        var row = Assert.Single(QuarantinedItems(DecideReceived(held: null, bad)));
+
+        Assert.DoesNotContain('\0', row.Content);
+        Assert.Contains("""1.0\u0000""", row.Content, StringComparison.Ordinal);
+    }
+
     private static Item FaultReport(uint seq, uint[] faultIds) =>
         new()
         {
@@ -109,6 +183,14 @@ public sealed class DeviceBatchDeciderTests
             .OfType<RowInsert<FaultReportLine>>()
             .Select(insert => insert.Row);
 
+    private static IEnumerable<QuarantinedItem> QuarantinedItems(Accepted<DeviceEvent> decision) =>
+        decision.RowChanges
+            .OfType<RowInsert<QuarantinedItem>>()
+            .Select(insert => insert.Row);
+
+    private static ReceivedItem Good(int index, Item item) =>
+        new(index, item, QuarantineReason: null);
+
     private Accepted<DeviceEvent> Decide(DeviceRanges? held, params uint[] seqs) =>
         Decide(
             held,
@@ -118,9 +200,14 @@ public sealed class DeviceBatchDeciderTests
     private Accepted<DeviceEvent> Decide(
         DeviceRanges? held,
         FaultLineKey[] heldFaultLines,
-        params Item[] items)
+        params Item[] items) =>
+        Decide(new LoadedBatch(items.Select((item, index) => Good(index, item)).ToList(), held, heldFaultLines));
+
+    private Accepted<DeviceEvent> DecideReceived(DeviceRanges? held, params ReceivedItem[] items) =>
+        Decide(new LoadedBatch(items, held, HeldFaultLines: []));
+
+    private Accepted<DeviceEvent> Decide(LoadedBatch loaded)
     {
-        var batch = new Batch { Items = { items } };
         var id = Ids.DeviceBatch(_device, 1);
         var input = new Message<string>(id, id, id, DateTimeOffset.UnixEpoch, new Actor.Device(_device), "the batch");
         var context = new DecisionContext<LoadedBatch>(
@@ -128,7 +215,7 @@ public sealed class DeviceBatchDeciderTests
             _device,
             InputKind.Fact,
             Guid.NewGuid,
-            new LoadedBatch(batch, held, heldFaultLines));
+            loaded);
 
         var decision = _decider.Decide(_decider.Initial, input, context);
 

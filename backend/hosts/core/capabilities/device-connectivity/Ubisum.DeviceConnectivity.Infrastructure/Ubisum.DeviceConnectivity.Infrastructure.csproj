@@ -6,6 +6,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="FluentValidation" />
     <PackageReference Include="Microsoft.Orleans.Sdk" />
     <PackageReference Include="System.Security.Cryptography.Cose" />
     <PackageReference Include="Ubisum.Kernel.Relays" />
@@ -16,6 +17,10 @@
   <ItemGroup>
     <ProjectReference Include="..\Ubisum.DeviceConnectivity\Ubisum.DeviceConnectivity.csproj" />
     <ProjectReference Include="..\..\..\..\..\contracts\device-connectivity\Ubisum.DeviceConnectivity.Contracts\Ubisum.DeviceConnectivity.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ubisum.DeviceConnectivity.Tests" />
   </ItemGroup>
 
 </Project>

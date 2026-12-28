@@ -3,7 +3,7 @@ using Ubisum.Device.Protocol.V1;
 namespace Ubisum.Core.Host.Tests;
 
 /// <summary>
-/// A device's batch from the internal route to the database and back (HLD 4.6; plan rows 1.24c, 1.24d): the relay, the
+/// A device's batch from the internal route to the database and back (HLD 4.6; plan row 1.24): the relay, the
 /// grain, the runner and Device connectivity's tables together.
 /// </summary>
 public sealed class DeviceBatchTests(RunningCore core)
@@ -60,7 +60,7 @@ public sealed class DeviceBatchTests(RunningCore core)
     public async Task An_item_this_version_does_not_handle_is_taken_with_a_warning()
     {
         var device = await core.NewDeviceAsync();
-        var tamper = new Item { Seq = 2, Tamper = new Tamper() };
+        var tamper = new Item { Seq = 2, IncidentId = 1, Tamper = new Tamper() };
 
         var answer = await core.SendAsync(DeviceBatches.Of(device, 1, Heartbeat(1), tamper));
 
@@ -68,6 +68,37 @@ public sealed class DeviceBatchTests(RunningCore core)
         Assert.Equal(["{1,2}"], await core.RangesOfAsync(device));
         var warning = Assert.Single(core.WarningsOf(device));
         Assert.Contains("the item 2, a Tamper,", warning, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The good items are processed and the batch is acknowledged, so the device does not send the bad ones without end.
+    /// </summary>
+    [Fact]
+    public async Task Bad_items_are_quarantined_and_the_rest_of_the_batch_processed()
+    {
+        var device = await core.NewDeviceAsync();
+        var row = new FaultRow { FaultId = 1, Kind = FaultKind.SafeMode, FaultsInRow = 3 };
+        var withoutNumber = new Item { FaultReport = new FaultReport { FwVersion = "1.0\0" } };
+        var outsideIncident = new Item { Seq = 3, IncidentId = 2, Heartbeat = new StatusReport() };
+        outsideIncident.Heartbeat.State = MachineState.Guard;
+
+        var first = await core.SendAsync(
+            DeviceBatches.Of(device, 1, withoutNumber, FaultReport(2, 7, row), outsideIncident));
+        var again = await core.SendAsync(DeviceBatches.Of(device, 2, outsideIncident, Heartbeat(4)));
+
+        Assert.All([first, again], answer => Assert.Equal(_done, answer));
+        Assert.Equal(["{2,4}"], await core.RangesOfAsync(device));
+        Assert.Single(await core.FaultReportLinesOfAsync(device));
+        Assert.Equal(
+            [
+                """0 | seq: missing or 0 | {"faultReport":{"fwVersion":"1.0\u0000"}}""",
+                """2 | 3 | incident_id: set outside an incident | """
+                + """{"seq":3,"incidentId":2,"heartbeat":{"state":"MACHINE_STATE_GUARD"}}""",
+            ],
+            await core.QuarantineOfAsync(device));
+        Assert.Contains(
+            core.WarningsOf(device),
+            warning => warning.Contains("(incident_id: set outside an incident)", StringComparison.Ordinal));
     }
 
     /// <summary>A resend comes under a new number, and may say less of a line than the first report did.</summary>

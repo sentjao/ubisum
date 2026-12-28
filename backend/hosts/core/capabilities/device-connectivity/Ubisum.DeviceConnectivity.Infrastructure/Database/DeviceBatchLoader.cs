@@ -7,33 +7,35 @@ using Ubisum.Kernel.Storage;
 namespace Ubisum.DeviceConnectivity.Infrastructure;
 
 /// <summary>
-/// What a batch is decided on (Kernel spec 4.1, 4.10): the runner calls it in its snapshot, on every attempt. It opens
-/// the batch too, for the held FAULT_REPORT lines are found by the batch's items.
+/// What a batch is decided on (Kernel spec 4.1, 4.10): the runner calls it in its snapshot, on every attempt. It reads
+/// the batch's items too, for the held FAULT_REPORT lines are found by them.
 /// </summary>
-internal sealed class DeviceBatchLoader : IRowsLoader<DeviceBatch, LoadedBatch>
+internal sealed class DeviceBatchLoader(BatchReader batchReader) : IRowsLoader<DeviceBatch, LoadedBatch>
 {
     public async Task<LoadedBatch> LoadAsync(
         ISnapshotReader reader,
         Message<DeviceBatch> input,
         CancellationToken cancellationToken)
     {
-        var batch = SignedBatch.Open(input.Body.SignedBatch!);
+        var items = batchReader.ReadItems(input.Body.SignedBatch!);
         var rows = await reader.ReadAsync<DeviceRanges>(
             "select device_id, ranges from processed_ranges where device_id = @deviceId",
             new { deviceId = input.Body.DeviceId },
             cancellationToken);
-        var heldFaultLines = await ReadHeldFaultLinesAsync(reader, input.Body.DeviceId, batch, cancellationToken);
-        return new LoadedBatch(batch, rows.SingleOrDefault(), heldFaultLines);
+        var heldFaultLines = await ReadHeldFaultLinesAsync(reader, input.Body.DeviceId, items, cancellationToken);
+        return new LoadedBatch(items, rows.SingleOrDefault(), heldFaultLines);
     }
 
     /// <summary>All the held lines of the batch's fault records; most batches have none, and then nothing is read.</summary>
     private static async Task<IReadOnlyList<FaultLineKey>> ReadHeldFaultLinesAsync(
         ISnapshotReader reader,
         Guid? deviceId,
-        Batch batch,
+        IReadOnlyList<ReceivedItem> items,
         CancellationToken cancellationToken)
     {
-        var recordIds = batch.Items
+        var recordIds = items
+            .Where(received => received.QuarantineReason is null)
+            .Select(received => received.Item)
             .Where(item => item.BodyCase == Item.BodyOneofCase.FaultReport)
             .Select(item => (long)item.FaultReport.RecordId)
             .Distinct()

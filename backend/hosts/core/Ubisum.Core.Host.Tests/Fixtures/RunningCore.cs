@@ -87,6 +87,15 @@ public sealed class RunningCore : IAsyncLifetime
             .ToList();
     }
 
+    /// <summary>
+    /// The device's quarantined items by their place in the batch: the place, the number if there is one, the reason and
+    /// the content.
+    /// </summary>
+    public Task<List<string>> QuarantineOfAsync(Guid device) =>
+        Database.ColumnAsync(
+            "select concat_ws(' | ', item_index, seq, reason, content) from quarantined_items "
+            + $"where device_id = '{device}' order by received_at, item_index");
+
     /// <summary>The Core's warnings that name the device.</summary>
     public IReadOnlyList<string> WarningsOf(Guid device) =>
         _warnings.Of(device);

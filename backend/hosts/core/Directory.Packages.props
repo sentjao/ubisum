@@ -30,6 +30,8 @@
     <PackageVersion Include="System.Security.Cryptography.Cose" Version="10.0.16" />
     <PackageVersion Include="Ubisum.Kernel.Protobuf" Version="0.2.1" />
     <PackageVersion Include="Google.Protobuf" Version="3.37.1" />
+    <!-- The rules of a device's item (HLD 14.2 rule 8). -->
+    <PackageVersion Include="FluentValidation" Version="12.2.0" />
     <!-- The stack's Npgsql, the version Marten and Weasel are built on (Kernel spec 1.7), to 11 together with them (YouTrack
          BE-13): a package that asks for a higher one fails the restore (NU1109). -->
     <PackageVersion Include="Npgsql" Version="9.0.4" />

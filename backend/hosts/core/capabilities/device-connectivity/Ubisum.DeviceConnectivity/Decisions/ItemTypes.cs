@@ -12,7 +12,7 @@ public static class ItemTypes
     /// <summary>
     /// Every type is named, so that one added to the protocol fails the unit test until it is decided here.
     /// </summary>
-    /// <param name="type">The item's type; <c>None</c> when it has no body, or one of a type we do not know.</param>
+    /// <param name="type">The item's type; <c>None</c> when it has no body, or one of a type we do not know: a bad item.</param>
     public static bool IsHandled(Item.BodyOneofCase type) =>
         type switch
         {
