@@ -155,8 +155,35 @@ public sealed class BatchReaderTests
         var received = Assert.Single(Read(new Item { Seq = 10, FaultReport = report }));
 
         Assert.Null(received.QuarantineReason);
-        Assert.StartsWith("fault_report.rows[0].fault_id: ", received.LeftOut, StringComparison.Ordinal);
+        Assert.StartsWith("fault_report.rows[0].fault_id: ", received.LeftOut?.Reason, StringComparison.Ordinal);
         Assert.Equal([goodRow], received.Item.FaultReport.Rows);
+    }
+
+    /// <summary>A reply names the lines of one fault record: of several none is chosen, the only good one neither.</summary>
+    [Fact]
+    public void Of_several_fault_reports_all_are_quarantined_as_they_came_and_the_other_items_read()
+    {
+        var goodRow = new FaultRow { FaultId = 1, Kind = FaultKind.PanicReset, Count = 1 };
+        var good = new Item { Seq = 1, FaultReport = new FaultReport { RecordId = 7, Rows = { goodRow } } };
+        var withBadRow = new Item
+        {
+            Seq = 2,
+            FaultReport = new FaultReport { RecordId = 7, Rows = { goodRow, new FaultRow { FaultId = 2, Count = 1 } } },
+        };
+        var heartbeat = Heartbeat(_ => { });
+        var bad = new Item { Seq = 3, FaultReport = new FaultReport { Rows = { goodRow } } };
+
+        var items = Read(good, withBadRow, heartbeat, bad);
+
+        const string several = "more than one FAULT_REPORT in the batch";
+        Assert.Equal(
+            [
+                new ReceivedItem(0, good, several),
+                new ReceivedItem(1, withBadRow, $"{several}; fault_report.rows[1].kind: missing"),
+                new ReceivedItem(2, heartbeat, null),
+                new ReceivedItem(3, bad, $"{several}; fault_report.record_id: missing or 0"),
+            ],
+            items);
     }
 
     private static Item Heartbeat(Action<Item> change) =>

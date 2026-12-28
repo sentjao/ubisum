@@ -55,7 +55,7 @@ internal sealed class DeviceGrain(
         }
         else if (received.LeftOut is { } leftOut)
         {
-            log.PartsLeftOutWarn(this.GetPrimaryKey(), item.Seq, received.Index, leftOut);
+            log.PartsLeftOutWarn(this.GetPrimaryKey(), item.Seq, received.Index, leftOut.Reason);
         }
     }
 }

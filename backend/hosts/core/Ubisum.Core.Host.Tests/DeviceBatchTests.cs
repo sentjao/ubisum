@@ -1,4 +1,5 @@
 using Ubisum.Device.Protocol.V1;
+using Ubisum.Kernel.Protobuf;
 
 namespace Ubisum.Core.Host.Tests;
 
@@ -78,7 +79,7 @@ public sealed class DeviceBatchTests(RunningCore core)
     {
         var device = await core.NewDeviceAsync();
         var row = new FaultRow { FaultId = 1, Kind = FaultKind.SafeMode, Count = 1, FaultsInRow = 3 };
-        var withoutNumber = new Item { FaultReport = new FaultReport { FwVersion = "1.0\0" } };
+        var withoutNumber = new Item { Heartbeat = new StatusReport() };
         var outsideIncident = new Item { Seq = 3, IncidentId = 2, Heartbeat = new StatusReport() };
         outsideIncident.Heartbeat.State = MachineState.Guard;
 
@@ -91,7 +92,7 @@ public sealed class DeviceBatchTests(RunningCore core)
         Assert.Single(await core.FaultReportLinesOfAsync(device));
         Assert.Equal(
             [
-                """0 | seq: missing or 0 | {"faultReport":{"fwVersion":"1.0\u0000"}}""",
+                """0 | seq: missing or 0 | {"heartbeat":{}}""",
                 """2 | 3 | incident_id: set outside an incident | """
                 + """{"seq":3,"incidentId":2,"heartbeat":{"state":"MACHINE_STATE_GUARD"}}""",
             ],
@@ -132,9 +133,12 @@ public sealed class DeviceBatchTests(RunningCore core)
         Assert.Empty(core.WarningsOf(device));
     }
 
-    /// <summary>Its good lines are stored, and <c>jsonb</c> does not meet the character it refuses.</summary>
+    /// <summary>
+    /// Its good lines are stored, and <c>jsonb</c> does not meet the character it refuses; the bad parts are kept in the
+    /// report as it came.
+    /// </summary>
     [Fact]
-    public async Task A_fault_reports_bad_parts_are_left_out_alone()
+    public async Task A_fault_reports_bad_parts_are_left_out_alone_and_kept_in_the_quarantine()
     {
         var device = await core.NewDeviceAsync();
         var good = new FaultRow { FaultId = 1, Kind = FaultKind.SafeMode, Count = 1, FaultsInRow = 3 };
@@ -146,12 +150,31 @@ public sealed class DeviceBatchTests(RunningCore core)
 
         Assert.Equal(_done, answer);
         Assert.Equal([FaultReport(2, 7, good).FaultReport], await core.FaultReportLinesOfAsync(device));
-        Assert.Empty(await core.QuarantineOfAsync(device));
-        Assert.Contains(
-            "(fault_report.rows[0].fault_id: missing or 0; "
-            + "fault_report.fw_version: \"1.0\\u0000\", with the character U+0000)",
-            Assert.Single(core.WarningsOf(device)),
-            StringComparison.Ordinal);
+        const string faults = "fault_report.rows[0].fault_id: missing or 0; "
+                              + "fault_report.fw_version: \"1.0\\u0000\", with the character U+0000";
+        Assert.Equal([$"0 | 2 | {faults} | {item.ForLog()}"], await core.QuarantineOfAsync(device));
+        Assert.Contains($"({faults})", Assert.Single(core.WarningsOf(device)), StringComparison.Ordinal);
+    }
+
+    /// <summary>A bug of the firmware: no report is chosen, and the batch's other items do not wait for a fix.</summary>
+    [Fact]
+    public async Task Several_fault_reports_in_a_batch_are_quarantined_and_the_rest_processed()
+    {
+        var device = await core.NewDeviceAsync();
+        var row = new FaultRow { FaultId = 1, Kind = FaultKind.SafeMode, Count = 1, FaultsInRow = 3 };
+        var first = FaultReport(1, 7, row);
+        var second = FaultReport(3, 8, row);
+
+        var answer = await core.SendAsync(DeviceBatches.Of(device, 1, first, Heartbeat(2), second));
+
+        Assert.Equal(_done, answer);
+        Assert.Equal(["{1,3}"], await core.RangesOfAsync(device));
+        Assert.Empty(await core.FaultReportLinesOfAsync(device));
+        const string several = "more than one FAULT_REPORT in the batch";
+        Assert.Equal(
+            [$"0 | 1 | {several} | {first.ForLog()}", $"2 | 3 | {several} | {second.ForLog()}"],
+            await core.QuarantineOfAsync(device));
+        Assert.Equal(2, core.WarningsOf(device).Count);
     }
 
     private static Item FaultReport(uint seq, uint recordId, params FaultRow[] rows) =>

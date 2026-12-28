@@ -1,4 +1,3 @@
-using Ubisum.Device.Protocol.V1;
 using Ubisum.DeviceConnectivity.Contracts;
 using Ubisum.Kernel;
 using Ubisum.Kernel.Runners;
@@ -26,29 +25,28 @@ internal sealed class DeviceBatchLoader(BatchReader batchReader) : IRowsLoader<D
         return new LoadedBatch(items, rows.SingleOrDefault(), heldFaultLines);
     }
 
-    /// <summary>All the held lines of the batch's fault records; most batches have none, and then nothing is read.</summary>
+    /// <summary>
+    /// All the held lines of the fault record the batch speaks of; most batches have no FAULT_REPORT, and then nothing is
+    /// read.
+    /// </summary>
     private static async Task<IReadOnlyList<FaultLineKey>> ReadHeldFaultLinesAsync(
         ISnapshotReader reader,
         Guid? deviceId,
         IReadOnlyList<ReceivedItem> items,
         CancellationToken cancellationToken)
     {
-        var recordIds = items
-            .Where(received => received.QuarantineReason is null)
-            .Select(received => received.Item)
-            .Where(item => item.BodyCase == Item.BodyOneofCase.FaultReport)
-            .Select(item => (long)item.FaultReport.RecordId)
-            .Distinct()
-            .ToArray();
-        if (recordIds.Length == 0)
+        var report = items
+            .Select(received => received.GoodFaultReport)
+            .SingleOrDefault(report => report is not null);
+        if (report is null)
         {
             return [];
         }
 
         return await reader.ReadAsync<FaultLineKey>(
             "select record_id, fault_id from fault_report_lines "
-            + "where device_id = @deviceId and record_id = any(@recordIds)",
-            new { deviceId, recordIds },
+            + "where device_id = @deviceId and record_id = @recordId",
+            new { deviceId, recordId = (long)report.RecordId },
             cancellationToken);
     }
 }

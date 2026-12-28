@@ -40,7 +40,8 @@ internal static partial class DeviceConnectivityLog
     /// </summary>
     [LoggerMessage(EventId = 5002, Level = LogLevel.Warning,
         Message = "The device {DeviceId} sent the item {Seq}, number {ItemIndex} in its batch from 0, with bad parts "
-                  + "({LeftOut}); they are left out and not kept, the rest of the item is processed")]
+                  + "({LeftOut}); the rest of the item is processed, and the item as it came is kept in the "
+                  + "quarantine")]
     public static partial void PartsLeftOutWarn(
         this ILogger log,
         Guid deviceId,

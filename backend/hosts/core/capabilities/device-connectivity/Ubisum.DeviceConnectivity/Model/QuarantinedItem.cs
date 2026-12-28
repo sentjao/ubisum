@@ -1,9 +1,9 @@
 namespace Ubisum.DeviceConnectivity;
 
 /// <summary>
-/// An item which cannot be processed, a row of the table <c>quarantined_items</c> (HLD 6.5, 9.5): a bug of the firmware
-/// or of the protocol, kept for whoever looks for it. Nothing else is ever done with it, and the device is not told: its
-/// batch is acknowledged.
+/// An item kept as it came, a row of the table <c>quarantined_items</c> (HLD 6.5, 9.5): one which cannot be processed, or
+/// a FAULT_REPORT with bad parts, whose good lines are stored beside it. It is a bug of the firmware or of the protocol,
+/// kept for whoever looks for it: the row is never processed further, and the device is not told that it was bad.
 /// </summary>
 /// <param name="DeviceId">The device.</param>
 /// <param name="MessageId">The <c>Id</c> of the batch it came in, as in the logs.</param>

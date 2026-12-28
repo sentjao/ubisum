@@ -1,5 +1,6 @@
 using Ubisum.Device.Protocol.V1;
 using Ubisum.Kernel;
+using Ubisum.Kernel.Protobuf;
 using Ubisum.Kernel.Wire;
 
 namespace Ubisum.DeviceConnectivity.Tests;
@@ -73,25 +74,70 @@ public sealed class DeviceBatchDeciderTests
     [Fact]
     public void Of_two_items_with_one_number_only_the_first_is_taken()
     {
-        var decision = Decide(
+        var decision = DecideReceived(
             held: null,
-            heldFaultLines: [],
-            FaultReport(seq: 1, faultIds: [1]),
-            FaultReport(seq: 1, faultIds: [2]));
+            new ReceivedItem(0, new Item { Seq = 1 }, "bad"),
+            new ReceivedItem(1, new Item { Seq = 1 }, "bad"));
 
-        Assert.Equal(new FaultLineKey(7, 1), Assert.Single(InsertedLines(decision)).Key);
+        Assert.Equal(0, Assert.Single(QuarantinedItems(decision)).ItemIndex);
     }
 
+    /// <summary>
+    /// A report is built with its batch and may hold what no earlier one did; its number, taken before, is not taken
+    /// again.
+    /// </summary>
     [Fact]
-    public void An_item_processed_before_adds_no_line()
+    public void A_fault_report_is_processed_also_when_its_number_was()
     {
         var decision = Decide(
             new DeviceRanges(_device, [1, 5]),
-            heldFaultLines: [],
-            FaultReport(seq: 5, faultIds: [1]));
+            [new FaultLineKey(7, 1)],
+            FaultReport(seq: 5, faultIds: [1, 2]));
 
-        Assert.Empty(decision.RowChanges);
+        Assert.Single(decision.RowChanges);
+        Assert.Equal(new FaultLineKey(7, 2), Assert.Single(InsertedLines(decision)).Key);
     }
+
+    /// <summary>Its lines will be acknowledged, so the device forgets them: it is kept, whatever its number.</summary>
+    [Fact]
+    public void Bad_fault_reports_are_quarantined_also_when_their_number_was_processed()
+    {
+        var decision = DecideReceived(
+            new DeviceRanges(_device, [1, 5]),
+            new ReceivedItem(0, FaultReport(seq: 5, faultIds: [1]), "bad"),
+            new ReceivedItem(1, FaultReport(seq: 5, faultIds: [2]), "bad"));
+
+        Assert.Equal(2, decision.RowChanges.Count);
+        Assert.Equal([0, 1], QuarantinedItems(decision).Select(row => row.ItemIndex));
+    }
+
+    [Fact]
+    public void A_fault_report_with_bad_parts_is_quarantined_as_it_came_beside_its_good_lines()
+    {
+        var asItCame = FaultReport(seq: 6, faultIds: [1, 0]);
+        var received = new ReceivedItem(
+            Index: 0,
+            FaultReport(seq: 6, faultIds: [1]),
+            QuarantineReason: null,
+            new LeftOutParts("fault_report.rows[1].fault_id: missing or 0", asItCame));
+
+        var decision = DecideReceived(new DeviceRanges(_device, [1, 5]), received);
+
+        Assert.Equal(3, decision.RowChanges.Count);
+        Assert.Equal(new FaultLineKey(7, 1), Assert.Single(InsertedLines(decision)).Key);
+        var row = Assert.Single(QuarantinedItems(decision));
+        Assert.Equal("fault_report.rows[1].fault_id: missing or 0", row.Reason);
+        Assert.Equal(asItCame.ForLog().ToString(), row.Content);
+    }
+
+    /// <summary>The reader quarantines all of several reports, so two good ones are a bug of ours.</summary>
+    [Fact]
+    public void Two_good_fault_reports_in_a_batch_are_an_error() =>
+        Assert.Throws<InvalidOperationException>(() => Decide(
+            held: null,
+            heldFaultLines: [],
+            FaultReport(seq: 1, faultIds: [1]),
+            FaultReport(seq: 2, faultIds: [2])));
 
     [Fact]
     public void A_bad_item_is_quarantined_beside_the_good_ones()
