@@ -98,7 +98,8 @@ public static class FaultReportLines
     {
         var content = CopyWithoutLines(report);
         addLine(content);
-        return new FaultReportLine(deviceId, report.RecordId, faultId, receivedAt, content.ToByteArray());
+        var json = JsonFormatter.Default.Format(content);
+        return new FaultReportLine(deviceId, report.RecordId, faultId, receivedAt, json);
     }
 
     private static FaultReport CopyWithoutLines(FaultReport report)

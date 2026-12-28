@@ -20,7 +20,7 @@
     <PackageVersion Include="Ubisum.Kernel.Relays" Version="0.1.7" />
     <PackageVersion Include="Ubisum.Kernel.Runners" Version="0.5.1" />
     <PackageVersion Include="Ubisum.Kernel.Runners.Orleans" Version="0.2.5" />
-    <PackageVersion Include="Ubisum.Kernel.Storage" Version="0.9.2" />
+    <PackageVersion Include="Ubisum.Kernel.Storage" Version="0.10.1" />
     <PackageVersion Include="Ubisum.Kernel.Wire" Version="0.8.22" />
     <!-- The silo (Kernel spec 5.8). One version for all of Orleans, the Kernel's. -->
     <PackageVersion Include="Microsoft.Orleans.Server" Version="10.4.2" />

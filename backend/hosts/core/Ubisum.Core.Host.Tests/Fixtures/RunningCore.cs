@@ -80,11 +80,10 @@ public sealed class RunningCore : IAsyncLifetime
     public async Task<List<FaultReport>> FaultReportLinesOfAsync(Guid device)
     {
         var contents = await Database.ColumnAsync(
-            $"select encode(content, 'hex') from fault_report_lines where device_id = '{device}' "
+            $"select content::text from fault_report_lines where device_id = '{device}' "
             + "order by record_id, fault_id");
         return contents
-            .Select(Convert.FromHexString)
-            .Select(FaultReport.Parser.ParseFrom)
+            .Select(FaultReport.Parser.ParseJson)
             .ToList();
     }
 
