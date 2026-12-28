@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net.Http.Json;
 using Microsoft.Extensions.Logging;
+using Ubisum.Device.Protocol.V1;
 using Ubisum.DeviceConnectivity.Contracts;
 using Ubisum.Kernel;
 using Ubisum.Kernel.Edge;
@@ -74,6 +75,18 @@ public sealed class RunningCore : IAsyncLifetime
     /// <summary>The device's row as PostgreSQL writes it, <c>{1,5}</c>; nothing without a row.</summary>
     public Task<List<string>> RangesOfAsync(Guid device) =>
         Database.ColumnAsync($"select ranges::text from processed_ranges where device_id = '{device}'");
+
+    /// <summary>The contents of the device's FAULT_REPORT lines, by record and line number.</summary>
+    public async Task<List<FaultReport>> FaultReportLinesOfAsync(Guid device)
+    {
+        var contents = await Database.ColumnAsync(
+            $"select encode(content, 'hex') from fault_report_lines where device_id = '{device}' "
+            + "order by record_id, fault_id");
+        return contents
+            .Select(Convert.FromHexString)
+            .Select(FaultReport.Parser.ParseFrom)
+            .ToList();
+    }
 
     /// <summary>The Core's warnings that name the device.</summary>
     public IReadOnlyList<string> WarningsOf(Guid device) =>
